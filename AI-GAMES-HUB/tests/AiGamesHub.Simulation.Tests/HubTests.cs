@@ -75,4 +75,18 @@ public sealed class HubTests
             Assert.False(string.IsNullOrWhiteSpace(HubCatalog.CategoryLabel(c)));
         }
     }
+
+    [Theory]
+    [InlineData(1872f, 3)]
+    [InlineData(1488f, 2)]
+    [InlineData(1232f, 2)]
+    [InlineData(1049f, 2)]
+    [InlineData(912f, 1)]
+    [InlineData(2100f, 4)]
+    [InlineData(300f, 1)]
+    [InlineData(0f, 1)]
+    public void ComputeGridColumns_ReflowsAcrossZoomWidths(float availableWidth, int expectedColumns)
+    {
+        Assert.Equal(expectedColumns, HubFilter.ComputeGridColumns(availableWidth));
+    }
 }

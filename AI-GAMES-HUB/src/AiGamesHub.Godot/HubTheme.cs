@@ -69,19 +69,30 @@ public static class HubTheme
 
     public static Theme BuildTheme(HubPalette p)
     {
-        var t = new Theme();
-        t.SetStylebox("panel", "PanelContainer", MakeBox(p.Surface, p.Border, 1, 8, 10));
-        t.SetStylebox("normal", "Button", MakeBox(p.SurfaceAlt, p.Border, 1, 6, 8));
-        t.SetStylebox("hover", "Button", MakeBox(p.SurfaceAlt.Lightened(0.14f), p.Accent, 2, 6, 8));
-        t.SetStylebox("pressed", "Button", MakeBox(p.Accent.Darkened(0.30f), p.Accent, 2, 6, 8));
-        t.SetStylebox("focus", "Button", MakeBox(p.SurfaceAlt, p.Accent, 2, 6, 8));
-        t.SetStylebox("normal", "LineEdit", MakeBox(p.Bg, p.Border, 1, 6, 8));
-        t.SetStylebox("focus", "LineEdit", MakeBox(p.Bg, p.Accent, 2, 6, 8));
+        var t = new Theme
+        {
+            DefaultFontSize = 22
+        };
+        t.SetStylebox("panel", "PanelContainer", MakeBox(p.Surface, p.Border, 1, 10, 12));
+        t.SetStylebox("normal", "Button", MakeBox(p.SurfaceAlt, p.Border, 1, 8, 10));
+        t.SetStylebox("hover", "Button", MakeBox(p.SurfaceAlt.Lightened(0.14f), p.Accent, 2, 8, 10));
+        t.SetStylebox("pressed", "Button", MakeBox(p.Accent.Darkened(0.30f), p.Accent, 2, 8, 10));
+        t.SetStylebox("focus", "Button", MakeBox(p.SurfaceAlt, p.Accent, 2, 8, 10));
+        t.SetStylebox("normal", "LineEdit", MakeBox(p.Bg, p.Border, 1, 8, 10));
+        t.SetStylebox("focus", "LineEdit", MakeBox(p.Bg, p.Accent, 2, 8, 10));
+        t.SetStylebox("panel", "PopupMenu", MakeBox(p.Surface, p.Border, 2, 8, 8));
+        t.SetStylebox("hover", "PopupMenu", MakeBox(p.SurfaceAlt.Lightened(0.16f), p.Accent, 1, 6, 8));
         t.SetColor("font_color", "Label", p.Text);
         t.SetColor("font_color", "Button", p.Text);
         t.SetColor("font_hover_color", "Button", p.Text);
         t.SetColor("font_focus_color", "Button", p.Text);
         t.SetColor("font_pressed_color", "Button", p.Text);
+        t.SetColor("font_color", "OptionButton", p.Text);
+        t.SetColor("font_hover_color", "OptionButton", p.Text);
+        t.SetColor("font_focus_color", "OptionButton", p.Text);
+        t.SetColor("font_pressed_color", "OptionButton", p.Text);
+        t.SetColor("font_color", "PopupMenu", p.Text);
+        t.SetColor("font_hover_color", "PopupMenu", p.Text);
         t.SetColor("font_color", "LineEdit", p.Text);
         t.SetColor("font_placeholder_color", "LineEdit", p.TextMuted);
         return t;

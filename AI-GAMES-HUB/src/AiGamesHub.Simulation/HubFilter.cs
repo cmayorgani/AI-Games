@@ -51,6 +51,17 @@ public static class HubFilter
         return candidates.FirstOrDefault(fileExists);
     }
 
+    public static int ComputeGridColumns(
+        float availableWidth,
+        float minCardWidth = 490f,
+        float hSeparation = 16f,
+        int maxColumns = 4)
+    {
+        if (availableWidth <= 0f || minCardWidth <= 0f) return 1;
+        int cols = (int)MathF.Floor((availableWidth + hSeparation) / (minCardWidth + hSeparation));
+        return Math.Clamp(cols, 1, Math.Max(1, maxColumns));
+    }
+
     public static string? FindRepoRoot(string startDir, Func<string, bool> dirExists)
     {
         string? cur = startDir;
