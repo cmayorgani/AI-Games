@@ -1,0 +1,183 @@
+{
+  "icao": "SBGR",
+  "name": "Aeroporto Internacional de São Paulo / Guarulhos",
+  "city": "São Paulo",
+  "country": "Brasil",
+  "region": "Sudamérica",
+  "physicalRunwayCount": 2,
+  "difficulty": 2,
+  "latLon": [-23.4356, -46.4731],
+  "elevationFeet": 2461,
+  "magneticVariation": -21.2,
+  "transitionAltitudeFeet": 8000,
+  "radarRangeNm": 38,
+  "defaultWind": { "directionDeg": 100, "speedKnots": 10 },
+  "runways": [
+    {
+      "id": "09R",
+      "reciprocal": "27L",
+      "thresholdLatLon": [-23.4400, -46.4890],
+      "headingMag": 95,
+      "lengthFeet": 12139,
+      "tdzeFeet": 2450,
+      "ils": {
+        "ident": "IGUR",
+        "frequencyMhz": 109.10,
+        "glideslopeDeg": 3.0,
+        "fafFix": "BGC",
+        "iafFix": "CGO",
+        "daFeet": 2650,
+        "hatFeet": 200,
+        "missedHeadingMag": 95,
+        "missedAltitudeFeet": 6000,
+        "missedFix": "BCO"
+      }
+    },
+    {
+      "id": "09L",
+      "reciprocal": "27R",
+      "thresholdLatLon": [-23.4260, -46.4850],
+      "headingMag": 95,
+      "lengthFeet": 9843,
+      "tdzeFeet": 2461,
+      "ils": {
+        "ident": "IGRS",
+        "frequencyMhz": 110.70,
+        "glideslopeDeg": 3.0,
+        "fafFix": "BGC",
+        "iafFix": "CGO",
+        "daFeet": 2661,
+        "hatFeet": 200,
+        "missedHeadingMag": 95,
+        "missedAltitudeFeet": 6000,
+        "missedFix": "BCO"
+      }
+    },
+    {
+      "id": "27L",
+      "reciprocal": "09R",
+      "thresholdLatLon": [-23.4380, -46.4530],
+      "headingMag": 275,
+      "lengthFeet": 12139,
+      "tdzeFeet": 2445,
+      "ils": null
+    },
+    {
+      "id": "27R",
+      "reciprocal": "09L",
+      "thresholdLatLon": [-23.4240, -46.4490],
+      "headingMag": 275,
+      "lengthFeet": 9843,
+      "tdzeFeet": 2445,
+      "ils": null
+    }
+  ],
+  "configurations": [
+    {
+      "name": "Operación 09 (Lleg 09R/09L · Sal 09L/09R)",
+      "arrivals": ["09R", "09L"],
+      "departures": ["09L", "09R"],
+      "preferredWindHeadingMag": 95
+    },
+    {
+      "name": "Operación 27 (Lleg 27L/27R · Sal 27R/27L)",
+      "arrivals": ["27L", "27R"],
+      "departures": ["27R", "27L"],
+      "preferredWindHeadingMag": 275
+    }
+  ],
+  "msaSectors": [
+    { "fromBearing": 0, "toBearing": 180, "minAltitudeFeet": 6100 },
+    { "fromBearing": 180, "toBearing": 360, "minAltitudeFeet": 5700 }
+  ],
+  "fixes": [
+    { "id": "GRU", "kind": "Vor", "latLon": [-23.4356, -46.4731], "frequency": "116.0" },
+    { "id": "CGO", "kind": "Vor", "latLon": [-23.6275, -46.6547], "frequency": "116.9" },
+    { "id": "BCO", "kind": "Vor", "latLon": [-23.2200, -46.1900], "frequency": "112.8" },
+    { "id": "BGC", "kind": "Fix", "latLon": [-23.4300, -46.6600] },
+    { "id": "VUREP", "kind": "Fix", "latLon": [-23.1200, -46.7800] },
+    { "id": "UKBEP", "kind": "Fix", "latLon": [-23.7800, -46.2200] },
+    { "id": "EGIMI", "kind": "Fix", "latLon": [-23.4100, -46.1000] }
+  ],
+  "stars": [
+    {
+      "id": "VURE1A",
+      "name": "VUREP 1A ARRIVAL",
+      "runways": ["09R", "09L"],
+      "legs": [
+        { "legType": "IF", "fixId": "VUREP", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 11000, "maxSpeedKnots": 240 },
+        { "legType": "TF", "fixId": "BGC", "altitudeConstraint": "At", "altitudeFeet": 5500, "maxSpeedKnots": 190 },
+        { "legType": "VM", "headingMag": 95 }
+      ]
+    },
+    {
+      "id": "UKBE1A",
+      "name": "UKBEP 1A ARRIVAL",
+      "runways": ["27L", "27R"],
+      "legs": [
+        { "legType": "IF", "fixId": "UKBEP", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 10000, "maxSpeedKnots": 240 },
+        { "legType": "TF", "fixId": "EGIMI", "altitudeConstraint": "At", "altitudeFeet": 5500, "maxSpeedKnots": 190 },
+        { "legType": "VM", "headingMag": 275 }
+      ]
+    }
+  ],
+  "sids": [
+    {
+      "id": "BCO1A",
+      "name": "BCO 1A DEPARTURE",
+      "runways": ["09L", "09R", "27R", "27L"],
+      "legs": [
+        { "legType": "VA", "headingMag": 95, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 4200 },
+        { "legType": "TF", "fixId": "BCO", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 9000 }
+      ]
+    }
+  ],
+  "approaches": [
+    {
+      "id": "ILS09R",
+      "name": "ILS RWY 09R (IGUR 109.10)",
+      "runways": ["09R", "09L"],
+      "legs": [
+        { "legType": "IF", "fixId": "CGO", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 6500, "maxSpeedKnots": 210 },
+        { "legType": "TF", "fixId": "BGC", "altitudeConstraint": "At", "altitudeFeet": 4800, "maxSpeedKnots": 180 },
+        { "legType": "CF", "fixId": "GRU", "headingMag": 95, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 2650, "maxSpeedKnots": 160 }
+      ]
+    }
+  ],
+  "exclusionZones": [
+    {
+      "id": "SBSP-SEG",
+      "name": "Corredor Segregado Congonhas",
+      "kind": "Restricted",
+      "floorFeet": 0,
+      "ceilingFeet": 6000,
+      "active": true,
+      "center": [-23.6261, -46.6564],
+      "radiusNm": 4.2
+    },
+    {
+      "id": "SBR-CANT",
+      "name": "Sierra da Cantareira (Relieve)",
+      "kind": "Danger",
+      "floorFeet": 0,
+      "ceilingFeet": 5000,
+      "active": true,
+      "polygon": [
+        [-23.38, -46.68],
+        [-23.38, -46.52],
+        [-23.45, -46.52],
+        [-23.45, -46.68]
+      ]
+    }
+  ],
+  "videoMap": {
+    "coastlines": [],
+    "terrainContours": [
+      [
+        [-23.35, -46.80],
+        [-23.36, -46.45],
+        [-23.30, -46.15]
+      ]
+    ]
+  }
+}

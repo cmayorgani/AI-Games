@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <rect width="256" height="256" rx="44" fill="#0B2318"/>
+  <rect x="18" y="18" width="220" height="220" rx="34" fill="none" stroke="#F59E0B" stroke-width="6"/>
+  <!-- Pista estilizada -->
+  <path d="M36 178 C78 156, 178 156, 220 178" fill="none" stroke="#34D399" stroke-width="10" stroke-linecap="round"/>
+  <path d="M44 198 C84 180, 172 180, 212 198" fill="none" stroke="#10B981" stroke-opacity="0.55" stroke-width="6" stroke-linecap="round"/>
+  <!-- Meta a cuadros -->
+  <rect x="192" y="56" width="8" height="106" fill="#F8FAFC"/>
+  <rect x="200" y="56" width="8" height="16" fill="#F8FAFC"/>
+  <rect x="200" y="88" width="8" height="16" fill="#F8FAFC"/>
+  <rect x="200" y="120" width="8" height="16" fill="#F8FAFC"/>
+  <!-- Silueta geométrica de caballo al galope -->
+  <g fill="#FBBF24">
+    <path d="M68 128 C78 106, 114 96, 146 102 L162 78 C166 72, 175 74, 178 82 L182 94 L166 102 L156 122 L176 144 L166 152 L140 132 L112 134 L94 156 L82 149 L94 128 L76 138 Z"/>
+    <path d="M68 126 C54 122, 46 130, 44 142 C54 136, 62 134, 70 136 Z"/>
+  </g>
+  <!-- Destello de velocidad -->
+  <line x1="40" y1="98" x2="88" y2="98" stroke="#38BDF8" stroke-width="5" stroke-linecap="round"/>
+  <line x1="50" y1="114" x2="76" y2="114" stroke="#38BDF8" stroke-opacity="0.7" stroke-width="4" stroke-linecap="round"/>
+  <!-- Número de chaquetilla -->
+  <circle cx="128" cy="116" r="10" fill="#0B2318"/>
+  <circle cx="128" cy="116" r="5" fill="#F8FAFC"/>
+</svg>

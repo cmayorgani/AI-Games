@@ -1,0 +1,24 @@
+# Binarios y compilados
+*.exe
+*.x86_64
+*.pck
+*.dll
+*.so
+*.dylib
+*.AppImage
+*.deb
+*.zip
+
+# Salidas de build y pruebas
+build/*
+!build/README.md
+bin/
+obj/
+TestResults/
+
+# Caché de Godot y temporales
+.godot/
+.mono/
+*.tmp
+.DS_Store
+Thumbs.db

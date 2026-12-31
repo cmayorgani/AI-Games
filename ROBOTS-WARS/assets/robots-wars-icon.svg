@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <rect width="256" height="256" rx="40" fill="#050B14"/>
+  <circle cx="128" cy="128" r="106" fill="none" stroke="#1F4B6E" stroke-width="5"/>
+  <circle cx="128" cy="128" r="78" fill="none" stroke="#22D3EE" stroke-opacity="0.45" stroke-width="3" stroke-dasharray="14 10"/>
+  <!-- Mira táctica -->
+  <line x1="128" y1="16" x2="128" y2="54" stroke="#22D3EE" stroke-width="4" stroke-linecap="round"/>
+  <line x1="128" y1="202" x2="128" y2="240" stroke="#22D3EE" stroke-width="4" stroke-linecap="round"/>
+  <line x1="16" y1="128" x2="54" y2="128" stroke="#22D3EE" stroke-width="4" stroke-linecap="round"/>
+  <line x1="202" y1="128" x2="240" y2="128" stroke="#22D3EE" stroke-width="4" stroke-linecap="round"/>
+  <!-- Cabeza de mech -->
+  <line x1="128" y1="68" x2="128" y2="48" stroke="#FACC15" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="128" cy="44" r="6" fill="#22D3EE"/>
+  <polygon points="86,84 170,84 188,118 176,174 128,194 80,174 68,118" fill="#16314A" stroke="#FACC15" stroke-width="5" stroke-linejoin="round"/>
+  <!-- Placa de visor -->
+  <polygon points="86,114 170,114 162,138 94,138" fill="#050B14" stroke="#22D3EE" stroke-width="3"/>
+  <rect x="98" y="121" width="22" height="10" rx="2" fill="#22D3EE"/>
+  <rect x="136" y="121" width="22" height="10" rx="2" fill="#EF4444"/>
+  <!-- Rejilla frontal -->
+  <line x1="104" y1="158" x2="152" y2="158" stroke="#FACC15" stroke-width="4" stroke-linecap="round"/>
+  <line x1="112" y1="170" x2="144" y2="170" stroke="#22D3EE" stroke-width="3" stroke-linecap="round"/>
+</svg>

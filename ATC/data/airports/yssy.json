@@ -1,0 +1,213 @@
+{
+  "icao": "YSSY",
+  "name": "Sydney Kingsford Smith Airport",
+  "city": "Sídney",
+  "country": "Australia",
+  "region": "Asia-Pacífico y Oceanía",
+  "physicalRunwayCount": 3,
+  "difficulty": 4,
+  "latLon": [-33.9461, 151.1772],
+  "elevationFeet": 21,
+  "magneticVariation": 12.6,
+  "transitionAltitudeFeet": 10000,
+  "radarRangeNm": 40,
+  "defaultWind": { "directionDeg": 160, "speedKnots": 12 },
+  "runways": [
+    {
+      "id": "16R",
+      "reciprocal": "34L",
+      "thresholdLatLon": [-33.9270, 151.1700],
+      "headingMag": 157,
+      "lengthFeet": 12999,
+      "tdzeFeet": 8,
+      "ils": {
+        "ident": "ISYN",
+        "frequencyMhz": 109.50,
+        "glideslopeDeg": 3.0,
+        "fafFix": "BOREE",
+        "iafFix": "MEPIL",
+        "daFeet": 208,
+        "hatFeet": 200,
+        "missedHeadingMag": 157,
+        "missedAltitudeFeet": 4000,
+        "missedFix": "MARLN"
+      }
+    },
+    {
+      "id": "16L",
+      "reciprocal": "34R",
+      "thresholdLatLon": [-33.9370, 151.1880],
+      "headingMag": 157,
+      "lengthFeet": 7999,
+      "tdzeFeet": 16,
+      "ils": {
+        "ident": "ISYL",
+        "frequencyMhz": 110.90,
+        "glideslopeDeg": 3.0,
+        "fafFix": "BOREE",
+        "iafFix": "MEPIL",
+        "daFeet": 216,
+        "hatFeet": 200,
+        "missedHeadingMag": 157,
+        "missedAltitudeFeet": 4000,
+        "missedFix": "MARLN"
+      }
+    },
+    {
+      "id": "07",
+      "reciprocal": "25",
+      "thresholdLatLon": [-33.9380, 151.1610],
+      "headingMag": 63,
+      "lengthFeet": 8301,
+      "tdzeFeet": 18,
+      "ils": null
+    },
+    {
+      "id": "34L",
+      "reciprocal": "16R",
+      "thresholdLatLon": [-33.9630, 151.1740],
+      "headingMag": 337,
+      "lengthFeet": 12999,
+      "tdzeFeet": 10,
+      "ils": {
+        "ident": "ISYW",
+        "frequencyMhz": 110.10,
+        "glideslopeDeg": 3.0,
+        "fafFix": "MARLN",
+        "iafFix": "MARLN",
+        "daFeet": 210,
+        "hatFeet": 200,
+        "missedHeadingMag": 337,
+        "missedAltitudeFeet": 4000,
+        "missedFix": "BOREE"
+      }
+    },
+    {
+      "id": "34R",
+      "reciprocal": "16L",
+      "thresholdLatLon": [-33.9600, 151.1930],
+      "headingMag": 337,
+      "lengthFeet": 7999,
+      "tdzeFeet": 16,
+      "ils": null
+    },
+    {
+      "id": "25",
+      "reciprocal": "07",
+      "thresholdLatLon": [-33.9340, 151.1930],
+      "headingMag": 243,
+      "lengthFeet": 8301,
+      "tdzeFeet": 20,
+      "ils": null
+    }
+  ],
+  "configurations": [
+    {
+      "name": "Operación Sur (Lleg 16R/16L · Sal 16L/07)",
+      "arrivals": ["16R", "16L"],
+      "departures": ["16L", "07"],
+      "preferredWindHeadingMag": 157
+    },
+    {
+      "name": "Operación Norte (Lleg 34L/34R · Sal 34R/25)",
+      "arrivals": ["34L", "34R"],
+      "departures": ["34R", "25"],
+      "preferredWindHeadingMag": 337
+    }
+  ],
+  "msaSectors": [
+    { "fromBearing": 0, "toBearing": 180, "minAltitudeFeet": 2100 },
+    { "fromBearing": 180, "toBearing": 360, "minAltitudeFeet": 4200 }
+  ],
+  "fixes": [
+    { "id": "SY", "kind": "Vor", "latLon": [-33.9461, 151.1772], "frequency": "112.1" },
+    { "id": "BOREE", "kind": "Fix", "latLon": [-33.7600, 151.0500] },
+    { "id": "MEPIL", "kind": "Fix", "latLon": [-33.5400, 150.9400] },
+    { "id": "MARLN", "kind": "Fix", "latLon": [-34.1800, 151.3100] },
+    { "id": "ODALE", "kind": "Fix", "latLon": [-34.0900, 150.7400] },
+    { "id": "KEVIN", "kind": "Fix", "latLon": [-33.6500, 151.5500] }
+  ],
+  "stars": [
+    {
+      "id": "BOREE2",
+      "name": "BOREE TWO ARRIVAL",
+      "runways": ["16R", "16L"],
+      "legs": [
+        { "legType": "IF", "fixId": "MEPIL", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 10000, "maxSpeedKnots": 240 },
+        { "legType": "TF", "fixId": "BOREE", "altitudeConstraint": "At", "altitudeFeet": 4000, "maxSpeedKnots": 185 },
+        { "legType": "VM", "headingMag": 157 }
+      ]
+    },
+    {
+      "id": "MARLN3",
+      "name": "MARLN THREE ARRIVAL",
+      "runways": ["34L", "34R"],
+      "legs": [
+        { "legType": "IF", "fixId": "MARLN", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 8000, "maxSpeedKnots": 240 },
+        { "legType": "TF", "fixId": "SY", "altitudeConstraint": "At", "altitudeFeet": 3500, "maxSpeedKnots": 185 },
+        { "legType": "VM", "headingMag": 337 }
+      ]
+    }
+  ],
+  "sids": [
+    {
+      "id": "KEVI1",
+      "name": "KEVIN ONE DEPARTURE",
+      "runways": ["16L", "07", "34R", "25"],
+      "legs": [
+        { "legType": "VA", "headingMag": 157, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 2000 },
+        { "legType": "TF", "fixId": "KEVIN", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 8000 }
+      ]
+    },
+    {
+      "id": "ODAL1",
+      "name": "ODALE ONE DEPARTURE",
+      "runways": ["16L", "07", "34R", "25"],
+      "legs": [
+        { "legType": "VA", "headingMag": 243, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 2500 },
+        { "legType": "TF", "fixId": "ODALE", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 9000 }
+      ]
+    }
+  ],
+  "approaches": [
+    {
+      "id": "ILS16R",
+      "name": "ILS RWY 16R (ISYN 109.50)",
+      "runways": ["16R", "16L"],
+      "legs": [
+        { "legType": "IF", "fixId": "MEPIL", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 5500, "maxSpeedKnots": 210 },
+        { "legType": "TF", "fixId": "BOREE", "altitudeConstraint": "At", "altitudeFeet": 3200, "maxSpeedKnots": 180 },
+        { "legType": "CF", "fixId": "SY", "headingMag": 157, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 208, "maxSpeedKnots": 160 }
+      ]
+    }
+  ],
+  "exclusionZones": [
+    {
+      "id": "R405",
+      "name": "Sydney Harbour / CBD Restringida",
+      "kind": "Restricted",
+      "floorFeet": 0,
+      "ceilingFeet": 2500,
+      "active": true,
+      "center": [-33.8688, 151.2093],
+      "radiusNm": 3.0
+    }
+  ],
+  "videoMap": {
+    "coastlines": [
+      [
+        [-33.55, 151.34],
+        [-33.84, 151.28],
+        [-33.99, 151.22],
+        [-34.25, 151.02]
+      ]
+    ],
+    "terrainContours": [
+      [
+        [-33.65, 150.70],
+        [-33.95, 150.65],
+        [-34.25, 150.68]
+      ]
+    ]
+  }
+}

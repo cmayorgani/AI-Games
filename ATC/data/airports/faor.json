@@ -1,0 +1,173 @@
+{
+  "icao": "FAOR",
+  "name": "O. R. Tambo International Airport",
+  "city": "Johannesburgo",
+  "country": "Sudáfrica",
+  "region": "África y Medio Oriente",
+  "physicalRunwayCount": 2,
+  "difficulty": 3,
+  "latLon": [-26.1392, 28.2460],
+  "elevationFeet": 5558,
+  "magneticVariation": -18.5,
+  "transitionAltitudeFeet": 8000,
+  "radarRangeNm": 40,
+  "defaultWind": { "directionDeg": 30, "speedKnots": 12 },
+  "runways": [
+    {
+      "id": "03L",
+      "reciprocal": "21R",
+      "thresholdLatLon": [-26.1550, 28.2340],
+      "headingMag": 34,
+      "lengthFeet": 14495,
+      "tdzeFeet": 5550,
+      "ils": {
+        "ident": "IJNB",
+        "frequencyMhz": 109.10,
+        "glideslopeDeg": 3.0,
+        "fafFix": "EKBEL",
+        "iafFix": "RAV",
+        "daFeet": 5760,
+        "hatFeet": 210,
+        "missedHeadingMag": 34,
+        "missedAltitudeFeet": 8000,
+        "missedFix": "HBV"
+      }
+    },
+    {
+      "id": "03R",
+      "reciprocal": "21L",
+      "thresholdLatLon": [-26.1480, 28.2570],
+      "headingMag": 34,
+      "lengthFeet": 11155,
+      "tdzeFeet": 5558,
+      "ils": {
+        "ident": "IORT",
+        "frequencyMhz": 110.30,
+        "glideslopeDeg": 3.0,
+        "fafFix": "EKBEL",
+        "iafFix": "RAV",
+        "daFeet": 5768,
+        "hatFeet": 210,
+        "missedHeadingMag": 34,
+        "missedAltitudeFeet": 8000,
+        "missedFix": "HBV"
+      }
+    },
+    {
+      "id": "21R",
+      "reciprocal": "03L",
+      "thresholdLatLon": [-26.1200, 28.2480],
+      "headingMag": 214,
+      "lengthFeet": 14495,
+      "tdzeFeet": 5535,
+      "ils": null
+    },
+    {
+      "id": "21L",
+      "reciprocal": "03R",
+      "thresholdLatLon": [-26.1180, 28.2680],
+      "headingMag": 214,
+      "lengthFeet": 11155,
+      "tdzeFeet": 5535,
+      "ils": null
+    }
+  ],
+  "configurations": [
+    {
+      "name": "Operación Norte (Lleg 03L/03R · Sal 03R/03L)",
+      "arrivals": ["03L", "03R"],
+      "departures": ["03R", "03L"],
+      "preferredWindHeadingMag": 34
+    },
+    {
+      "name": "Operación Sur (Lleg 21R/21L · Sal 21L/21R)",
+      "arrivals": ["21R", "21L"],
+      "departures": ["21L", "21R"],
+      "preferredWindHeadingMag": 214
+    }
+  ],
+  "msaSectors": [
+    { "fromBearing": 0, "toBearing": 180, "minAltitudeFeet": 7600 },
+    { "fromBearing": 180, "toBearing": 360, "minAltitudeFeet": 7900 }
+  ],
+  "fixes": [
+    { "id": "JSV", "kind": "Vor", "latLon": [-26.1392, 28.2460], "frequency": "115.2" },
+    { "id": "HBV", "kind": "Vor", "latLon": [-25.6700, 27.9100], "frequency": "112.1" },
+    { "id": "RAV", "kind": "Vor", "latLon": [-26.3200, 28.1800], "frequency": "117.7" },
+    { "id": "EKBEL", "kind": "Fix", "latLon": [-26.2700, 28.2000] },
+    { "id": "VASUR", "kind": "Fix", "latLon": [-25.9500, 28.3400] },
+    { "id": "SLV", "kind": "Fix", "latLon": [-26.4200, 28.5100] }
+  ],
+  "stars": [
+    {
+      "id": "SLV1A",
+      "name": "SLV 1A ARRIVAL",
+      "runways": ["03L", "03R"],
+      "legs": [
+        { "legType": "IF", "fixId": "SLV", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 12000, "maxSpeedKnots": 240 },
+        { "legType": "TF", "fixId": "RAV", "altitudeConstraint": "At", "altitudeFeet": 8500, "maxSpeedKnots": 200 },
+        { "legType": "TF", "fixId": "EKBEL", "altitudeConstraint": "At", "altitudeFeet": 7500, "maxSpeedKnots": 180 },
+        { "legType": "VM", "headingMag": 34 }
+      ]
+    },
+    {
+      "id": "HBV1B",
+      "name": "HBV 1B ARRIVAL",
+      "runways": ["21R", "21L"],
+      "legs": [
+        { "legType": "IF", "fixId": "HBV", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 11500, "maxSpeedKnots": 240 },
+        { "legType": "TF", "fixId": "VASUR", "altitudeConstraint": "At", "altitudeFeet": 7800, "maxSpeedKnots": 190 },
+        { "legType": "VM", "headingMag": 214 }
+      ]
+    }
+  ],
+  "sids": [
+    {
+      "id": "HBV2A",
+      "name": "HBV 2A DEPARTURE",
+      "runways": ["03R", "03L", "21L", "21R"],
+      "legs": [
+        { "legType": "VA", "headingMag": 34, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 7500 },
+        { "legType": "TF", "fixId": "HBV", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 11000 }
+      ]
+    }
+  ],
+  "approaches": [
+    {
+      "id": "ILS03L",
+      "name": "ILS RWY 03L (IJNB 109.10)",
+      "runways": ["03L", "03R"],
+      "legs": [
+        { "legType": "IF", "fixId": "RAV", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 8500, "maxSpeedKnots": 210 },
+        { "legType": "TF", "fixId": "EKBEL", "altitudeConstraint": "At", "altitudeFeet": 7400, "maxSpeedKnots": 180 },
+        { "legType": "CF", "fixId": "JSV", "headingMag": 34, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 5760, "maxSpeedKnots": 160 }
+      ]
+    }
+  ],
+  "exclusionZones": [
+    {
+      "id": "FAR-25",
+      "name": "Área Restringida Pretoria / Pelindaba",
+      "kind": "Prohibited",
+      "floorFeet": 0,
+      "ceilingFeet": 11000,
+      "active": true,
+      "center": [-25.7980, 27.9340],
+      "radiusNm": 5.0
+    },
+    {
+      "id": "FAWK-MIL",
+      "name": "Base Aérea Waterkloof (Militar)",
+      "kind": "Restricted",
+      "floorFeet": 0,
+      "ceilingFeet": 8000,
+      "active": true,
+      "center": [-25.8300, 28.2225],
+      "radiusNm": 4.2
+    }
+  ],
+  "videoMap": {
+    "coastlines": [],
+    "terrainContours": []
+  }
+}

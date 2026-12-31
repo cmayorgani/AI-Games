@@ -1,0 +1,22 @@
+# Binarios y ejecutables compilados (distribuir via GitHub Releases)
+*.exe
+*.x86_64
+*.pck
+*.dll
+*.so
+*.dylib
+*.AppImage
+
+# Carpetas de build y salida de compilacion
+build/*
+!build/README.md
+bin/
+obj/
+TestResults/
+
+# Cache y temporales de Godot
+.godot/
+
+# Archivos de sistema operativo
+.DS_Store
+Thumbs.db

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="70%">
+      <stop offset="0%" stop-color="#1C1540"/>
+      <stop offset="100%" stop-color="#090615"/>
+    </radialGradient>
+    <radialGradient id="chromeBall" cx="35%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="35%" stop-color="#E2E8F0"/>
+      <stop offset="75%" stop-color="#64748B"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </radialGradient>
+    <radialGradient id="bumperGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFDE59"/>
+      <stop offset="60%" stop-color="#FF2A85"/>
+      <stop offset="100%" stop-color="#FF2A85" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="44" fill="url(#bg)" stroke="#00F5D4" stroke-width="8"/>
+  <!-- Neon Bumper Halo -->
+  <circle cx="128" cy="92" r="64" fill="url(#bumperGlow)" opacity="0.55"/>
+  <circle cx="128" cy="92" r="42" fill="#1C1540" stroke="#FF2A85" stroke-width="8"/>
+  <circle cx="128" cy="92" r="24" fill="#FFDE59" stroke="#00F5D4" stroke-width="4"/>
+  <!-- Flippers -->
+  <g stroke-linecap="round">
+    <line x1="50" y1="184" x2="112" y2="208" stroke="#E2E8F0" stroke-width="22"/>
+    <circle cx="50" cy="184" r="10" fill="#00F5D4"/>
+    <circle cx="112" cy="208" r="8" fill="#FF2A85"/>
+    <line x1="206" y1="184" x2="144" y2="208" stroke="#E2E8F0" stroke-width="22"/>
+    <circle cx="206" cy="184" r="10" fill="#00F5D4"/>
+    <circle cx="144" cy="208" r="8" fill="#FF2A85"/>
+  </g>
+  <!-- Chrome Pinball -->
+  <circle cx="128" cy="158" r="24" fill="url(#chromeBall)" stroke="#0F172A" stroke-width="2"/>
+  <circle cx="119" cy="149" r="7" fill="#FFFFFF" opacity="0.92"/>
+  <!-- Sparkle rays -->
+  <line x1="176" y1="54" x2="194" y2="38" stroke="#00F5D4" stroke-width="4" stroke-linecap="round"/>
+  <line x1="80" y1="54" x2="62" y2="38" stroke="#00F5D4" stroke-width="4" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B0920"/>
+      <stop offset="100%" stop-color="#19113D"/>
+    </linearGradient>
+    <linearGradient id="paddle" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#06B6D4"/>
+      <stop offset="50%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </linearGradient>
+    <radialGradient id="ball" cx="38%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="55%" stop-color="#FDE047"/>
+      <stop offset="100%" stop-color="#F97316"/>
+    </radialGradient>
+  </defs>
+
+  <rect x="8" y="8" width="240" height="240" rx="40" fill="url(#bg)" stroke="#38BDF8" stroke-width="6"/>
+
+  <!-- Brick Row 1 -->
+  <rect x="28" y="36" width="46" height="22" rx="4" fill="#F43F5E" stroke="#FDA4AF" stroke-width="2"/>
+  <rect x="80" y="36" width="46" height="22" rx="4" fill="#FB923C" stroke="#FED7AA" stroke-width="2"/>
+  <rect x="132" y="36" width="46" height="22" rx="4" fill="#FACC15" stroke="#FEF08A" stroke-width="2"/>
+  <rect x="184" y="36" width="46" height="22" rx="4" fill="#F43F5E" stroke="#FDA4AF" stroke-width="2"/>
+
+  <!-- Brick Row 2 -->
+  <rect x="28" y="64" width="46" height="22" rx="4" fill="#A855F7" stroke="#D8B4FE" stroke-width="2"/>
+  <rect x="80" y="64" width="46" height="22" rx="4" fill="#38BDF8" stroke="#BAE6FD" stroke-width="2"/>
+  <!-- Explosive brick -->
+  <rect x="132" y="64" width="46" height="22" rx="4" fill="#EF4444" stroke="#FDE047" stroke-width="2"/>
+  <polygon points="155,68 161,75 155,82 149,75" fill="#FEF08A"/>
+  <rect x="184" y="64" width="46" height="22" rx="4" fill="#4ADE80" stroke="#BBF7D0" stroke-width="2"/>
+
+  <!-- Brick Row 3 (Armored + Gap + Power) -->
+  <rect x="28" y="92" width="46" height="22" rx="4" fill="#64748B" stroke="#E2E8F0" stroke-width="2.5"/>
+  <line x1="42" y1="92" x2="50" y2="105" stroke="#0F172A" stroke-width="2"/>
+  <line x1="50" y1="105" x2="46" y2="114" stroke="#0F172A" stroke-width="2"/>
+  <rect x="184" y="92" width="46" height="22" rx="4" fill="#06B6D4" stroke="#CFFAFE" stroke-width="2"/>
+  <circle cx="207" cy="103" r="5" fill="#FEF08A"/>
+
+  <!-- Ball trail -->
+  <line x1="114" y1="168" x2="146" y2="132" stroke="#FDE047" stroke-width="6" stroke-linecap="round" opacity="0.35"/>
+  <line x1="128" y1="152" x2="146" y2="132" stroke="#FEF08A" stroke-width="4" stroke-linecap="round" opacity="0.65"/>
+
+  <!-- Ball -->
+  <circle cx="146" cy="132" r="14" fill="url(#ball)"/>
+
+  <!-- Paddle with laser tips -->
+  <rect x="66" y="200" width="124" height="22" rx="11" fill="url(#paddle)" stroke="#0891B2" stroke-width="2"/>
+  <rect x="76" y="191" width="8" height="11" rx="2" fill="#F43F5E"/>
+  <rect x="172" y="191" width="8" height="11" rx="2" fill="#F43F5E"/>
+</svg>

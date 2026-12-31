@@ -1,0 +1,287 @@
+{
+  "icao": "EHAM",
+  "name": "Amsterdam Airport Schiphol",
+  "city": "Ámsterdam",
+  "country": "Países Bajos",
+  "region": "Europa",
+  "physicalRunwayCount": 6,
+  "difficulty": 5,
+  "latLon": [52.3086, 4.7639],
+  "elevationFeet": -11,
+  "magneticVariation": 1.6,
+  "transitionAltitudeFeet": 3000,
+  "radarRangeNm": 45,
+  "defaultWind": { "directionDeg": 240, "speedKnots": 14 },
+  "runways": [
+    {
+      "id": "18R",
+      "reciprocal": "36L",
+      "thresholdLatLon": [52.3620, 4.7120],
+      "headingMag": 183,
+      "lengthFeet": 12467,
+      "tdzeFeet": -11,
+      "ils": {
+        "ident": "IPOL",
+        "frequencyMhz": 110.10,
+        "glideslopeDeg": 3.0,
+        "fafFix": "SPY",
+        "iafFix": "SUGOL",
+        "daFeet": 189,
+        "hatFeet": 200,
+        "missedHeadingMag": 183,
+        "missedAltitudeFeet": 3000,
+        "missedFix": "SPL"
+      }
+    },
+    {
+      "id": "18C",
+      "reciprocal": "36C",
+      "thresholdLatLon": [52.3310, 4.7400],
+      "headingMag": 183,
+      "lengthFeet": 10827,
+      "tdzeFeet": -11,
+      "ils": {
+        "ident": "IZWN",
+        "frequencyMhz": 109.50,
+        "glideslopeDeg": 3.0,
+        "fafFix": "SPY",
+        "iafFix": "SUGOL",
+        "daFeet": 189,
+        "hatFeet": 200,
+        "missedHeadingMag": 183,
+        "missedAltitudeFeet": 3000,
+        "missedFix": "SPL"
+      }
+    },
+    {
+      "id": "18L",
+      "reciprocal": "36R",
+      "thresholdLatLon": [52.3200, 4.7790],
+      "headingMag": 183,
+      "lengthFeet": 11155,
+      "tdzeFeet": -11,
+      "ils": null
+    },
+    {
+      "id": "36R",
+      "reciprocal": "18L",
+      "thresholdLatLon": [52.2900, 4.7770],
+      "headingMag": 3,
+      "lengthFeet": 11155,
+      "tdzeFeet": -11,
+      "ils": {
+        "ident": "IAAS",
+        "frequencyMhz": 111.95,
+        "glideslopeDeg": 3.0,
+        "fafFix": "LEKKO",
+        "iafFix": "PAM",
+        "daFeet": 189,
+        "hatFeet": 200,
+        "missedHeadingMag": 3,
+        "missedAltitudeFeet": 3000,
+        "missedFix": "SPY"
+      }
+    },
+    {
+      "id": "36C",
+      "reciprocal": "18C",
+      "thresholdLatLon": [52.3010, 4.7380],
+      "headingMag": 3,
+      "lengthFeet": 10827,
+      "tdzeFeet": -11,
+      "ils": {
+        "ident": "ICEN",
+        "frequencyMhz": 108.75,
+        "glideslopeDeg": 3.0,
+        "fafFix": "LEKKO",
+        "iafFix": "PAM",
+        "daFeet": 189,
+        "hatFeet": 200,
+        "missedHeadingMag": 3,
+        "missedAltitudeFeet": 3000,
+        "missedFix": "SPY"
+      }
+    },
+    {
+      "id": "36L",
+      "reciprocal": "18R",
+      "thresholdLatLon": [52.3280, 4.7110],
+      "headingMag": 3,
+      "lengthFeet": 12467,
+      "tdzeFeet": -11,
+      "ils": null
+    },
+    {
+      "id": "27",
+      "reciprocal": "09",
+      "thresholdLatLon": [52.3170, 4.7970],
+      "headingMag": 267,
+      "lengthFeet": 11329,
+      "tdzeFeet": -11,
+      "ils": null
+    },
+    {
+      "id": "09",
+      "reciprocal": "27",
+      "thresholdLatLon": [52.3160, 4.7460],
+      "headingMag": 87,
+      "lengthFeet": 11329,
+      "tdzeFeet": -11,
+      "ils": null
+    },
+    {
+      "id": "24",
+      "reciprocal": "06",
+      "thresholdLatLon": [52.3120, 4.7900],
+      "headingMag": 238,
+      "lengthFeet": 11483,
+      "tdzeFeet": -11,
+      "ils": null
+    },
+    {
+      "id": "06",
+      "reciprocal": "24",
+      "thresholdLatLon": [52.2970, 4.7460],
+      "headingMag": 58,
+      "lengthFeet": 11483,
+      "tdzeFeet": -11,
+      "ils": null
+    },
+    {
+      "id": "22",
+      "reciprocal": "04",
+      "thresholdLatLon": [52.3130, 4.8020],
+      "headingMag": 221,
+      "lengthFeet": 6627,
+      "tdzeFeet": -11,
+      "ils": null
+    },
+    {
+      "id": "04",
+      "reciprocal": "22",
+      "thresholdLatLon": [52.3000, 4.7830],
+      "headingMag": 41,
+      "lengthFeet": 6627,
+      "tdzeFeet": -11,
+      "ils": null
+    }
+  ],
+  "configurations": [
+    {
+      "name": "Operación Sur (Lleg 18R/18C/27 · Sal 18L/24/09)",
+      "arrivals": ["18R", "18C", "27"],
+      "departures": ["18L", "24", "09"],
+      "preferredWindHeadingMag": 183
+    },
+    {
+      "name": "Operación Norte (Lleg 36R/36C/06 · Sal 36L/24/22)",
+      "arrivals": ["36R", "36C", "06"],
+      "departures": ["36L", "24", "22"],
+      "preferredWindHeadingMag": 3
+    }
+  ],
+  "msaSectors": [
+    { "fromBearing": 0, "toBearing": 180, "minAltitudeFeet": 2200 },
+    { "fromBearing": 180, "toBearing": 360, "minAltitudeFeet": 2000 }
+  ],
+  "fixes": [
+    { "id": "SPL", "kind": "Vor", "latLon": [52.3321, 4.7056], "frequency": "117.8" },
+    { "id": "PAM", "kind": "Vor", "latLon": [52.3347, 5.0922], "frequency": "117.8" },
+    { "id": "SPY", "kind": "Vor", "latLon": [52.5403, 4.8539], "frequency": "113.3" },
+    { "id": "SUGOL", "kind": "Fix", "latLon": [52.5000, 4.2000] },
+    { "id": "LEKKO", "kind": "Fix", "latLon": [51.9800, 4.9100] },
+    { "id": "ANDIK", "kind": "Fix", "latLon": [52.7100, 5.2600] },
+    { "id": "NARSO", "kind": "Fix", "latLon": [52.1000, 4.3500] }
+  ],
+  "stars": [
+    {
+      "id": "SUGO2A",
+      "name": "SUGOL 2A ARRIVAL",
+      "runways": ["18R", "18C"],
+      "legs": [
+        { "legType": "IF", "fixId": "SUGOL", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 10000, "maxSpeedKnots": 250 },
+        { "legType": "TF", "fixId": "SPY", "altitudeConstraint": "At", "altitudeFeet": 3000, "maxSpeedKnots": 185 },
+        { "legType": "VM", "headingMag": 183 }
+      ]
+    },
+    {
+      "id": "PAM2B",
+      "name": "PAMPUS 2B ARRIVAL",
+      "runways": ["36R", "36C", "27"],
+      "legs": [
+        { "legType": "IF", "fixId": "PAM", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 8000, "maxSpeedKnots": 240 },
+        { "legType": "TF", "fixId": "LEKKO", "altitudeConstraint": "At", "altitudeFeet": 3000, "maxSpeedKnots": 185 },
+        { "legType": "VM", "headingMag": 3 }
+      ]
+    }
+  ],
+  "sids": [
+    {
+      "id": "ANDI1N",
+      "name": "ANDIK 1N DEPARTURE",
+      "runways": ["18L", "24", "36L", "09"],
+      "legs": [
+        { "legType": "VA", "headingMag": 3, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 2000 },
+        { "legType": "TF", "fixId": "ANDIK", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 8000 }
+      ]
+    },
+    {
+      "id": "NARS1S",
+      "name": "NARSO 1S DEPARTURE",
+      "runways": ["18L", "24", "36L", "22"],
+      "legs": [
+        { "legType": "VA", "headingMag": 238, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 2000 },
+        { "legType": "TF", "fixId": "NARSO", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 7000 }
+      ]
+    }
+  ],
+  "approaches": [
+    {
+      "id": "ILS18R",
+      "name": "ILS RWY 18R Polderbaan (IPOL 110.10)",
+      "runways": ["18R", "18C"],
+      "legs": [
+        { "legType": "IF", "fixId": "SUGOL", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 4500, "maxSpeedKnots": 210 },
+        { "legType": "TF", "fixId": "SPY", "altitudeConstraint": "At", "altitudeFeet": 2000, "maxSpeedKnots": 180 },
+        { "legType": "CF", "fixId": "SPL", "headingMag": 183, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 189, "maxSpeedKnots": 160 }
+      ]
+    }
+  ],
+  "exclusionZones": [
+    {
+      "id": "EHR-01",
+      "name": "Zona Restringida Deelen / Militar",
+      "kind": "Restricted",
+      "floorFeet": 0,
+      "ceilingFeet": 7000,
+      "active": true,
+      "center": [52.0600, 5.2000],
+      "radiusNm": 5.0
+    },
+    {
+      "id": "EHD-41",
+      "name": "Área Peligrosa Mar del Norte EHD-41",
+      "kind": "Danger",
+      "floorFeet": 0,
+      "ceilingFeet": 15000,
+      "active": true,
+      "polygon": [
+        [52.68, 4.10],
+        [52.68, 4.42],
+        [52.42, 4.42],
+        [52.42, 4.10]
+      ]
+    }
+  ],
+  "videoMap": {
+    "coastlines": [
+      [
+        [51.95, 4.10],
+        [52.20, 4.35],
+        [52.46, 4.56],
+        [52.78, 4.65]
+      ]
+    ],
+    "terrainContours": []
+  }
+}

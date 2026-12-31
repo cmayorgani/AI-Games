@@ -1,0 +1,239 @@
+{
+  "icao": "RJTT",
+  "name": "Tokyo International Airport (Haneda)",
+  "city": "Tokio",
+  "country": "Japón",
+  "region": "Asia-Pacífico y Oceanía",
+  "physicalRunwayCount": 4,
+  "difficulty": 4,
+  "latLon": [35.5494, 139.7798],
+  "elevationFeet": 21,
+  "magneticVariation": -7.5,
+  "transitionAltitudeFeet": 14000,
+  "radarRangeNm": 42,
+  "defaultWind": { "directionDeg": 340, "speedKnots": 13 },
+  "runways": [
+    {
+      "id": "34L",
+      "reciprocal": "16R",
+      "thresholdLatLon": [35.5340, 139.7720],
+      "headingMag": 337,
+      "lengthFeet": 9843,
+      "tdzeFeet": 6,
+      "ils": {
+        "ident": "IHA",
+        "frequencyMhz": 111.70,
+        "glideslopeDeg": 3.0,
+        "fafFix": "CREAM",
+        "iafFix": "KISAR",
+        "daFeet": 206,
+        "hatFeet": 200,
+        "missedHeadingMag": 337,
+        "missedAltitudeFeet": 4000,
+        "missedFix": "DYE"
+      }
+    },
+    {
+      "id": "34R",
+      "reciprocal": "16L",
+      "thresholdLatLon": [35.5370, 139.7910],
+      "headingMag": 337,
+      "lengthFeet": 9843,
+      "tdzeFeet": 21,
+      "ils": {
+        "ident": "IHB",
+        "frequencyMhz": 110.50,
+        "glideslopeDeg": 3.0,
+        "fafFix": "CREAM",
+        "iafFix": "KISAR",
+        "daFeet": 221,
+        "hatFeet": 200,
+        "missedHeadingMag": 337,
+        "missedAltitudeFeet": 4000,
+        "missedFix": "DYE"
+      }
+    },
+    {
+      "id": "05",
+      "reciprocal": "23",
+      "thresholdLatLon": [35.5240, 139.7860],
+      "headingMag": 50,
+      "lengthFeet": 8202,
+      "tdzeFeet": 15,
+      "ils": null
+    },
+    {
+      "id": "04",
+      "reciprocal": "22",
+      "thresholdLatLon": [35.5410, 139.7680],
+      "headingMag": 40,
+      "lengthFeet": 8202,
+      "tdzeFeet": 20,
+      "ils": null
+    },
+    {
+      "id": "16R",
+      "reciprocal": "34L",
+      "thresholdLatLon": [35.5600, 139.7640],
+      "headingMag": 157,
+      "lengthFeet": 9843,
+      "tdzeFeet": 10,
+      "ils": {
+        "ident": "IHC",
+        "frequencyMhz": 109.90,
+        "glideslopeDeg": 3.0,
+        "fafFix": "DYE",
+        "iafFix": "ARLON",
+        "daFeet": 210,
+        "hatFeet": 200,
+        "missedHeadingMag": 157,
+        "missedAltitudeFeet": 4000,
+        "missedFix": "KISAR"
+      }
+    },
+    {
+      "id": "16L",
+      "reciprocal": "34R",
+      "thresholdLatLon": [35.5630, 139.7830],
+      "headingMag": 157,
+      "lengthFeet": 9843,
+      "tdzeFeet": 21,
+      "ils": {
+        "ident": "IHD",
+        "frequencyMhz": 111.10,
+        "glideslopeDeg": 3.0,
+        "fafFix": "DYE",
+        "iafFix": "ARLON",
+        "daFeet": 221,
+        "hatFeet": 200,
+        "missedHeadingMag": 157,
+        "missedAltitudeFeet": 4000,
+        "missedFix": "KISAR"
+      }
+    },
+    {
+      "id": "22",
+      "reciprocal": "04",
+      "thresholdLatLon": [35.5560, 139.7860],
+      "headingMag": 220,
+      "lengthFeet": 8202,
+      "tdzeFeet": 20,
+      "ils": null
+    },
+    {
+      "id": "23",
+      "reciprocal": "05",
+      "thresholdLatLon": [35.5370, 139.8050],
+      "headingMag": 230,
+      "lengthFeet": 8202,
+      "tdzeFeet": 15,
+      "ils": null
+    }
+  ],
+  "configurations": [
+    {
+      "name": "Operación Norte (Lleg 34L/34R · Sal 34R/05)",
+      "arrivals": ["34L", "34R"],
+      "departures": ["34R", "05"],
+      "preferredWindHeadingMag": 337
+    },
+    {
+      "name": "Operación Sur (Lleg 16R/16L · Sal 16L/22)",
+      "arrivals": ["16R", "16L"],
+      "departures": ["16L", "22"],
+      "preferredWindHeadingMag": 157
+    }
+  ],
+  "msaSectors": [
+    { "fromBearing": 0, "toBearing": 180, "minAltitudeFeet": 2400 },
+    { "fromBearing": 180, "toBearing": 360, "minAltitudeFeet": 4500 }
+  ],
+  "fixes": [
+    { "id": "HME", "kind": "Vor", "latLon": [35.5494, 139.7798], "frequency": "112.2" },
+    { "id": "KISAR", "kind": "Fix", "latLon": [35.3400, 139.9600] },
+    { "id": "CREAM", "kind": "Fix", "latLon": [35.4200, 139.8600] },
+    { "id": "DYE", "kind": "Fix", "latLon": [35.6900, 139.7200] },
+    { "id": "ARLON", "kind": "Fix", "latLon": [35.8700, 139.6600] },
+    { "id": "STONE", "kind": "Fix", "latLon": [35.4800, 140.2800] }
+  ],
+  "stars": [
+    {
+      "id": "KISA1A",
+      "name": "KISARAZU 1A ARRIVAL",
+      "runways": ["34L", "34R"],
+      "legs": [
+        { "legType": "IF", "fixId": "KISAR", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 9000, "maxSpeedKnots": 240 },
+        { "legType": "TF", "fixId": "CREAM", "altitudeConstraint": "At", "altitudeFeet": 3000, "maxSpeedKnots": 185 },
+        { "legType": "VM", "headingMag": 337 }
+      ]
+    },
+    {
+      "id": "ARLO1B",
+      "name": "ARLON 1B ARRIVAL",
+      "runways": ["16R", "16L"],
+      "legs": [
+        { "legType": "IF", "fixId": "ARLON", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 10000, "maxSpeedKnots": 240 },
+        { "legType": "TF", "fixId": "DYE", "altitudeConstraint": "At", "altitudeFeet": 3500, "maxSpeedKnots": 185 },
+        { "legType": "VM", "headingMag": 157 }
+      ]
+    }
+  ],
+  "sids": [
+    {
+      "id": "STON2",
+      "name": "STONE TWO DEPARTURE (Tokyo Bay)",
+      "runways": ["34R", "05", "16L", "22"],
+      "legs": [
+        { "legType": "VA", "headingMag": 50, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 2000 },
+        { "legType": "TF", "fixId": "STONE", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 8000 }
+      ]
+    }
+  ],
+  "approaches": [
+    {
+      "id": "ILS34L",
+      "name": "ILS RWY 34L (IHA 111.70)",
+      "runways": ["34L", "34R"],
+      "legs": [
+        { "legType": "IF", "fixId": "KISAR", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 5000, "maxSpeedKnots": 210 },
+        { "legType": "TF", "fixId": "CREAM", "altitudeConstraint": "At", "altitudeFeet": 2500, "maxSpeedKnots": 180 },
+        { "legType": "CF", "fixId": "HME", "headingMag": 337, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 206, "maxSpeedKnots": 160 }
+      ]
+    }
+  ],
+  "exclusionZones": [
+    {
+      "id": "R-YOKOTA",
+      "name": "Espacio Militar Yokota AB",
+      "kind": "Restricted",
+      "floorFeet": 0,
+      "ceilingFeet": 16000,
+      "active": true,
+      "center": [35.7485, 139.3486],
+      "radiusNm": 7.5
+    },
+    {
+      "id": "R-ATSUGI",
+      "name": "NAF Atsugi Military",
+      "kind": "Restricted",
+      "floorFeet": 0,
+      "ceilingFeet": 8000,
+      "active": true,
+      "center": [35.4546, 139.4502],
+      "radiusNm": 4.2
+    }
+  ],
+  "videoMap": {
+    "coastlines": [
+      [
+        [35.25, 139.68],
+        [35.45, 139.65],
+        [35.56, 139.77],
+        [35.66, 139.82],
+        [35.60, 140.10],
+        [35.30, 139.88]
+      ]
+    ],
+    "terrainContours": []
+  }
+}

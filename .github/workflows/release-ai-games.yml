@@ -1,0 +1,189 @@
+name: Release AI-Games Installers
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux-deb:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - dir: ATC
+            slug: atc
+          - dir: ASTEROIDES
+            slug: asteroides
+          - dir: BRICKBREAKER
+            slug: brickbreaker
+          - dir: BUBBLE-SHOT
+            slug: bubble-shot
+          - dir: CENTIPEDE
+            slug: centipede
+          - dir: EAGLE-LANDER
+            slug: eagle-lander
+          - dir: F1
+            slug: f1
+          - dir: PACMAN
+            slug: pacman
+          - dir: PARATROOPER
+            slug: paratrooper
+          - dir: PINBALL
+            slug: pinball
+          - dir: PONG
+            slug: pong
+          - dir: ROBOTS-WARS
+            slug: robots-wars
+          - dir: RUN-HORSES
+            slug: run-horse
+          - dir: SOKOBAN
+            slug: sokoban
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Install Godot 4.5 .NET and export templates
+        run: |
+          mkdir -p "$HOME/.local/opt/godot" "$HOME/.local/bin" "$HOME/.local/share/godot/export_templates/4.5.stable.mono"
+          curl -fL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/4.5-stable/Godot_v4.5-stable_mono_linux_x86_64.zip"
+          unzip -q /tmp/godot.zip -d "$HOME/.local/opt/godot/"
+          ln -sf "$HOME/.local/opt/godot/Godot_v4.5-stable_mono_linux_x86_64/Godot_v4.5-stable_mono_linux.x86_64" "$HOME/.local/bin/godot-mono"
+          curl -fL -o /tmp/tpl.tpz "https://github.com/godotengine/godot/releases/download/4.5-stable/Godot_v4.5-stable_mono_export_templates.tpz"
+          unzip -q /tmp/tpl.tpz -d /tmp/tpl
+          mv /tmp/tpl/templates/* "$HOME/.local/share/godot/export_templates/4.5.stable.mono/"
+      - name: Test, export Linux and build .deb (${{ matrix.dir }})
+        run: |
+          chmod +x "${{ matrix.dir }}/scripts/build.sh" "${{ matrix.dir }}/packaging/build-linux-deb.sh"
+          GODOT_BIN="$HOME/.local/bin/godot-mono" "./${{ matrix.dir }}/scripts/build.sh" linux
+          "./${{ matrix.dir }}/packaging/build-linux-deb.sh"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.slug }}-linux-deb
+          path: ${{ matrix.dir }}/build/installers/*.deb
+
+  build-windows-setup:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - dir: ATC
+            sln: Atc.sln
+            bin: ATC
+            slug: atc
+            iss: atc-setup.iss
+          - dir: ASTEROIDES
+            sln: Asteroides.sln
+            bin: Asteroides
+            slug: asteroides
+            iss: asteroides-setup.iss
+          - dir: BRICKBREAKER
+            sln: BrickBreaker.sln
+            bin: BrickBreaker
+            slug: brickbreaker
+            iss: brickbreaker-setup.iss
+          - dir: BUBBLE-SHOT
+            sln: BubbleShot.sln
+            bin: BubbleShot
+            slug: bubble-shot
+            iss: bubble-shot-setup.iss
+          - dir: CENTIPEDE
+            sln: Centipede.sln
+            bin: Centipede
+            slug: centipede
+            iss: centipede-setup.iss
+          - dir: EAGLE-LANDER
+            sln: EagleLander.sln
+            bin: EagleLander
+            slug: eagle-lander
+            iss: eagle-lander-setup.iss
+          - dir: F1
+            sln: F1.sln
+            bin: F1
+            slug: f1
+            iss: f1-setup.iss
+          - dir: PACMAN
+            sln: PacMan.sln
+            bin: PacMan
+            slug: pacman
+            iss: pacman-setup.iss
+          - dir: PARATROOPER
+            sln: Paratrooper.sln
+            bin: Paratrooper
+            slug: paratrooper
+            iss: paratrooper-setup.iss
+          - dir: PINBALL
+            sln: Pinball.sln
+            bin: Pinball
+            slug: pinball
+            iss: pinball-setup.iss
+          - dir: PONG
+            sln: Pong.sln
+            bin: Pong
+            slug: pong
+            iss: pong-setup.iss
+          - dir: ROBOTS-WARS
+            sln: RobotsWars.sln
+            bin: RobotsWars
+            slug: robots-wars
+            iss: robots-wars-setup.iss
+          - dir: RUN-HORSES
+            sln: RunHorse.sln
+            bin: RunHorse
+            slug: run-horse
+            iss: run-horse-setup.iss
+          - dir: SOKOBAN
+            sln: Sokoban.sln
+            bin: Sokoban
+            slug: sokoban
+            iss: sokoban-setup.iss
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Install Godot 4.5 .NET and export templates
+        shell: pwsh
+        run: |
+          $godotDir = "$env:RUNNER_TEMP\godot"
+          $tplDir = "$env:APPDATA\Godot\export_templates\4.5.stable.mono"
+          New-Item -ItemType Directory -Force -Path $godotDir, $tplDir | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/godotengine/godot/releases/download/4.5-stable/Godot_v4.5-stable_mono_win64.zip" -OutFile "$env:RUNNER_TEMP\godot.zip"
+          Expand-Archive "$env:RUNNER_TEMP\godot.zip" -DestinationPath $godotDir -Force
+          Invoke-WebRequest -Uri "https://github.com/godotengine/godot/releases/download/4.5-stable/Godot_v4.5-stable_mono_export_templates.tpz" -OutFile "$env:RUNNER_TEMP\tpl.tpz"
+          Expand-Archive "$env:RUNNER_TEMP\tpl.tpz" -DestinationPath "$env:RUNNER_TEMP\tpl" -Force
+          Move-Item "$env:RUNNER_TEMP\tpl\templates\*" $tplDir -Force
+      - name: Export Windows and compile Inno Setup installer (${{ matrix.dir }})
+        shell: pwsh
+        run: |
+          $godot = Get-ChildItem "$env:RUNNER_TEMP\godot" -Recurse -Filter "Godot_v4.5-stable_mono_win64_console.exe" | Select-Object -First 1 -ExpandProperty FullName
+          New-Item -ItemType Directory -Force -Path "${{ matrix.dir }}\build\windows", "${{ matrix.dir }}\build\installers" | Out-Null
+          dotnet test "${{ matrix.dir }}\${{ matrix.sln }}"
+          & $godot --headless --path "${{ matrix.dir }}" --import
+          & $godot --headless --path "${{ matrix.dir }}" --export-release "Windows" "$PWD\${{ matrix.dir }}\build\windows\${{ matrix.bin }}-Windows.exe"
+          iscc "${{ matrix.dir }}\packaging\windows\${{ matrix.iss }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.slug }}-windows-setup
+          path: ${{ matrix.dir }}/build/installers/*.exe
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [build-linux-deb, build-windows-setup]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/*-linux-deb/*.deb
+            artifacts/*-windows-setup/*.exe

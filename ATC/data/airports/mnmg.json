@@ -1,0 +1,168 @@
+{
+  "icao": "MNMG",
+  "name": "Aeropuerto Internacional Augusto C. Sandino",
+  "city": "Managua",
+  "country": "Nicaragua",
+  "region": "América Central",
+  "physicalRunwayCount": 1,
+  "difficulty": 1,
+  "latLon": [12.1415, -86.1682],
+  "elevationFeet": 194,
+  "magneticVariation": -1.5,
+  "transitionAltitudeFeet": 18000,
+  "radarRangeNm": 35,
+  "defaultWind": { "directionDeg": 95, "speedKnots": 11 },
+  "runways": [
+    {
+      "id": "10",
+      "reciprocal": "28",
+      "thresholdLatLon": [12.1436, -86.1790],
+      "headingMag": 98,
+      "lengthFeet": 8012,
+      "tdzeFeet": 194,
+      "ils": {
+        "ident": "IMNG",
+        "frequencyMhz": 109.70,
+        "glideslopeDeg": 3.0,
+        "fafFix": "XOLOT",
+        "iafFix": "MGA",
+        "daFeet": 420,
+        "hatFeet": 226,
+        "missedHeadingMag": 98,
+        "missedAltitudeFeet": 4000,
+        "missedFix": "TIPIT"
+      }
+    },
+    {
+      "id": "28",
+      "reciprocal": "10",
+      "thresholdLatLon": [12.1394, -86.1574],
+      "headingMag": 278,
+      "lengthFeet": 8012,
+      "tdzeFeet": 190,
+      "ils": null
+    }
+  ],
+  "configurations": [
+    {
+      "name": "Operación Este (RWY 10)",
+      "arrivals": ["10"],
+      "departures": ["10"],
+      "preferredWindHeadingMag": 98
+    },
+    {
+      "name": "Operación Oeste (RWY 28)",
+      "arrivals": ["28"],
+      "departures": ["28"],
+      "preferredWindHeadingMag": 278
+    }
+  ],
+  "msaSectors": [
+    { "fromBearing": 0, "toBearing": 120, "minAltitudeFeet": 3800 },
+    { "fromBearing": 120, "toBearing": 240, "minAltitudeFeet": 4800 },
+    { "fromBearing": 240, "toBearing": 360, "minAltitudeFeet": 5400 }
+  ],
+  "fixes": [
+    { "id": "MGA", "kind": "Vor", "latLon": [12.1415, -86.1682], "frequency": "112.1" },
+    { "id": "XOLOT", "kind": "Fix", "latLon": [12.1620, -86.2750] },
+    { "id": "TIPIT", "kind": "Fix", "latLon": [12.1160, -86.0200] },
+    { "id": "LEONN", "kind": "Fix", "latLon": [12.3600, -86.4700] },
+    { "id": "GRANA", "kind": "Fix", "latLon": [11.9300, -85.8500] },
+    { "id": "RIVAS", "kind": "Fix", "latLon": [11.7900, -86.0900] },
+    { "id": "BOACO", "kind": "Fix", "latLon": [12.3900, -85.8000] }
+  ],
+  "stars": [
+    {
+      "id": "LEON1A",
+      "name": "LEÓN 1A ARRIVAL",
+      "runways": ["10", "28"],
+      "legs": [
+        { "legType": "IF", "fixId": "LEONN", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 9000, "maxSpeedKnots": 240 },
+        { "legType": "TF", "fixId": "XOLOT", "altitudeConstraint": "At", "altitudeFeet": 2500, "maxSpeedKnots": 185 },
+        { "legType": "VM", "headingMag": 98 }
+      ]
+    },
+    {
+      "id": "BOAC1A",
+      "name": "BOACO 1A ARRIVAL",
+      "runways": ["28", "10"],
+      "legs": [
+        { "legType": "IF", "fixId": "BOACO", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 10000, "maxSpeedKnots": 240 },
+        { "legType": "TF", "fixId": "TIPIT", "altitudeConstraint": "At", "altitudeFeet": 3000, "maxSpeedKnots": 190 },
+        { "legType": "VM", "headingMag": 278 }
+      ]
+    }
+  ],
+  "sids": [
+    {
+      "id": "GRAN1B",
+      "name": "GRANADA 1B DEPARTURE",
+      "runways": ["10", "28"],
+      "legs": [
+        { "legType": "VA", "headingMag": 98, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 1800 },
+        { "legType": "TF", "fixId": "GRANA", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 7000 }
+      ]
+    },
+    {
+      "id": "RIVA1B",
+      "name": "RIVAS 1B DEPARTURE",
+      "runways": ["10", "28"],
+      "legs": [
+        { "legType": "VA", "headingMag": 98, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 2000 },
+        { "legType": "TF", "fixId": "RIVAS", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 8000 }
+      ]
+    }
+  ],
+  "approaches": [
+    {
+      "id": "ILS10",
+      "name": "ILS/DME RWY 10 (IMNG 109.70)",
+      "runways": ["10"],
+      "legs": [
+        { "legType": "IF", "fixId": "LEONN", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 5500, "maxSpeedKnots": 210 },
+        { "legType": "TF", "fixId": "XOLOT", "altitudeConstraint": "At", "altitudeFeet": 2200, "maxSpeedKnots": 180 },
+        { "legType": "CF", "fixId": "MGA", "headingMag": 98, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 420, "maxSpeedKnots": 160 }
+      ]
+    }
+  ],
+  "exclusionZones": [
+    {
+      "id": "MNR-MAS",
+      "name": "Volcán Masaya (TFR / Gases)",
+      "kind": "VolcanicTfr",
+      "floorFeet": 0,
+      "ceilingFeet": 7500,
+      "active": true,
+      "center": [11.9840, -86.1610],
+      "radiusNm": 4.0
+    },
+    {
+      "id": "MNP-MGA",
+      "name": "Zona Restringida Centro Managua",
+      "kind": "Prohibited",
+      "floorFeet": 0,
+      "ceilingFeet": 3500,
+      "active": true,
+      "center": [12.1550, -86.2730],
+      "radiusNm": 1.8
+    }
+  ],
+  "videoMap": {
+    "coastlines": [
+      [
+        [12.35, -86.45],
+        [12.28, -86.30],
+        [12.18, -86.22],
+        [12.20, -86.05],
+        [12.35, -86.02]
+      ]
+    ],
+    "terrainContours": [
+      [
+        [12.04, -86.30],
+        [11.98, -86.15],
+        [11.90, -86.00]
+      ]
+    ]
+  }
+}

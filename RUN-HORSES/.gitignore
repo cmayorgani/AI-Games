@@ -1,0 +1,20 @@
+# Salidas de build (no subir binarios a git; usar GitHub Releases)
+build/*
+!build/README.md
+
+# Godot y .NET
+.godot/
+bin/
+obj/
+TestResults/
+.vs/
+*.user
+*.suo
+
+# Binarios sueltos
+*.exe
+*.x86_64
+*.pck
+*.dll
+*.so
+*.dylib

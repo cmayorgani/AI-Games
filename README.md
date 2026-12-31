@@ -1,0 +1,56 @@
+# AI-Games — Serie v1.0.0
+
+Colección de **14 juegos de escritorio** estandarizados en versión **1.0.0** sobre **Godot 4.5 .NET**, **C# / .NET 8** y **xUnit**, con instaladores nativos para **Linux (`.deb`)** y **Windows 11 (`.zip` / Inno Setup `.exe`)**, accesibilidad para baja visión (zoom global `100%–200%`, 3 paletas incluyendo alto contraste), audio procedural y guía integrada (`F1`).
+
+## Juegos incluidos (14)
+
+| Juego | Versión | Contenido destacado | Compilar / Probar | Instaladores | Créditos |
+|---|---|---|---|---|---|
+| **[ATC](ATC/README.md)** | `1.0.0` | Radar militar PPI, 13 aeropuertos reales, rutas SID/STAR/IAP, cartillas EFB | `./ATC/scripts/build.sh all` | `atc_1.0.0_amd64.deb` · `ATC-Windows-1.0.0-x64.zip` | [CREDITS](ATC/CREDITS.md) |
+| **[ASTEROIDES](ASTEROIDES/README.md)** | `1.0.0` | Física real 0G, 4 direcciones + `Espacio`, fragmentación multi-tamaño, oleadas | `./ASTEROIDES/scripts/build.sh all` | `asteroides_1.0.0_amd64.deb` · `Asteroides-Windows-1.0.0-x64.zip` | [CREDITS](ASTEROIDES/CREDITS.md) |
+| **[BrickBreaker](BRICKBREAKER/README.md)** | `1.0.0` | 20 niveles, rebote ±65° + *English*, 5 tipos de ladrillo, 7 cápsulas (`M/L/C/W/S/F/E`) | `./BRICKBREAKER/scripts/build.sh all` | `brickbreaker_1.0.0_amd64.deb` · `BrickBreaker-Windows-1.0.0-x64.zip` | [CREDITS](BRICKBREAKER/CREDITS.md) |
+| **[Bubble Shot](BUBBLE-SHOT/README.md)** | `1.0.0` | 20 puzzles + Infinito, grilla hexagonal, *bank shots*, avalanchas, 4 especiales, símbolos | `./BUBBLE-SHOT/scripts/build.sh all` | `bubble-shot_1.0.0_amd64.deb` · `BubbleShot-Windows-1.0.0-x64.zip` | [CREDITS](BUBBLE-SHOT/CREDITS.md) |
+| **[Centipede](CENTIPEDE/README.md)** | `1.0.0` | Ciempiés con división auténtica, hongos 4 HP/veneno, araña, pulga, escorpión | `./CENTIPEDE/scripts/build.sh all` | `centipede_1.0.0_amd64.deb` · `Centipede-Windows-1.0.0-x64.zip` | [CREDITS](CENTIPEDE/CREDITS.md) |
+| **[Eagle Lander](EAGLE-LANDER/README.md)** | `1.0.0` | 5 cuerpos celestes, consola DSKY Apollo, alarmas 1201/1202, arco balístico | `./EAGLE-LANDER/scripts/build.sh all` | `eagle-lander_1.0.0_amd64.deb` · `EagleLander-Windows-1.0.0-x64.zip` | [CREDITS](EAGLE-LANDER/CREDITS.md) |
+| **[F1](F1/README.md)** | `1.0.0` | 24 circuitos reales F1 2025–2026, 10 escuderías reales, 20 pilotos, vistas 3D/2D/mapa, ERS/DRS | `./F1/scripts/build.sh all` | `f1_1.0.0_amd64.deb` · `F1-Windows-1.0.0-x64.zip` | [CREDITS](F1/CREDITS.md) |
+| **[Pac-Man](PACMAN/README.md)** | `1.0.0` | 4 laberintos `28×31`, IA auténtica Blinky/Pinky/Inky/Clyde + overlay de objetivos | `./PACMAN/scripts/build.sh all` | `pacman_1.0.0_amd64.deb` · `PacMan-Windows-1.0.0-x64.zip` | [CREDITS](PACMAN/CREDITS.md) |
+| **[Paratrooper](PARATROOPER/README.md)** | `1.0.0` | Modos Clásico 1982 y Táctico, helicópteros, pirámide de 4, cazas, bombas y power-ups | `./PARATROOPER/scripts/build.sh all` | `paratrooper_1.0.0_amd64.deb` · `Paratrooper-Windows-1.0.0-x64.zip` | [CREDITS](PARATROOPER/CREDITS.md) |
+| **[Pinball](PINBALL/README.md)** | `1.0.0` | Física 240 Hz, flippers cápsula (`ω×r`), Multiball, A-I-G, Drop Targets, DMD, Tilt | `./PINBALL/scripts/build.sh all` | `pinball_1.0.0_amd64.deb` · `Pinball-Windows-1.0.0-x64.zip` | [CREDITS](PINBALL/CREDITS.md) |
+| **[Pong](PONG/README.md)** | `1.0.0` | 1P vs IA (4 niveles) y 2P local, efecto *spin*, 4 modificadores arcade (`Bumpers/Multibola/Encoger/Portal`) | `./PONG/scripts/build.sh all` | `pong_1.0.0_amd64.deb` · `Pong-Windows-1.0.0-x64.zip` | [CREDITS](PONG/CREDITS.md) |
+| **[ROBOTS-WARS](ROBOTS-WARS/README.md)** | `1.0.0` | 5 clases IA + jefes, línea de visión, barreras destructibles, modo Táctico/Clásico | `./ROBOTS-WARS/scripts/build.sh all` | `robots-wars_1.0.0_amd64.deb` · `RobotsWars-Windows-1.0.0-x64.zip` | [CREDITS](ROBOTS-WARS/CREDITS.md) |
+| **[Run Horse](RUN-HORSES/README.md)** | `1.0.0` | 12 caballos de pelajes distintos, `SorteoJusto` CSPRNG + `GrandPrixTactico`, Foto-Finish | `./RUN-HORSES/scripts/build.sh all` | `run-horse_1.0.0_amd64.deb` · `RunHorse-Windows-1.0.0-x64.zip` | [CREDITS](RUN-HORSES/CREDITS.md) |
+| **[Sokoban](SOKOBAN/README.md)** | `1.0.0` | 100 niveles verificados (4 capítulos), detección de deadlocks, Click-to-Move BFS | `./SOKOBAN/scripts/build.sh all` | `sokoban_1.0.0_amd64.deb` · `Sokoban-Windows-1.0.0-x64.zip` | [CREDITS](SOKOBAN/CREDITS.md) |
+
+## Estándar común de accesibilidad e interfaz
+
+- **Zoom global de pantalla (`100%–200%`):** botones `A- / Zoom % / A+` y atajos `Ctrl++ / Ctrl+- / Ctrl+0` con persistencia local (`user://*_settings.cfg`).
+- **3 paletas tácticas** por juego, incluyendo una paleta de **Alto Contraste (Baja Visión)** y diferenciación por forma + color.
+- **Movimiento Reducido** y **audio procedural** con opción de silenciar (`Muted`).
+- **Instrucciones integradas (`F1` / botón `Instrucciones (?)`)**, pausa y pantalla de **Créditos y Herramientas**.
+
+## Lanzador en Linux
+
+Desde la raíz del repositorio puedes iniciar cualquiera de los 14 juegos nativos con:
+
+```bash
+./lanzar-linux.sh
+```
+
+## Estructura de ramas
+
+- `main`: versiones estables publicadas (`v1.0.0`).
+- `develop`: rama de integración previa a lanzamiento.
+- `cmayorga`: rama principal de trabajo y desarrollo activo.
+
+## Binarios y GitHub Releases
+
+Los binarios compilados (`*.exe`, `*.x86_64`, `*.pck`, `*.dll`, `*.deb`, `*.zip`, salidas en `build/`, `bin/`, `obj/`, `.godot/`) están excluidos del control de versiones mediante [`.gitignore`](.gitignore). Los instaladores para Linux (`.deb`) y Windows 11 (`.exe` vía Inno Setup 6) se construyen automáticamente mediante [`.github/workflows/release-ai-games.yml`](.github/workflows/release-ai-games.yml) y se publican en **GitHub Releases**.
+
+## Autoría y Herramientas
+
+- **Autor:** Carlos Mayorga Hernández ([@cmayorgani](https://github.com/cmayorgani))
+- **Repositorio:** [github.com/cmayorgani/AI-Games](https://github.com/cmayorgani/AI-Games)
+- **LinkedIn:** [linkedin.com/in/carlos-mayorga-hernández](https://www.linkedin.com/in/carlos-mayorga-hernández)
+- **Licencia:** [GNU GPL-3.0](LICENSE)
+- **Stack unificado:** Godot Engine 4.5 (.NET), C# / .NET 8, xUnit, GLSL 2D (ATC), Bash / PowerShell / `dpkg-deb` / Inno Setup 6, GitHub Actions.
+- **Desarrollo asistido por IA:** Google Antigravity / Google Gemini.

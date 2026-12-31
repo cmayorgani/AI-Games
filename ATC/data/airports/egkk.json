@@ -1,0 +1,173 @@
+{
+  "icao": "EGKK",
+  "name": "London Gatwick Airport",
+  "city": "Londres",
+  "country": "Reino Unido",
+  "region": "Europa",
+  "physicalRunwayCount": 1,
+  "difficulty": 2,
+  "latLon": [51.1481, -0.1903],
+  "elevationFeet": 203,
+  "magneticVariation": 0.4,
+  "transitionAltitudeFeet": 6000,
+  "radarRangeNm": 35,
+  "defaultWind": { "directionDeg": 255, "speedKnots": 13 },
+  "runways": [
+    {
+      "id": "26L",
+      "reciprocal": "08R",
+      "thresholdLatLon": [51.1506, -0.1680],
+      "headingMag": 259,
+      "lengthFeet": 10880,
+      "tdzeFeet": 196,
+      "ils": {
+        "ident": "IGGW",
+        "frequencyMhz": 110.90,
+        "glideslopeDeg": 3.0,
+        "fafFix": "HARDY",
+        "iafFix": "DET",
+        "daFeet": 396,
+        "hatFeet": 200,
+        "missedHeadingMag": 259,
+        "missedAltitudeFeet": 3000,
+        "missedFix": "OCK"
+      }
+    },
+    {
+      "id": "08R",
+      "reciprocal": "26L",
+      "thresholdLatLon": [51.1456, -0.2125],
+      "headingMag": 79,
+      "lengthFeet": 10880,
+      "tdzeFeet": 196,
+      "ils": {
+        "ident": "IGGE",
+        "frequencyMhz": 110.90,
+        "glideslopeDeg": 3.0,
+        "fafFix": "MID",
+        "iafFix": "OCK",
+        "daFeet": 396,
+        "hatFeet": 200,
+        "missedHeadingMag": 79,
+        "missedAltitudeFeet": 3000,
+        "missedFix": "DET"
+      }
+    }
+  ],
+  "configurations": [
+    {
+      "name": "Operación Oeste (RWY 26L)",
+      "arrivals": ["26L"],
+      "departures": ["26L"],
+      "preferredWindHeadingMag": 259
+    },
+    {
+      "name": "Operación Este (RWY 08R)",
+      "arrivals": ["08R"],
+      "departures": ["08R"],
+      "preferredWindHeadingMag": 79
+    }
+  ],
+  "msaSectors": [
+    { "fromBearing": 0, "toBearing": 180, "minAltitudeFeet": 2400 },
+    { "fromBearing": 180, "toBearing": 360, "minAltitudeFeet": 2600 }
+  ],
+  "fixes": [
+    { "id": "KK", "kind": "Vor", "latLon": [51.1481, -0.1903], "frequency": "114.0" },
+    { "id": "OCK", "kind": "Vor", "latLon": [51.3050, -0.4472], "frequency": "115.3" },
+    { "id": "DET", "kind": "Vor", "latLon": [51.3039, 0.5972], "frequency": "117.3" },
+    { "id": "MID", "kind": "Vor", "latLon": [51.0539, -0.6250], "frequency": "114.0" },
+    { "id": "HARDY", "kind": "Fix", "latLon": [51.1680, 0.0500] },
+    { "id": "BOGNA", "kind": "Fix", "latLon": [50.7900, -0.5800] },
+    { "id": "KENET", "kind": "Fix", "latLon": [51.3600, -0.9500] }
+  ],
+  "stars": [
+    {
+      "id": "TIMB1G",
+      "name": "DET / TIMBA 1G ARRIVAL",
+      "runways": ["26L"],
+      "legs": [
+        { "legType": "IF", "fixId": "DET", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 9000, "maxSpeedKnots": 240 },
+        { "legType": "TF", "fixId": "HARDY", "altitudeConstraint": "At", "altitudeFeet": 3000, "maxSpeedKnots": 185 },
+        { "legType": "VM", "headingMag": 259 }
+      ]
+    },
+    {
+      "id": "WILL1G",
+      "name": "BOGNA / WILLO 1G ARRIVAL",
+      "runways": ["08R", "26L"],
+      "legs": [
+        { "legType": "IF", "fixId": "BOGNA", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 8000, "maxSpeedKnots": 240 },
+        { "legType": "TF", "fixId": "MID", "altitudeConstraint": "At", "altitudeFeet": 3500, "maxSpeedKnots": 190 },
+        { "legType": "VM", "headingMag": 79 }
+      ]
+    }
+  ],
+  "sids": [
+    {
+      "id": "KENE1M",
+      "name": "KENET 1M DEPARTURE",
+      "runways": ["26L", "08R"],
+      "legs": [
+        { "legType": "VA", "headingMag": 259, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 1500 },
+        { "legType": "TF", "fixId": "OCK", "altitudeConstraint": "AtOrBelow", "altitudeFeet": 4000 },
+        { "legType": "TF", "fixId": "KENET", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 6000 }
+      ]
+    },
+    {
+      "id": "BOGN1M",
+      "name": "BOGNA 1M DEPARTURE",
+      "runways": ["26L", "08R"],
+      "legs": [
+        { "legType": "VA", "headingMag": 259, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 1800 },
+        { "legType": "TF", "fixId": "MID", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 4000 },
+        { "legType": "TF", "fixId": "BOGNA", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 7000 }
+      ]
+    }
+  ],
+  "approaches": [
+    {
+      "id": "ILS26L",
+      "name": "ILS RWY 26L (IGGW 110.90)",
+      "runways": ["26L"],
+      "legs": [
+        { "legType": "IF", "fixId": "DET", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 5000, "maxSpeedKnots": 210 },
+        { "legType": "TF", "fixId": "HARDY", "altitudeConstraint": "At", "altitudeFeet": 2500, "maxSpeedKnots": 180 },
+        { "legType": "CF", "fixId": "KK", "headingMag": 259, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 396, "maxSpeedKnots": 160 }
+      ]
+    }
+  ],
+  "exclusionZones": [
+    {
+      "id": "EGLL-SEG",
+      "name": "Segregación Londres Heathrow",
+      "kind": "Restricted",
+      "floorFeet": 0,
+      "ceilingFeet": 7500,
+      "active": true,
+      "center": [51.4700, -0.4543],
+      "radiusNm": 6.0
+    },
+    {
+      "id": "EGP-LDN",
+      "name": "Restricción Londres Centro",
+      "kind": "Prohibited",
+      "floorFeet": 0,
+      "ceilingFeet": 4000,
+      "active": true,
+      "center": [51.5074, -0.1278],
+      "radiusNm": 3.5
+    }
+  ],
+  "videoMap": {
+    "coastlines": [
+      [
+        [50.80, -0.90],
+        [50.82, -0.40],
+        [50.77, 0.05],
+        [50.90, 0.65]
+      ]
+    ],
+    "terrainContours": []
+  }
+}

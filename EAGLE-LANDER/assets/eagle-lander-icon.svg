@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <rect width="256" height="256" rx="40" fill="#040B09"/>
+  <circle cx="192" cy="58" r="18" fill="#E2E8F0" fill-opacity="0.16"/>
+  <circle cx="52" cy="48" r="2.5" fill="#E0FBEF"/>
+  <circle cx="88" cy="34" r="1.8" fill="#E0FBEF" fill-opacity="0.8"/>
+  <circle cx="146" cy="42" r="2" fill="#E0FBEF" fill-opacity="0.7"/>
+  <circle cx="212" cy="112" r="2" fill="#E0FBEF" fill-opacity="0.6"/>
+  <path d="M0 198 Q64 176 128 192 Q192 208 256 184 L256 256 L0 256 Z" fill="#3B4848"/>
+  <path d="M0 198 Q64 176 128 192 Q192 208 256 184" fill="none" stroke="#C7D1BC" stroke-width="4"/>
+  <line x1="88" y1="192" x2="168" y2="192" stroke="#4ADE80" stroke-width="6" stroke-linecap="round"/>
+  <!-- Engine flame -->
+  <polygon points="116,144 128,176 140,144" fill="#FF7A18"/>
+  <polygon points="121,144 128,164 135,144" fill="#FFF3B0"/>
+  <!-- Landing legs -->
+  <line x1="104" y1="126" x2="84" y2="160" stroke="#CBD5E1" stroke-width="5" stroke-linecap="round"/>
+  <line x1="152" y1="126" x2="172" y2="160" stroke="#CBD5E1" stroke-width="5" stroke-linecap="round"/>
+  <line x1="74" y1="160" x2="94" y2="160" stroke="#CBD5E1" stroke-width="6" stroke-linecap="round"/>
+  <line x1="162" y1="160" x2="182" y2="160" stroke="#CBD5E1" stroke-width="6" stroke-linecap="round"/>
+  <!-- Descent stage -->
+  <polygon points="98,136 102,108 154,108 158,136" fill="#C89B3C"/>
+  <!-- Ascent stage -->
+  <polygon points="104,108 100,84 114,68 142,68 156,84 152,108" fill="#E2E8F0"/>
+  <!-- Cabin windows -->
+  <polygon points="112,86 124,78 124,90" fill="#0F2933"/>
+  <polygon points="144,86 132,78 132,90" fill="#0F2933"/>
+  <!-- Antenna -->
+  <line x1="128" y1="68" x2="128" y2="50" stroke="#CBD5E1" stroke-width="3.5"/>
+  <circle cx="128" cy="48" r="5" fill="#94A3B8"/>
+</svg>

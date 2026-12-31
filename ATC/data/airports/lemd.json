@@ -1,0 +1,308 @@
+{
+  "icao": "LEMD",
+  "name": "Adolfo Suárez Madrid-Barajas",
+  "city": "Madrid",
+  "country": "España",
+  "region": "Europa",
+  "physicalRunwayCount": 4,
+  "difficulty": 4,
+  "latLon": [40.4983, -3.5676],
+  "elevationFeet": 2000,
+  "magneticVariation": 1.4,
+  "transitionAltitudeFeet": 6000,
+  "radarRangeNm": 40,
+  "defaultWind": { "directionDeg": 340, "speedKnots": 10 },
+  "runways": [
+    {
+      "id": "32L",
+      "reciprocal": "14R",
+      "thresholdLatLon": [40.4610, -3.5680],
+      "headingMag": 322,
+      "lengthFeet": 13451,
+      "tdzeFeet": 1998,
+      "ils": {
+        "ident": "MBA",
+        "frequencyMhz": 109.90,
+        "glideslopeDeg": 3.0,
+        "fafFix": "LULER",
+        "iafFix": "PRADO",
+        "daFeet": 2200,
+        "hatFeet": 202,
+        "missedHeadingMag": 322,
+        "missedAltitudeFeet": 6000,
+        "missedFix": "SSY"
+      }
+    },
+    {
+      "id": "32R",
+      "reciprocal": "14L",
+      "thresholdLatLon": [40.4740, -3.5360],
+      "headingMag": 322,
+      "lengthFeet": 11483,
+      "tdzeFeet": 1990,
+      "ils": {
+        "ident": "MBB",
+        "frequencyMhz": 109.10,
+        "glideslopeDeg": 3.0,
+        "fafFix": "LULER",
+        "iafFix": "VILLA",
+        "daFeet": 2190,
+        "hatFeet": 200,
+        "missedHeadingMag": 322,
+        "missedAltitudeFeet": 6000,
+        "missedFix": "SSY"
+      }
+    },
+    {
+      "id": "36L",
+      "reciprocal": "18R",
+      "thresholdLatLon": [40.4930, -3.5750],
+      "headingMag": 359,
+      "lengthFeet": 13711,
+      "tdzeFeet": 1995,
+      "ils": {
+        "ident": "MAQ",
+        "frequencyMhz": 110.70,
+        "glideslopeDeg": 3.0,
+        "fafFix": "TERSA",
+        "iafFix": "PRADO",
+        "daFeet": 2200,
+        "hatFeet": 205,
+        "missedHeadingMag": 359,
+        "missedAltitudeFeet": 6000,
+        "missedFix": "SSY"
+      }
+    },
+    {
+      "id": "36R",
+      "reciprocal": "18L",
+      "thresholdLatLon": [40.5000, -3.5550],
+      "headingMag": 359,
+      "lengthFeet": 11483,
+      "tdzeFeet": 1992,
+      "ils": {
+        "ident": "MBD",
+        "frequencyMhz": 111.50,
+        "glideslopeDeg": 3.0,
+        "fafFix": "TERSA",
+        "iafFix": "VILLA",
+        "daFeet": 2200,
+        "hatFeet": 208,
+        "missedHeadingMag": 359,
+        "missedAltitudeFeet": 6000,
+        "missedFix": "SSY"
+      }
+    },
+    {
+      "id": "18R",
+      "reciprocal": "36L",
+      "thresholdLatLon": [40.5310, -3.5750],
+      "headingMag": 179,
+      "lengthFeet": 13711,
+      "tdzeFeet": 2000,
+      "ils": {
+        "ident": "MIA",
+        "frequencyMhz": 110.30,
+        "glideslopeDeg": 3.0,
+        "fafFix": "NOSKO",
+        "iafFix": "SSY",
+        "daFeet": 2200,
+        "hatFeet": 200,
+        "missedHeadingMag": 179,
+        "missedAltitudeFeet": 6000,
+        "missedFix": "BRA"
+      }
+    },
+    {
+      "id": "18L",
+      "reciprocal": "36R",
+      "thresholdLatLon": [40.5320, -3.5550],
+      "headingMag": 179,
+      "lengthFeet": 11483,
+      "tdzeFeet": 2000,
+      "ils": {
+        "ident": "MIB",
+        "frequencyMhz": 108.90,
+        "glideslopeDeg": 3.0,
+        "fafFix": "NOSKO",
+        "iafFix": "SSY",
+        "daFeet": 2200,
+        "hatFeet": 200,
+        "missedHeadingMag": 179,
+        "missedAltitudeFeet": 6000,
+        "missedFix": "BRA"
+      }
+    },
+    {
+      "id": "14R",
+      "reciprocal": "32L",
+      "thresholdLatLon": [40.4910, -3.5970],
+      "headingMag": 142,
+      "lengthFeet": 13451,
+      "tdzeFeet": 2000,
+      "ils": null
+    },
+    {
+      "id": "14L",
+      "reciprocal": "32R",
+      "thresholdLatLon": [40.4980, -3.5620],
+      "headingMag": 142,
+      "lengthFeet": 11483,
+      "tdzeFeet": 2000,
+      "ils": null
+    }
+  ],
+  "configurations": [
+    {
+      "name": "Configuración Norte (Lleg 32L/32R · Sal 36L/36R)",
+      "arrivals": ["32L", "32R"],
+      "departures": ["36L", "36R"],
+      "preferredWindHeadingMag": 340
+    },
+    {
+      "name": "Configuración Sur (Lleg 18R/18L · Sal 14R/14L)",
+      "arrivals": ["18R", "18L"],
+      "departures": ["14R", "14L"],
+      "preferredWindHeadingMag": 160
+    }
+  ],
+  "msaSectors": [
+    { "fromBearing": 0, "toBearing": 120, "minAltitudeFeet": 7800 },
+    { "fromBearing": 120, "toBearing": 240, "minAltitudeFeet": 5400 },
+    { "fromBearing": 240, "toBearing": 360, "minAltitudeFeet": 9200 }
+  ],
+  "fixes": [
+    { "id": "BRA", "kind": "Vor", "latLon": [40.4690, -3.5570], "frequency": "116.45" },
+    { "id": "SSY", "kind": "Vor", "latLon": [40.5460, -3.5750], "frequency": "117.85" },
+    { "id": "CJN", "kind": "Vor", "latLon": [40.4200, -3.2600], "frequency": "113.95" },
+    { "id": "PRADO", "kind": "Fix", "latLon": [40.1800, -3.7200] },
+    { "id": "VILLA", "kind": "Fix", "latLon": [40.2200, -3.3200] },
+    { "id": "LULER", "kind": "Fix", "latLon": [40.3550, -3.4550] },
+    { "id": "TERSA", "kind": "Fix", "latLon": [40.3300, -3.5750] },
+    { "id": "NOSKO", "kind": "Fix", "latLon": [40.6650, -3.5650] },
+    { "id": "BOGAS", "kind": "Fix", "latLon": [40.0600, -3.3600] },
+    { "id": "SIRGU", "kind": "Fix", "latLon": [40.8200, -3.4200] }
+  ],
+  "stars": [
+    {
+      "id": "PRAD3A",
+      "name": "PRADO 3A ARRIVAL (Norte)",
+      "runways": ["32L", "32R"],
+      "legs": [
+        { "legType": "IF", "fixId": "PRADO", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 11000, "maxSpeedKnots": 240 },
+        { "legType": "TF", "fixId": "LULER", "altitudeConstraint": "At", "altitudeFeet": 5000, "maxSpeedKnots": 200 },
+        { "legType": "VM", "headingMag": 322 }
+      ]
+    },
+    {
+      "id": "VILL3A",
+      "name": "VILLA 3A ARRIVAL (Norte)",
+      "runways": ["32R", "32L"],
+      "legs": [
+        { "legType": "IF", "fixId": "VILLA", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 10000, "maxSpeedKnots": 240 },
+        { "legType": "TF", "fixId": "LULER", "altitudeConstraint": "At", "altitudeFeet": 5000, "maxSpeedKnots": 195 },
+        { "legType": "VM", "headingMag": 322 }
+      ]
+    },
+    {
+      "id": "SIRG2B",
+      "name": "SIRGU 2B ARRIVAL (Sur)",
+      "runways": ["18R", "18L"],
+      "legs": [
+        { "legType": "IF", "fixId": "SIRGU", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 11000, "maxSpeedKnots": 240 },
+        { "legType": "TF", "fixId": "NOSKO", "altitudeConstraint": "At", "altitudeFeet": 5000, "maxSpeedKnots": 195 },
+        { "legType": "VM", "headingMag": 179 }
+      ]
+    }
+  ],
+  "sids": [
+    {
+      "id": "SSY4N",
+      "name": "SSY 4N DEPARTURE (Norte)",
+      "runways": ["36L", "36R"],
+      "legs": [
+        { "legType": "VA", "headingMag": 359, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 3600 },
+        { "legType": "TF", "fixId": "SSY", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 6000 },
+        { "legType": "TF", "fixId": "SIRGU", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 11000 }
+      ]
+    },
+    {
+      "id": "CJN3S",
+      "name": "CJN 3S DEPARTURE (Sur)",
+      "runways": ["14R", "14L"],
+      "legs": [
+        { "legType": "VA", "headingMag": 142, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 4000 },
+        { "legType": "TF", "fixId": "CJN", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 7000 },
+        { "legType": "TF", "fixId": "BOGAS", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 11000 }
+      ]
+    }
+  ],
+  "approaches": [
+    {
+      "id": "ILS32L",
+      "name": "ILS Z RWY 32L (MBA 109.90)",
+      "runways": ["32L", "32R"],
+      "legs": [
+        { "legType": "IF", "fixId": "PRADO", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 7000, "maxSpeedKnots": 220 },
+        { "legType": "TF", "fixId": "LULER", "altitudeConstraint": "At", "altitudeFeet": 4500, "maxSpeedKnots": 185 },
+        { "legType": "CF", "fixId": "BRA", "headingMag": 322, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 2200, "maxSpeedKnots": 160 }
+      ]
+    },
+    {
+      "id": "ILS18R",
+      "name": "ILS Z RWY 18R (MIA 110.30)",
+      "runways": ["18R", "18L"],
+      "legs": [
+        { "legType": "IF", "fixId": "SIRGU", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 7000, "maxSpeedKnots": 220 },
+        { "legType": "TF", "fixId": "NOSKO", "altitudeConstraint": "At", "altitudeFeet": 4500, "maxSpeedKnots": 185 },
+        { "legType": "CF", "fixId": "SSY", "headingMag": 179, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 2200, "maxSpeedKnots": 160 }
+      ]
+    }
+  ],
+  "exclusionZones": [
+    {
+      "id": "LEP-162",
+      "name": "Zarzuela / El Pardo Prohibida",
+      "kind": "Prohibited",
+      "floorFeet": 0,
+      "ceilingFeet": 8500,
+      "active": true,
+      "center": [40.4830, -3.7950],
+      "radiusNm": 3.5
+    },
+    {
+      "id": "LEP-163",
+      "name": "Madrid Centro Prohibida",
+      "kind": "Prohibited",
+      "floorFeet": 0,
+      "ceilingFeet": 6500,
+      "active": true,
+      "polygon": [
+        [40.4480, -3.7250],
+        [40.4480, -3.6650],
+        [40.3980, -3.6650],
+        [40.3980, -3.7250]
+      ]
+    },
+    {
+      "id": "LETO-MIL",
+      "name": "Base Aérea de Torrejón (Militar)",
+      "kind": "Restricted",
+      "floorFeet": 0,
+      "ceilingFeet": 5000,
+      "active": true,
+      "center": [40.4967, -3.4459],
+      "radiusNm": 3.2
+    }
+  ],
+  "videoMap": {
+    "coastlines": [],
+    "terrainContours": [
+      [
+        [40.85, -3.95],
+        [40.76, -3.68],
+        [40.68, -3.45]
+      ]
+    ]
+  }
+}
