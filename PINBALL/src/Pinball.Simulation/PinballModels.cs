@@ -170,6 +170,7 @@ public enum PinballEventKind
     MultiballStart,
     Jackpot,
     BallSaved,
+    KickbackFired,
     ExtraBall,
     NudgeWarning,
     Tilt,
@@ -195,4 +196,5 @@ public sealed record PinballSummary(
     int BallSaves,
     int Tilts,
     double ElapsedSeconds,
-    IReadOnlyList<string> Highlights);
+    IReadOnlyList<string> Highlights,
+    int KickbacksTriggered = 0);

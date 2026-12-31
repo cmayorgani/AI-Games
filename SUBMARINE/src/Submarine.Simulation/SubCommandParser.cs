@@ -103,6 +103,26 @@ public static class SubCommandParser
                     done.Add("PERISCOPIO ARRIADO");
                     break;
 
+                case "VER":
+                    {
+                        if (idx >= tokens.Length)
+                        {
+                            return new SubCommandResult(false, "Uso: VER <grados|+d|-d> (ej: VER 090 o VER +15).");
+                        }
+                        string arg = tokens[idx++];
+                        bool relative = arg.StartsWith('+') || arg.StartsWith('-');
+                        if (!TryParseDouble(arg, out double val))
+                        {
+                            return new SubCommandResult(false, $"Marcación de periscopio '{arg}' inválida.");
+                        }
+                        double target = relative
+                            ? Vec2.NormalizeDegrees(session.Player.PeriscopeBearingDeg + val)
+                            : Vec2.NormalizeDegrees(val);
+                        session.SetPeriscopeBearing(target);
+                        done.Add($"PERISCOPIO {target:000}°");
+                        break;
+                    }
+
                 case "CRASH":
                 case "EMERGENCIA":
                     session.CrashDive();
@@ -274,7 +294,7 @@ public static class SubCommandParser
 
     private static bool IsKnownKeyword(string token) => token.ToUpperInvariant() is
         "R" or "HDG" or "RUMBO" or "IZQ" or "L" or "LEFT" or "DER" or "D" or "RIGHT" or
-        "P" or "PROF" or "DEPTH" or "SUP" or "SURFACE" or "PERI" or "PERISCOPIO" or "BAJARPERI" or
+        "P" or "PROF" or "DEPTH" or "SUP" or "SURFACE" or "PERI" or "PERISCOPIO" or "BAJARPERI" or "VER" or
         "CRASH" or "EMERGENCIA" or "TERMO" or "TERMOCLINA" or
         "V" or "SPD" or "VEL" or "SILENCIO" or "RIG" or "PING" or "SONAR" or
         "SNORKEL" or "BOMBAS" or "REPARAR" or "ACHIQUE" or

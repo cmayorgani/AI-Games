@@ -22,6 +22,7 @@ public partial class DmdPanel : PanelContainer
     private Label _ballValue = null!;
     private Label _multValue = null!;
     private Label _ballSaveLabel = null!;
+    private Label _kickbackLabel = null!;
     private ProgressBar _plungerBar = null!;
     private readonly List<PanelContainer> _laneBoxes = new();
     private readonly List<Label> _laneLabels = new();
@@ -136,13 +137,20 @@ public partial class DmdPanel : PanelContainer
             _targetBoxes.Add(box);
         }
 
-        // Ball Save & Tilt
+        // Ball Save, Kickback & Tilt
         _ballSaveLabel = new Label
         {
             Text = "BALL SAVE: LISTO (8.0s)",
             HorizontalAlignment = HorizontalAlignment.Center
         };
         root.AddChild(_ballSaveLabel);
+
+        _kickbackLabel = new Label
+        {
+            Text = "KICKBACK (IZQ): APAGADO",
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        root.AddChild(_kickbackLabel);
 
         var tiltRow = new HBoxContainer();
         tiltRow.AddThemeConstantOverride("separation", 6);
@@ -252,6 +260,22 @@ public partial class DmdPanel : PanelContainer
         {
             _ballSaveLabel.Text = "BALL SAVE: INACTIVO";
             _ballSaveLabel.AddThemeColorOverride("font_color", _palette.TextMuted.Darkened(0.25f));
+        }
+
+        if (session.KickbackLit && !session.IsTilted)
+        {
+            _kickbackLabel.Text = "KICKBACK (IZQ): ENCENDIDO ▲";
+            _kickbackLabel.AddThemeColorOverride("font_color", _palette.PrimaryAccent);
+        }
+        else if (session.KickbackFlashTimer > 0.0)
+        {
+            _kickbackLabel.Text = "KICKBACK (IZQ): ¡DISPARADO!";
+            _kickbackLabel.AddThemeColorOverride("font_color", _palette.Warning);
+        }
+        else
+        {
+            _kickbackLabel.Text = "KICKBACK (IZQ): APAGADO";
+            _kickbackLabel.AddThemeColorOverride("font_color", _palette.TextMuted.Darkened(0.25f));
         }
 
         for (int i = 0; i < _tiltPips.Count; i++)

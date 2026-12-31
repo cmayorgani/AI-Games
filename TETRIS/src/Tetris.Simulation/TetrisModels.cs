@@ -15,7 +15,8 @@ public enum TetrisMode
 {
     Maraton,
     Sprint40,
-    Ultra2Min
+    Ultra2Min,
+    Versus2P
 }
 
 public enum GamePhase
@@ -59,6 +60,7 @@ public readonly record struct TetrisActionInput(
     bool HardDrop = false,
     bool RotateCw = false,
     bool RotateCcw = false,
+    bool Rotate180 = false,
     bool Hold = false);
 
 public sealed record TetrisSnapshot(
@@ -85,7 +87,13 @@ public sealed record TetrisSnapshot(
     IReadOnlyList<int> ClearingRows,
     string CalloutText,
     double CalloutTimer,
-    IReadOnlyList<TetrisAudioEvent> AudioEvents);
+    IReadOnlyList<TetrisAudioEvent> AudioEvents,
+    int PiecesPlaced = 0,
+    int AttackSent = 0,
+    double PiecesPerSecond = 0.0,
+    double AttackPerMinute = 0.0,
+    int PendingGarbage = 0,
+    bool[]? VisibleGarbage = null);
 
 public sealed record TetrisSummary(
     TetrisMode Mode,
@@ -98,4 +106,8 @@ public sealed record TetrisSummary(
     int TSpins,
     int MaxCombo,
     int PerfectClears,
-    string EndReason);
+    string EndReason,
+    int PiecesPlaced = 0,
+    int AttackSent = 0,
+    double PiecesPerSecond = 0.0,
+    double AttackPerMinute = 0.0);

@@ -16,8 +16,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - dir: AI-GAMES-HUB
+            slug: ai-games-hub
+          - dir: AIRLINE-TYCOON
+            slug: airline-tycoon
           - dir: ATC
             slug: atc
+          - dir: CARRIER-OPS
+            slug: carrier-ops
           - dir: ASTEROIDES
             slug: asteroides
           - dir: BRICKBREAKER
@@ -78,11 +84,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - dir: AI-GAMES-HUB
+            sln: AiGamesHub.sln
+            bin: AiGamesHub
+            slug: ai-games-hub
+            iss: ai-games-hub-setup.iss
+          - dir: AIRLINE-TYCOON
+            sln: AirlineTycoon.sln
+            bin: AirlineTycoon
+            slug: airline-tycoon
+            iss: airline-tycoon-setup.iss
           - dir: ATC
             sln: Atc.sln
             bin: ATC
             slug: atc
             iss: atc-setup.iss
+          - dir: CARRIER-OPS
+            sln: CarrierOps.sln
+            bin: CarrierOps
+            slug: carrier-ops
+            iss: carrier-ops-setup.iss
           - dir: ASTEROIDES
             sln: Asteroides.sln
             bin: Asteroides

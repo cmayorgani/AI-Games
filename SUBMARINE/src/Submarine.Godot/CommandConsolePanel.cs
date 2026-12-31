@@ -116,7 +116,7 @@ public partial class CommandConsolePanel : PanelContainer
 
         _cmdFeedback = new Label
         {
-            Text = "R rumbo · P prof · V vel · PERI · CRASH · SILENCIO · PING · FUEGO · SEÑUELO · GUIAR",
+            Text = "R rumbo · P prof · V vel · PERI · VER · CRASH · SILENCIO · PING · FUEGO · SEÑUELO · GUIAR",
             AutowrapMode = TextServer.AutowrapMode.Word
         };
         _cmdFeedback.AddThemeFontSizeOverride("font_size", 10);
@@ -191,10 +191,14 @@ public partial class CommandConsolePanel : PanelContainer
         {
             bool sel = string.Equals(c.Designator, _selectedContact, StringComparison.OrdinalIgnoreCase);
             string rng = c.TmaSolutionQuality >= 0.35 ? $"{c.EstimatedRangeMeters / 1000.0:0.1}km" : "???";
+            var sig = SubmarineSession.GetAcousticSignature(c);
+            string lofar = sig.BladeCount > 0
+                ? $"\nLOFAR: {sig.BladeCount}P · {sig.EstimatedRpm:0} RPM · {sig.ClassHint}"
+                : $"\nECO: {sig.ClassHint}";
             var btn = new Button
             {
                 Alignment = HorizontalAlignment.Left,
-                Text = $"{(sel ? "▸ " : "")}{c.Designator} · BRG {c.LastBearingDeg:000}° · {rng} · TMA {c.TmaSolutionQuality * 100:0}%"
+                Text = $"{(sel ? "▸ " : "")}{c.Designator} · BRG {c.LastBearingDeg:000}° · {rng} · TMA {c.TmaSolutionQuality * 100:0}%{lofar}"
             };
             btn.AddThemeFontSizeOverride("font_size", 11);
             string des = c.Designator;

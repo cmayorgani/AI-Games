@@ -89,7 +89,8 @@ public sealed class SubmarineSession
             TorpedoesInReserve: _subSpec.TorpedoReserve,
             DecoysRemaining: _subSpec.DecoyReserve,
             Tubes: _tubes,
-            ActivePingCooldown: 0.0);
+            ActivePingCooldown: 0.0,
+            PeriscopeBearingDeg: 0.0);
 
         PopulateScenario();
         AddLog("PUENTE", $"{_subSpec.Name} en {_theater.Name}. Profundidad fondo: {_theater.SeabedDepthMeters:0} m. Termoclina: {_theater.ThermoclineTopMeters:0}–{_theater.ThermoclineBottomMeters:0} m.", false);
@@ -162,6 +163,24 @@ public sealed class SubmarineSession
         _player = _player with { PeriscopeUp = up };
         AddLog("PERISCOPIO", up ? "Periscopio izado." : "Periscopio arriado.", false);
     }
+
+    public void SetPeriscopeBearing(double deg)
+    {
+        _player = _player with { PeriscopeBearingDeg = Vec2.NormalizeDegrees(deg) };
+    }
+
+    public static AcousticSignature GetAcousticSignature(ContactState contact) => contact.Kind switch
+    {
+        ContactKind.Mercante => new AcousticSignature(4, Math.Clamp(60.0 + contact.SpeedKnots * 6.5, 55.0, 145.0), "Mercante"),
+        ContactKind.Petrolero => new AcousticSignature(4, Math.Clamp(50.0 + contact.SpeedKnots * 5.8, 45.0, 130.0), "Petrolero"),
+        ContactKind.Neutral => new AcousticSignature(4, Math.Clamp(55.0 + contact.SpeedKnots * 6.2, 50.0, 140.0), "Civil/Neutral"),
+        ContactKind.FragataAsw => new AcousticSignature(5, Math.Clamp(150.0 + contact.SpeedKnots * 10.5, 140.0, 320.0), "Fragata ASW"),
+        ContactKind.DestructorAsw => new AcousticSignature(5, Math.Clamp(170.0 + contact.SpeedKnots * 11.5, 160.0, 360.0), "Destructor ASW"),
+        ContactKind.SubmarinoEnemigo => new AcousticSignature(7, Math.Clamp(45.0 + contact.SpeedKnots * 5.5, 40.0, 120.0), "Submarino"),
+        ContactKind.Mina => new AcousticSignature(0, 0.0, "Mina"),
+        ContactKind.Tempano => new AcousticSignature(0, 0.0, "Témpano"),
+        _ => new AcousticSignature(4, Math.Max(40.0, contact.SpeedKnots * 8.0), "Desconocido")
+    };
 
     public SubCommandResult ToggleSnorkel()
     {

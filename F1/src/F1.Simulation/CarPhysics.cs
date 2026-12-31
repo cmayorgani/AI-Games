@@ -11,7 +11,7 @@ public static class CarPhysics
     public const double BaseDragCoeff = 0.62;
     public const double BaseDownforceCoeff = 1.85;
     public const double DrsDragMultiplier = 0.72;
-    public const double SlipstreamDragMultiplier = 0.86;
+    public const double SlipstreamDragMultiplier = 0.84;
     public const double PitSpeedLimitKmh = 80.0;
     public const double MaxSteerAngleRad = 0.56;
     public const double WheelbaseM = 3.6;
@@ -230,7 +230,8 @@ public static class CarPhysics
         // Curva de par decreciente a alta velocidad + rampa progresiva de tracción en arrancada
         double speedTaper = Math.Clamp(1.0 - Math.Max(0.0, speedMs - 25.0) / 145.0, 0.38, 1.0);
         double launchFactor = Math.Clamp(0.66 + (speedMs / 34.0) * 0.34, 0.66, 1.0);
-        double driveForce = throttle * (baseEngineForce * speedTaper * launchFactor + ersForce);
+        double slipstreamBoost = (car.InSlipstream && !car.InPitLane && speedMs > 25.0) ? 1.045 : 1.0;
+        double driveForce = throttle * (baseEngineForce * speedTaper * launchFactor * slipstreamBoost + ersForce);
 
         // Frenada hidráulica + regeneración
         double brakeForce = brake * Math.Min(normalLoadN * tireGrip * 1.45, 29500.0);
@@ -268,7 +269,10 @@ public static class CarPhysics
             ? Math.Clamp(Math.Max(speedMs, 5.5) / 18.0, 0.32, 1.0)
             : Math.Clamp(speedMs / 18.0, 0.15, 1.0);
         double highSpeedSteerLimit = Math.Clamp(1.0 - speedMs / 135.0, 0.48, 1.0);
-        double steerAngle = steer * MaxSteerAngleRad * highSpeedSteerLimit;
+        // Daño en el alerón delantero provoca subviraje leve
+        double wingHealth = Math.Clamp(car.FrontWingHealth, 0.0, 1.0);
+        double wingSteerFactor = 0.78 + 0.22 * wingHealth;
+        double steerAngle = steer * MaxSteerAngleRad * highSpeedSteerLimit * wingSteerFactor;
         double angularVel = (effectiveSteerV / WheelbaseM) * Math.Tan(steerAngle) * (0.85 + 0.15 * tireGrip);
         angularVel = Math.Clamp(angularVel, -3.4 * speedFactor, 3.4 * speedFactor);
         car.HeadingRad += angularVel * dt;
@@ -312,8 +316,9 @@ public static class CarPhysics
             vLat *= Math.Clamp(1.0 - 2.0 * dt, 0.5, 1.0);
         }
 
-        // Pit limiter & banderas
-        double maxSpeedKmh = car.InPitLane ? PitSpeedLimitKmh : Math.Min(372.0, flagSpeedCapKmh);
+        // Pit limiter & banderas (con ligero bono de velocidad punta por rebufo)
+        double baseTopSpeedKmh = car.InSlipstream ? 386.0 : 372.0;
+        double maxSpeedKmh = car.InPitLane ? PitSpeedLimitKmh : Math.Min(baseTopSpeedKmh, flagSpeedCapKmh);
         double maxSpeedMs = maxSpeedKmh / 3.6;
         if (vLong > maxSpeedMs)
         {
@@ -353,6 +358,8 @@ public static class CarPhysics
                     {
                         double impactDamp = Math.Clamp(1.0 - Math.Min(outComp - 8.0, 20.0) * 0.006, 0.88, 1.0);
                         car.Velocity *= impactDamp;
+                        double wingDamage = Math.Clamp((outComp - 8.0) * 0.012, 0.02, 0.18);
+                        car.FrontWingHealth = Math.Clamp(car.FrontWingHealth - wingDamage, 0.0, 1.0);
                     }
                 }
 

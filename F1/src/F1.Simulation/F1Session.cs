@@ -2,26 +2,47 @@ namespace F1.Simulation;
 
 public sealed class F1Session
 {
+    public const double DefaultPitStopDurationSec = 2.6;
+    public const double CarCollisionRadiusM = 1.65;
+    public const double SlipstreamMaxDistanceM = 35.0;
+    public const double SlipstreamMaxAngleRad = 22.0 * Math.PI / 180.0;
+    public const double GhostSampleIntervalSec = 0.05;
+
     private readonly Random _rng;
     private readonly List<RadioMessage> _radioLog = new();
     private readonly double[] _bestSectorTimes = new double[3];
+    private readonly List<GhostFrame> _currentGhostFrames = new();
+    private List<GhostFrame> _bestGhostLap = new();
+    private readonly List<QualifyingResult> _qualifyingResults = new();
+    private double _ghostSampleAccum;
     private double _weatherTimer;
     private double _flagTimer;
+    private double _wingRadioCooldown;
     private bool _finishedEmitted;
     private int _lastLightsCount = -1;
+    private DriverInput _pendingPlayer2Input;
 
     public CircuitDefinition Circuit { get; }
     public TrackSpline Spline { get; }
     public RaceMode Mode { get; }
     public RaceLengthPreset LengthPreset { get; }
-    public int TotalLaps { get; }
+    public int TotalLaps { get; private set; }
     public int Seed { get; }
+
+    public bool Local2PEnabled { get; }
+    public bool IsQualifyingSession { get; private set; }
+    public bool QualifyingFinished { get; private set; }
 
     public IReadOnlyList<CarState> Cars { get; }
     public CarState PlayerCar { get; }
+    public CarState? Player2Car { get; }
     public IReadOnlyList<RadioMessage> RadioLog => _radioLog;
+    public IReadOnlyList<GhostFrame> BestGhostLap => _bestGhostLap;
+    public IReadOnlyList<GhostFrame> CurrentGhostRecording => _currentGhostFrames;
+    public IReadOnlyList<QualifyingResult> QualifyingResults => _qualifyingResults;
 
     public WeatherState Weather { get; private set; }
+    public WeatherCondition WeatherCondition => WeatherHelper.ToWeatherCondition(Weather);
     public double Wetness { get; private set; }
     public RaceFlag Flag { get; private set; } = RaceFlag.Green;
 
@@ -44,15 +65,23 @@ public sealed class F1Session
         WeatherState initialWeather = WeatherState.Seco,
         TireCompound playerStartCompound = TireCompound.Soft,
         string playerDriverCode = "HAM",
-        int seed = 2026)
+        int seed = 2026,
+        bool local2P = false,
+        string player2DriverCode = "VER")
     {
         Circuit = circuit;
         Spline = new TrackSpline(circuit.ControlPoints, 360, circuit.LengthM);
         Mode = mode;
         LengthPreset = lengthPreset;
-        TotalLaps = mode == RaceMode.Clasificacion ? 3 : circuit.ResolveLapCount(lengthPreset);
+        TotalLaps = mode switch
+        {
+            RaceMode.Clasificacion => 3,
+            RaceMode.Contrarreloj => 99,
+            _ => circuit.ResolveLapCount(lengthPreset)
+        };
         Seed = seed;
         _rng = new Random(seed);
+        Local2PEnabled = local2P && mode != RaceMode.Contrarreloj;
 
         Weather = initialWeather;
         Wetness = WeatherToTargetWetness(initialWeather);
@@ -60,21 +89,51 @@ public sealed class F1Session
         var cars = new List<CarState>(20);
         var drivers = TeamCatalog.Drivers;
 
-        // Colocar al jugador en P10 (o P1 en Clasificación) para acción inmediata de adelantamientos
-        var ordered = drivers.ToList();
-        int playerIdx = ordered.FindIndex(d => string.Equals(d.Code, playerDriverCode, StringComparison.OrdinalIgnoreCase));
-        if (playerIdx < 0) playerIdx = 3;
-        var playerProfile = ordered[playerIdx];
-        ordered.RemoveAt(playerIdx);
-        int targetGridSlot = mode == RaceMode.Clasificacion ? 0 : Math.Min(9, ordered.Count);
-        ordered.Insert(targetGridSlot, playerProfile);
+        List<DriverProfile> ordered;
+        int targetGridSlot = 0;
+        int player2GridSlot = -1;
+
+        if (mode == RaceMode.Contrarreloj)
+        {
+            var p = drivers.FirstOrDefault(d => string.Equals(d.Code, playerDriverCode, StringComparison.OrdinalIgnoreCase)) ?? drivers[3];
+            ordered = new List<DriverProfile> { p };
+            targetGridSlot = 0;
+        }
+        else
+        {
+            // Colocar al jugador en P10 (o P1 en Clasificación) para acción inmediata de adelantamientos
+            ordered = drivers.ToList();
+            int playerIdx = ordered.FindIndex(d => string.Equals(d.Code, playerDriverCode, StringComparison.OrdinalIgnoreCase));
+            if (playerIdx < 0) playerIdx = 3;
+            var playerProfile = ordered[playerIdx];
+            ordered.RemoveAt(playerIdx);
+            targetGridSlot = mode == RaceMode.Clasificacion ? 0 : Math.Min(9, ordered.Count);
+            ordered.Insert(targetGridSlot, playerProfile);
+
+            if (Local2PEnabled)
+            {
+                int p2Idx = ordered.FindIndex(d => !string.Equals(d.Code, playerProfile.Code, StringComparison.OrdinalIgnoreCase) &&
+                                                   string.Equals(d.Code, player2DriverCode, StringComparison.OrdinalIgnoreCase));
+                if (p2Idx < 0)
+                {
+                    p2Idx = ordered.FindIndex(d => !string.Equals(d.Code, playerProfile.Code, StringComparison.OrdinalIgnoreCase));
+                }
+                var p2Profile = ordered[p2Idx];
+                ordered.RemoveAt(p2Idx);
+                if (p2Idx < targetGridSlot) targetGridSlot--;
+                player2GridSlot = mode == RaceMode.Clasificacion ? 1 : Math.Max(0, targetGridSlot - 1);
+                ordered.Insert(player2GridSlot, p2Profile);
+                if (player2GridSlot <= targetGridSlot) targetGridSlot++;
+            }
+        }
 
         for (int i = 0; i < ordered.Count; i++)
         {
             var profile = ordered[i];
             var team = TeamCatalog.GetTeam(profile.TeamId);
             bool isPlayer = i == targetGridSlot;
-            TireCompound startTire = isPlayer
+            bool isPlayer2 = Local2PEnabled && i == player2GridSlot;
+            TireCompound startTire = (isPlayer || isPlayer2)
                 ? playerStartCompound
                 : ChooseStartingTire(initialWeather, i);
 
@@ -82,7 +141,9 @@ public sealed class F1Session
             // Parrilla escalonada detrás de la línea de meta
             double slotDistM = 14.0 + i * 9.5;
             double startT = TrackSpline.WrapT(1.0 - slotDistM / Spline.TotalLengthM);
-            double lateral = (i % 2 == 0 ? -1.0 : 1.0) * Math.Min(3.4, circuit.TrackWidthM * 0.24);
+            double lateral = mode == RaceMode.Contrarreloj
+                ? 0.0
+                : (i % 2 == 0 ? -1.0 : 1.0) * Math.Min(3.4, circuit.TrackWidthM * 0.24);
             var sample = Spline.SampleAt(startT);
 
             var car = new CarState
@@ -96,14 +157,16 @@ public sealed class F1Session
                 AccentHex = team.AccentHex,
                 Number = profile.Number,
                 IsPlayer = isPlayer,
+                IsPlayer2 = isPlayer2,
                 Profile = profile,
                 Team = team,
                 Position = sample.Position + sample.Normal * lateral,
                 HeadingRad = sample.Tangent.AngleRad,
                 Compound = startTire,
                 PitCompound = startTire,
-                FuelKg = mode == RaceMode.Clasificacion ? 12.0 : Math.Clamp(TotalLaps * 1.45, 16.0, 108.0),
+                FuelKg = mode is RaceMode.Clasificacion or RaceMode.Contrarreloj ? 12.0 : Math.Clamp(TotalLaps * 1.45, 16.0, 108.0),
                 ErsCharge = 85.0,
+                FrontWingHealth = 1.0,
                 Lap = 1,
                 NormalizedT = startT,
                 PrevNormalizedT = startT,
@@ -111,7 +174,7 @@ public sealed class F1Session
                 StartingPosition = i + 1,
                 PositionOrder = i + 1,
                 AiPreferredOffsetM = lateral * 0.55,
-                AiLaunchDelay = isPlayer ? 0.0 : 0.22 + _rng.NextDouble() * 0.56
+                AiLaunchDelay = (isPlayer || isPlayer2) ? 0.0 : 0.22 + _rng.NextDouble() * 0.56
             };
             car.ResetWheels(startTemp);
             cars.Add(car);
@@ -119,8 +182,15 @@ public sealed class F1Session
 
         Cars = cars;
         PlayerCar = cars.First(c => c.IsPlayer);
+        Player2Car = Local2PEnabled ? cars.FirstOrDefault(c => c.IsPlayer2) : null;
 
-        if (mode == RaceMode.Clasificacion)
+        if (mode == RaceMode.Contrarreloj)
+        {
+            LightsOut = true;
+            RedLightsCount = 0;
+            AddRadio("INGENIERO", $"Contrarreloj en {circuit.City}. Tu mejor vuelta se guardará como coche fantasma.", "INFO");
+        }
+        else if (mode == RaceMode.Clasificacion)
         {
             LightsOut = true;
             RedLightsCount = 0;
@@ -131,7 +201,10 @@ public sealed class F1Session
             LightsOut = false;
             RedLightsCount = 1;
             _lastLightsCount = 1;
-            AddRadio("INGENIERO", $"Parrilla lista en {circuit.Name} ({TotalLaps} v.). Preparando secuencia de 5 luces rojas.", "INFO");
+            string p2Note = Local2PEnabled && Player2Car != null
+                ? $" · Modo 2P Local activo: P1 {PlayerCar.Code} (WASD) vs P2 {Player2Car.Code} (Flechas)."
+                : "";
+            AddRadio("INGENIERO", $"Parrilla lista en {circuit.Name} ({TotalLaps} v.). Preparando secuencia de 5 luces rojas.{p2Note}", "INFO");
         }
 
         UpdateStandings();
@@ -141,14 +214,23 @@ public sealed class F1Session
 
     public void TogglePlayerPitRequest()
     {
-        PlayerCar.PitRequested = !PlayerCar.PitRequested;
-        var spec = TireCatalog.Get(PlayerCar.PitCompound);
-        AddRadio(
-            "INGENIERO",
-            PlayerCar.PitRequested
-                ? $"BOX, BOX esta vuelta. Preparando compuesto {spec.DisplayName}."
-                : "Entendido, cancelamos parada en boxes. Mantén el ritmo.",
-            PlayerCar.PitRequested ? "WARN" : "INFO");
+        if (PlayerCar.PitRequested)
+        {
+            PlayerCar.PitRequested = false;
+            AddRadio("INGENIERO", "Entendido, cancelamos parada en boxes. Mantén el ritmo.", "INFO");
+        }
+        else
+        {
+            RequestPitStop(PlayerCar.PitCompound);
+        }
+    }
+
+    public void RequestPitStop(TireCompound nextCompound)
+    {
+        PlayerCar.PitCompound = nextCompound;
+        PlayerCar.PitRequested = true;
+        var spec = TireCatalog.Get(nextCompound);
+        AddRadio("INGENIERO", $"BOX, BOX esta vuelta. Preparando compuesto {spec.DisplayName}.", "WARN");
     }
 
     public void SetPlayerPitCompound(TireCompound compound)
@@ -157,6 +239,9 @@ public sealed class F1Session
         var spec = TireCatalog.Get(compound);
         AddRadio("INGENIERO", $"Siguiente parada fijada en {spec.DisplayName}.", "INFO");
     }
+
+    public void SetWeatherCondition(WeatherCondition condition) =>
+        SetWeather(WeatherHelper.ToWeatherState(condition));
 
     public void CyclePlayerErsMode()
     {
@@ -213,11 +298,238 @@ public sealed class F1Session
         AddRadio("DIRECCIÓN", msg, flag is RaceFlag.Yellow or RaceFlag.Vsc or RaceFlag.SafetyCar ? "WARN" : "INFO");
     }
 
-    public void Step(double dt, DriverInput playerInput)
+    public void SetPlayer2Input(DriverInput input) => _pendingPlayer2Input = input;
+
+    public void TogglePlayer2PitRequest()
+    {
+        if (Player2Car == null) return;
+        Player2Car.PitRequested = !Player2Car.PitRequested;
+        AddRadio("INGENIERO P2", Player2Car.PitRequested ? "BOX, BOX esta vuelta para P2." : "Parada cancelada para P2.", "INFO");
+    }
+
+    public void TogglePlayer2Drs()
+    {
+        if (Player2Car == null) return;
+        Player2Car.DrsRequested = !Player2Car.DrsRequested;
+    }
+
+    public void CyclePlayer2ErsMode()
+    {
+        if (Player2Car == null) return;
+        Player2Car.ErsMode = Player2Car.ErsMode switch
+        {
+            ErsMode.Build => ErsMode.Balanced,
+            ErsMode.Balanced => ErsMode.Overtake,
+            _ => ErsMode.Build
+        };
+    }
+
+    public void RecoverPlayer2ToTrack()
+    {
+        if (Player2Car == null || RaceFinished || Player2Car.InPitLane) return;
+        var proj = Spline.ProjectPoint(Player2Car.Position);
+        Player2Car.Position = proj.ClosestPoint;
+        Player2Car.HeadingRad = proj.Tangent.AngleRad;
+        Player2Car.Velocity = proj.Tangent * (50.0 / 3.6);
+        Player2Car.SpeedKmh = 50.0;
+        Player2Car.SlipAngleDeg = 0.0;
+    }
+
+    public void LoadBestGhostLap(IReadOnlyList<GhostFrame> frames)
+    {
+        _bestGhostLap = frames.OrderBy(f => f.LapTimeSec).ToList();
+    }
+
+    public GhostFrame? SampleGhostFrame(double lapTimeSec)
+    {
+        if (_bestGhostLap.Count == 0)
+        {
+            return null;
+        }
+        if (lapTimeSec <= _bestGhostLap[0].LapTimeSec)
+        {
+            return _bestGhostLap[0];
+        }
+        int last = _bestGhostLap.Count - 1;
+        if (lapTimeSec >= _bestGhostLap[last].LapTimeSec)
+        {
+            return _bestGhostLap[last];
+        }
+
+        // Búsqueda binaria sobre LapTimeSec
+        int lo = 0;
+        int hi = last;
+        while (lo + 1 < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (_bestGhostLap[mid].LapTimeSec <= lapTimeSec) lo = mid;
+            else hi = mid;
+        }
+
+        var a = _bestGhostLap[lo];
+        var b = _bestGhostLap[hi];
+        double span = b.LapTimeSec - a.LapTimeSec;
+        double frac = span > 1e-6 ? Math.Clamp((lapTimeSec - a.LapTimeSec) / span, 0.0, 1.0) : 0.0;
+        double dAngle = NormalizeAngle(b.HeadingRad - a.HeadingRad);
+
+        return new GhostFrame(
+            LapTimeSec: lapTimeSec,
+            Position: Vec2.Lerp(a.Position, b.Position, frac),
+            HeadingRad: a.HeadingRad + dAngle * frac,
+            SpeedKmh: a.SpeedKmh + (b.SpeedKmh - a.SpeedKmh) * frac,
+            DrsActive: frac < 0.5 ? a.DrsActive : b.DrsActive);
+    }
+
+    /// <summary>
+    /// Inicia una sesión de Clasificación a 1 vuelta que determinará la parrilla de salida.
+    /// </summary>
+    public void StartQualifying()
+    {
+        IsQualifyingSession = true;
+        QualifyingFinished = false;
+        _qualifyingResults.Clear();
+        TotalLaps = 1;
+        LightsOut = true;
+        RedLightsCount = 0;
+        RaceFinished = false;
+        _finishedEmitted = false;
+        ElapsedRaceTime = 0.0;
+        Flag = RaceFlag.Green;
+
+        double startT = TrackSpline.WrapT(0.96);
+        var sample = Spline.SampleAt(startT);
+        PlayerCar.Position = sample.Position;
+        PlayerCar.HeadingRad = sample.Tangent.AngleRad;
+        PlayerCar.Velocity = sample.Tangent * (120.0 / 3.6);
+        PlayerCar.SpeedKmh = 120.0;
+        PlayerCar.FrontWingHealth = 1.0;
+        PlayerCar.FuelKg = 12.0;
+        PlayerCar.ErsCharge = 100.0;
+        PlayerCar.ResetWheels(TireCatalog.Get(PlayerCar.Compound).OptimalTempMinC + 5.0);
+        PlayerCar.Lap = 1;
+        PlayerCar.NormalizedT = startT;
+        PlayerCar.PrevNormalizedT = startT;
+        PlayerCar.TotalProgress = startT - 1.0;
+        PlayerCar.CurrentLapTime = 0.0;
+        PlayerCar.BestLapTime = 0.0;
+        PlayerCar.TotalRaceTime = 0.0;
+        PlayerCar.Finished = false;
+
+        AddRadio("INGENIERO", $"CLASIFICACIÓN A 1 VUELTA en {Circuit.Name}. ¡Haz tu mejor vuelta para conseguir la POLE!", "INFO");
+        UpdateStandings();
+    }
+
+    /// <summary>
+    /// Calcula la parrilla inicial de 20 coches combinando la vuelta del jugador y tiempos simulados para la IA.
+    /// </summary>
+    public IReadOnlyList<QualifyingResult> ComputeQualifyingGrid(double? playerLapTimeOverride = null)
+    {
+        double baseLapSec = Math.Clamp(Circuit.LengthM / 58.0, 62.0, 125.0);
+        var qRng = new Random(Seed ^ 0x51A7);
+        var list = new List<QualifyingResult>(Cars.Count);
+
+        for (int i = 0; i < Cars.Count; i++)
+        {
+            var car = Cars[i];
+            double skillFactor = 1.0 / Math.Clamp(car.Profile.PaceSkill, 0.90, 1.06);
+            double aeroFactor = 1.0 / Math.Clamp((car.Team.EngineRating + car.Team.AeroRating) * 0.5, 0.95, 1.05);
+            double wetPenalty = Wetness * (0.14 - 0.06 * car.Profile.WetSkill);
+            double variance = (qRng.NextDouble() - 0.5) * (1.2 - car.Profile.ConsistencySkill * 0.6);
+            double simLap = baseLapSec * skillFactor * aeroFactor * (1.0 + wetPenalty) + variance;
+
+            double finalLap = car.IsPlayer
+                ? (playerLapTimeOverride ?? (car.BestLapTime > 12.0 ? car.BestLapTime : (car.CurrentLapTime > 12.0 ? car.CurrentLapTime : simLap)))
+                : simLap;
+
+            list.Add(new QualifyingResult(
+                GridPosition: 0,
+                Code: car.Code,
+                DriverName: car.DriverName,
+                TeamId: car.TeamId,
+                LapTimeSec: finalLap,
+                IsPlayer: car.IsPlayer));
+        }
+
+        var sorted = list
+            .OrderBy(r => r.LapTimeSec)
+            .Select((r, idx) => r with { GridPosition = idx + 1 })
+            .ToList();
+
+        _qualifyingResults.Clear();
+        _qualifyingResults.AddRange(sorted);
+        return _qualifyingResults;
+    }
+
+    /// <summary>
+    /// Aplica los resultados de Clasificación a 1 vuelta como parrilla inicial y lanza la secuencia de salida.
+    /// </summary>
+    public void ApplyQualifyingGridAndStartRace(double? playerLapTimeOverride = null)
+    {
+        var grid = _qualifyingResults.Count == Cars.Count && playerLapTimeOverride == null
+            ? _qualifyingResults.ToList()
+            : ComputeQualifyingGrid(playerLapTimeOverride).ToList();
+
+        var carByCode = Cars.ToDictionary(c => c.Code, StringComparer.OrdinalIgnoreCase);
+        TotalLaps = Circuit.ResolveLapCount(LengthPreset);
+        IsQualifyingSession = false;
+        QualifyingFinished = false;
+        RaceFinished = false;
+        _finishedEmitted = false;
+        ElapsedRaceTime = 0.0;
+        StartSequenceTimer = 0.0;
+        LightsOut = false;
+        RedLightsCount = 1;
+        _lastLightsCount = 1;
+        Flag = RaceFlag.Green;
+
+        for (int i = 0; i < grid.Count; i++)
+        {
+            if (!carByCode.TryGetValue(grid[i].Code, out var car)) continue;
+            double slotDistM = 14.0 + i * 9.5;
+            double startT = TrackSpline.WrapT(1.0 - slotDistM / Spline.TotalLengthM);
+            double lateral = (i % 2 == 0 ? -1.0 : 1.0) * Math.Min(3.4, Circuit.TrackWidthM * 0.24);
+            var sample = Spline.SampleAt(startT);
+
+            car.Position = sample.Position + sample.Normal * lateral;
+            car.HeadingRad = sample.Tangent.AngleRad;
+            car.Velocity = Vec2.Zero;
+            car.SpeedKmh = 0.0;
+            car.SlipAngleDeg = 0.0;
+            car.FrontWingHealth = 1.0;
+            car.FuelKg = Math.Clamp(TotalLaps * 1.45, 16.0, 108.0);
+            car.ErsCharge = 85.0;
+            car.ResetWheels(TireCatalog.Get(car.Compound).OptimalTempMinC - 4.0);
+            car.Lap = 1;
+            car.NormalizedT = startT;
+            car.PrevNormalizedT = startT;
+            car.TotalProgress = startT - 1.0;
+            car.CurrentLapTime = 0.0;
+            car.TotalRaceTime = 0.0;
+            car.StartingPosition = i + 1;
+            car.PositionOrder = i + 1;
+            car.Finished = false;
+            car.InPitLane = false;
+            car.PitRequested = false;
+            car.PitTimer = 0.0;
+            car.AiPreferredOffsetM = lateral * 0.55;
+        }
+
+        AddRadio("DIRECCIÓN", $"Parrilla aplicada según Clasificación: {PlayerCar.Code} sale P{PlayerCar.StartingPosition}. ¡Preparando 5 luces rojas!", "INFO");
+        UpdateStandings();
+    }
+
+    public void Step(double dt, DriverInput playerInput) => Step(dt, playerInput, _pendingPlayer2Input);
+
+    public void Step(double dt, DriverInput player1Input, DriverInput player2Input)
     {
         if (Paused || dt <= 0.0)
         {
             return;
+        }
+
+        if (_wingRadioCooldown > 0.0)
+        {
+            _wingRadioCooldown -= dt;
         }
 
         // Secuencia de 5 luces rojas
@@ -262,12 +574,29 @@ public sealed class F1Session
             }
 
             DriverInput input = car.IsPlayer
-                ? playerInput
-                : ComputeAiInput(car, dt);
+                ? player1Input
+                : (car.IsPlayer2 ? player2Input : ComputeAiInput(car, dt));
 
+            double wingBefore = car.FrontWingHealth;
             CarPhysics.Step(car, input, Circuit, Spline, Wetness, Flag, LightsOut && !car.Finished, dt);
+            if (car.IsPlayer && car.FrontWingHealth < wingBefore - 0.015 && _wingRadioCooldown <= 0.0)
+            {
+                _wingRadioCooldown = 3.5;
+                AddRadio("INGENIERO", $"Daño en alerón delantero ({car.FrontWingHealth * 100:0}%). Se reparará en tu próximo BOX.", "WARN");
+            }
+
             UpdateCarProgressAndSectors(car, dt);
             CheckPitLane(car);
+        }
+
+        if (LightsOut && Cars.Count > 1)
+        {
+            ResolveCarCollisions();
+        }
+
+        if (LightsOut && !RaceFinished && Mode == RaceMode.Contrarreloj && PlayerCar.TotalProgress >= 0.0)
+        {
+            RecordGhostSample(dt);
         }
 
         UpdateStandings();
@@ -404,16 +733,50 @@ public sealed class F1Session
 
     private void UpdateSlipstreamAndDrs()
     {
-        // Ordenar por progreso total
+        // Rebufo aerodinámico directo: otro coche delante en < 35 m y alineado en < 22°
+        double cosAngle = Math.Cos(SlipstreamMaxAngleRad);
+        for (int i = 0; i < Cars.Count; i++)
+        {
+            var car = Cars[i];
+            bool inSlipstream = false;
+            if (!car.InPitLane && !car.Finished)
+            {
+                var fwd = Vec2.FromAngle(car.HeadingRad);
+                for (int j = 0; j < Cars.Count; j++)
+                {
+                    if (i == j) continue;
+                    var ahead = Cars[j];
+                    if (ahead.InPitLane || ahead.Finished) continue;
+
+                    var delta = ahead.Position - car.Position;
+                    double dist = delta.Length;
+                    if (dist <= 2.5 || dist >= SlipstreamMaxDistanceM) continue;
+
+                    var dirToAhead = delta / dist;
+                    double coneDot = fwd.Dot(dirToAhead);
+                    if (coneDot < cosAngle) continue;
+
+                    var aheadFwd = Vec2.FromAngle(ahead.HeadingRad);
+                    double alignDot = fwd.Dot(aheadFwd);
+                    if (alignDot >= cosAngle)
+                    {
+                        inSlipstream = true;
+                        break;
+                    }
+                }
+            }
+            car.InSlipstream = inSlipstream;
+        }
+
+        // Ordenar por progreso total para disponibilidad de DRS (< 1.0 s)
         var ordered = Cars.OrderByDescending(c => c.TotalProgress).ToArray();
         for (int i = 0; i < ordered.Length; i++)
         {
             var car = ordered[i];
             bool inDrsZone = IsInsideAnyDrsZone(car.NormalizedT);
-            bool hasGapUnderOneSec = Mode == RaceMode.Clasificacion;
-            bool inSlipstream = false;
+            bool hasGapUnderOneSec = Mode is RaceMode.Clasificacion or RaceMode.Contrarreloj || IsQualifyingSession;
 
-            if (i > 0 && !car.InPitLane)
+            if (!hasGapUnderOneSec && i > 0 && !car.InPitLane)
             {
                 for (int j = i - 1; j >= Math.Max(0, i - 3); j--)
                 {
@@ -426,25 +789,95 @@ public sealed class F1Session
                         if (distM / speedMs <= 1.0)
                         {
                             hasGapUnderOneSec = true;
-                        }
-                        if (distM < 42.0)
-                        {
-                            var lateralDelta = (ahead.Position - car.Position).Dot(Vec2.FromAngle(car.HeadingRad).PerpRight);
-                            if (Math.Abs(lateralDelta) < 5.5)
-                            {
-                                inSlipstream = true;
-                            }
+                            break;
                         }
                     }
                 }
             }
 
-            car.InSlipstream = inSlipstream;
             car.DrsAvailable = inDrsZone && hasGapUnderOneSec && !car.InPitLane && Wetness < 0.25 && Flag is RaceFlag.Green or RaceFlag.Blue;
             if (!car.DrsAvailable)
             {
                 car.DrsActive = false;
             }
+        }
+    }
+
+    private void ResolveCarCollisions()
+    {
+        double minDist = CarCollisionRadiusM * 2.0;
+        double minDistSq = minDist * minDist;
+        for (int i = 0; i < Cars.Count; i++)
+        {
+            var a = Cars[i];
+            if (a.InPitLane || a.Finished || a.PitTimer > 0.0) continue;
+
+            for (int j = i + 1; j < Cars.Count; j++)
+            {
+                var b = Cars[j];
+                if (b.InPitLane || b.Finished || b.PitTimer > 0.0) continue;
+
+                var delta = b.Position - a.Position;
+                double distSq = delta.LengthSquared;
+                if (distSq >= minDistSq || distSq < 1e-8) continue;
+
+                double dist = Math.Sqrt(distSq);
+                var normal = delta / dist;
+                double overlap = minDist - dist;
+
+                // Separación simétrica
+                a.Position -= normal * (overlap * 0.5);
+                b.Position += normal * (overlap * 0.5);
+
+                // Impulso elástico suave
+                double closingSpeed = (b.Velocity - a.Velocity).Dot(normal);
+                if (closingSpeed < 0.0)
+                {
+                    const double restitution = 0.25;
+                    double jImpulse = -(1.0 + restitution) * closingSpeed * 0.5;
+                    a.Velocity -= normal * jImpulse;
+                    b.Velocity += normal * jImpulse;
+                    a.SpeedKmh = a.Velocity.Length * 3.6;
+                    b.SpeedKmh = b.Velocity.Length * 3.6;
+
+                    double impactSpeed = -closingSpeed;
+                    if (impactSpeed > 6.0)
+                    {
+                        double dmg = Math.Clamp((impactSpeed - 6.0) * 0.014, 0.025, 0.22);
+                        bool aNoseHit = Vec2.FromAngle(a.HeadingRad).Dot(normal) > 0.2;
+                        bool bNoseHit = Vec2.FromAngle(b.HeadingRad).Dot(-normal) > 0.2;
+
+                        if (aNoseHit) a.FrontWingHealth = Math.Clamp(a.FrontWingHealth - dmg, 0.0, 1.0);
+                        if (bNoseHit) b.FrontWingHealth = Math.Clamp(b.FrontWingHealth - dmg, 0.0, 1.0);
+                        if (!aNoseHit && !bNoseHit)
+                        {
+                            a.FrontWingHealth = Math.Clamp(a.FrontWingHealth - dmg * 0.5, 0.0, 1.0);
+                            b.FrontWingHealth = Math.Clamp(b.FrontWingHealth - dmg * 0.5, 0.0, 1.0);
+                        }
+
+                        if ((a.IsPlayer || b.IsPlayer) && _wingRadioCooldown <= 0.0)
+                        {
+                            _wingRadioCooldown = 3.5;
+                            AddRadio("INGENIERO", $"¡Contacto! Integridad del alerón delantero: {PlayerCar.FrontWingHealth * 100:0}%.", "WARN");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private void RecordGhostSample(double dt)
+    {
+        _ghostSampleAccum += dt;
+        if (_currentGhostFrames.Count == 0 || _ghostSampleAccum >= GhostSampleIntervalSec)
+        {
+            _ghostSampleAccum = 0.0;
+            _currentGhostFrames.Add(new GhostFrame(
+                LapTimeSec: PlayerCar.CurrentLapTime,
+                Position: PlayerCar.Position,
+                HeadingRad: PlayerCar.HeadingRad,
+                SpeedKmh: PlayerCar.SpeedKmh,
+                DrsActive: PlayerCar.DrsActive));
         }
     }
 
@@ -626,6 +1059,11 @@ public sealed class F1Session
                 car.CurrentLapTime = 0.0;
                 car.CurrentSectorStartTime = car.TotalRaceTime;
                 car.Sector = 1;
+                if (car.IsPlayer && Mode == RaceMode.Contrarreloj)
+                {
+                    _currentGhostFrames.Clear();
+                    _ghostSampleAccum = 0.0;
+                }
             }
             else
             {
@@ -635,9 +1073,16 @@ public sealed class F1Session
                 RecordSectorTime(2, s3);
 
                 double lapTime = car.CurrentLapTime;
-                if (lapTime > 12.0 && (car.BestLapTime <= 0.0 || lapTime < car.BestLapTime))
+                bool isNewPersonalBest = lapTime > 12.0 && (car.BestLapTime <= 0.0 || lapTime < car.BestLapTime);
+                if (isNewPersonalBest)
                 {
                     car.BestLapTime = lapTime;
+                    if (car.IsPlayer && Mode == RaceMode.Contrarreloj)
+                    {
+                        _currentGhostFrames.Add(new GhostFrame(lapTime, car.Position, car.HeadingRad, car.SpeedKmh, car.DrsActive));
+                        _bestGhostLap = new List<GhostFrame>(_currentGhostFrames);
+                        AddRadio("INGENIERO", $"¡Nuevo récord fantasma guardado! {FormatLapTime(lapTime)} ({_bestGhostLap.Count} muestras).", "INFO");
+                    }
                     if (FastestLapTime <= 0.0 || lapTime < FastestLapTime)
                     {
                         FastestLapTime = lapTime;
@@ -647,6 +1092,23 @@ public sealed class F1Session
                         {
                             AddRadio("INGENIERO", $"¡VUELTA RÁPIDA (Púrpura)! {FormatLapTime(lapTime)}", "INFO");
                         }
+                    }
+                }
+
+                if (car.IsPlayer && Mode == RaceMode.Contrarreloj)
+                {
+                    _currentGhostFrames.Clear();
+                    _ghostSampleAccum = 0.0;
+                }
+
+                if (car.IsPlayer && IsQualifyingSession && lapTime > 12.0)
+                {
+                    QualifyingFinished = true;
+                    ComputeQualifyingGrid(lapTime);
+                    var myRes = _qualifyingResults.FirstOrDefault(r => r.IsPlayer);
+                    if (myRes != null)
+                    {
+                        AddRadio("INGENIERO", $"¡Vuelta Q completada! Clasificas P{myRes.GridPosition} ({FormatLapTime(lapTime)}).", "INFO");
                     }
                 }
 
@@ -717,18 +1179,27 @@ public sealed class F1Session
 
     private void CheckPitLane(CarState car)
     {
-        if (!car.InPitLane && car.PitRequested && car.NormalizedT >= Circuit.PitEntryT && car.PrevNormalizedT < Circuit.PitEntryT)
+        bool crossedPitEntry = car.NormalizedT >= Circuit.PitEntryT
+            && car.PrevNormalizedT < Circuit.PitEntryT
+            && (car.NormalizedT - car.PrevNormalizedT) < 0.5;
+        bool crossedStartFinish = car.PrevNormalizedT > 0.85 && car.NormalizedT < 0.15;
+
+        if (!car.InPitLane && !car.Finished && car.PitRequested && (crossedPitEntry || crossedStartFinish))
         {
             car.InPitLane = true;
-            car.PitTargetDuration = 2.1 + _rng.NextDouble() * 1.3;
+            car.PitTargetDuration = DefaultPitStopDurationSec + (_rng.NextDouble() - 0.5) * 0.24;
             car.PitTimer = car.PitTargetDuration;
             car.SpeedKmh = Math.Min(car.SpeedKmh, CarPhysics.PitSpeedLimitKmh);
             if (car.IsPlayer)
             {
-                AddRadio("INGENIERO", $"Limitador activo (80 km/h). Parada estimada {car.PitTargetDuration:0.0} s.", "INFO");
+                AddRadio("INGENIERO", $"BOXES — Limitador activo (80 km/h). Parada estimada {car.PitTargetDuration:0.0} s.", "INFO");
             }
         }
-        else if (car.InPitLane && car.PitTimer <= 0.0 && car.NormalizedT >= Circuit.PitExitT && car.PrevNormalizedT < Circuit.PitExitT)
+        else if (car.InPitLane
+            && car.PitTimer <= 0.0
+            && car.NormalizedT >= Circuit.PitExitT
+            && car.PrevNormalizedT < Circuit.PitExitT
+            && (car.NormalizedT - car.PrevNormalizedT) < 0.5)
         {
             car.InPitLane = false;
             if (car.IsPlayer)
@@ -740,17 +1211,20 @@ public sealed class F1Session
 
     private void CompletePitStop(CarState car)
     {
+        bool wingRepaired = car.FrontWingHealth < 0.99;
         car.PitTimer = 0.0;
         car.PitRequested = false;
         car.Compound = car.PitCompound;
         double freshTemp = TireCatalog.Get(car.Compound).OptimalTempMinC - 2.0;
         car.ResetWheels(freshTemp);
+        car.FrontWingHealth = 1.0;
         car.PitStops++;
         car.LastPitLap = car.Lap;
         if (car.IsPlayer)
         {
             var spec = TireCatalog.Get(car.Compound);
-            AddRadio("INGENIERO", $"¡Cambio listo ({car.PitTargetDuration:0.0} s)! Sales con {spec.DisplayName}.", "INFO");
+            string repairNote = wingRepaired ? " Alerón delantero reparado al 100%." : "";
+            AddRadio("INGENIERO", $"¡Cambio listo ({car.PitTargetDuration:0.0} s)! Sales con {spec.DisplayName}.{repairNote}", "INFO");
         }
     }
 

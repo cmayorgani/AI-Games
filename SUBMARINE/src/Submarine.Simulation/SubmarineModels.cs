@@ -218,7 +218,13 @@ public sealed record PlayerSubState(
     int TorpedoesInReserve,
     int DecoysRemaining,
     IReadOnlyList<TorpedoTubeState> Tubes,
-    double ActivePingCooldown);
+    double ActivePingCooldown,
+    double PeriscopeBearingDeg = 0.0);
+
+public sealed record AcousticSignature(
+    int BladeCount,
+    double EstimatedRpm,
+    string ClassHint);
 
 public sealed record ContactState(
     int Id,

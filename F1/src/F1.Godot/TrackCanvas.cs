@@ -7,16 +7,27 @@ using GodotVec2 = Godot.Vector2;
 namespace F1.GodotUi;
 
 /// <summary>
-/// Lienzo principal de F1 con 3 vistas intercambiables (tecla V):
+/// Lienzo principal de F1 con 4 vistas intercambiables (tecla V):
 /// 1) Arcade3D (defecto): vista trasera pseudo-3D estilo Super Monaco GP / OutRun.
-/// 2) Arcade2D: vista cenital arcade cercana (~10.5 px/m) con monoplazas grandes y pianos nítidos.
-/// 3) MapaCircuito: panorámica completa del trazado con los 20 coches.
+/// 2) TopDown2DRacing: vista cenital nítida estilo Ultimate Racing 2D / GeneRally con look-ahead,
+///    encuadre dinámico 2P, marcas de neumático, estela de rebufo y coche fantasma.
+/// 3) Arcade2D: vista cenital arcade cercana (~10.5 px/m) con monoplazas grandes y pianos nítidos.
+/// 4) MapaCircuito: panorámica completa del trazado con los 20 coches.
 /// </summary>
 public partial class TrackCanvas : Control
 {
     private const int RoadSegments = 110;
     private const float SegmentStepM = 4.5f;
     private const float Close2DPixelsPerMeter = 10.5f;
+    private const float TopDown2DRacingPixelsPerMeter = 7.4f;
+    private const int MaxSkidSegments = 900;
+
+    private struct SkidSegment
+    {
+        public Vec2 From;
+        public Vec2 To;
+        public float Intensity;
+    }
 
     private struct ProjectedStrip
     {
@@ -56,11 +67,14 @@ public partial class TrackCanvas : Control
     private float _speedLinePhase;
     private float _blinkTimer;
     private float _zoom = 1.0f;
+    private float _dynamic2PZoom = 1.0f;
     private float _skyParallax;
     private GodotVec2 _camCenter;
     private float _basePixelsPerMeter = 1.0f;
     private GodotVec2[] _rainSeeds = Array.Empty<GodotVec2>();
     private readonly ProjectedStrip[] _strips = new ProjectedStrip[RoadSegments];
+    private readonly List<SkidSegment> _skidMarks = new(MaxSkidSegments);
+    private readonly Dictionary<string, (Vec2 RearLeft, Vec2 RearRight)> _lastRearTirePos = new();
 
     public bool ShowRacingLine { get; set; } = true;
     public CameraViewMode CameraMode { get; set; } = CameraViewMode.Arcade3D;
@@ -91,7 +105,10 @@ public partial class TrackCanvas : Control
         _session = session;
         _focusedCar = session?.PlayerCar;
         _zoom = 1.0f;
+        _dynamic2PZoom = 1.0f;
         _skyParallax = 0.0f;
+        _skidMarks.Clear();
+        _lastRearTirePos.Clear();
         RecomputeBaseScale();
         QueueRedraw();
     }
@@ -112,6 +129,7 @@ public partial class TrackCanvas : Control
     {
         CameraMode = mode;
         _zoom = 1.0f;
+        _dynamic2PZoom = 1.0f;
         RecomputeBaseScale();
         QueueRedraw();
     }
@@ -125,8 +143,8 @@ public partial class TrackCanvas : Control
 
     public void AdjustZoom(float factor)
     {
-        float minZ = CameraMode == CameraViewMode.Arcade2D ? 0.5f : 0.4f;
-        float maxZ = CameraMode == CameraViewMode.Arcade2D ? 2.2f : 3.0f;
+        float minZ = CameraMode is CameraViewMode.Arcade2D or CameraViewMode.TopDown2DRacing ? 0.35f : 0.4f;
+        float maxZ = CameraMode is CameraViewMode.Arcade2D or CameraViewMode.TopDown2DRacing ? 2.2f : 3.0f;
         _zoom = Mathf.Clamp(_zoom * factor, minZ, maxZ);
         ZoomChanged?.Invoke(_zoom);
         QueueRedraw();
@@ -165,8 +183,57 @@ public partial class TrackCanvas : Control
             }
         }
 
+        RecordSkidMarks();
         UpdateCameraTarget(dt);
         QueueRedraw();
+    }
+
+    private void RecordSkidMarks()
+    {
+        if (_session == null || !_session.LightsOut || _session.Paused)
+        {
+            return;
+        }
+
+        const double rearAxleOffsetM = -1.65;
+        const double rearHalfTrackM = 0.92;
+        for (int i = 0; i < _session.Cars.Count; i++)
+        {
+            var car = _session.Cars[i];
+            if (car.InPitLane || car.PitTimer > 0.0)
+            {
+                _lastRearTirePos.Remove(car.Code);
+                continue;
+            }
+
+            var fwd = Vec2.FromAngle(car.HeadingRad);
+            var right = fwd.PerpRight;
+            var rl = car.Position + fwd * rearAxleOffsetM - right * rearHalfTrackM;
+            var rr = car.Position + fwd * rearAxleOffsetM + right * rearHalfTrackM;
+
+            bool isSkidding = car.SpeedKmh > 48.0 && (car.SlipAngleDeg > 6.5 || (car.Brake > 0.58 && car.SpeedKmh > 70.0));
+            if (isSkidding && _lastRearTirePos.TryGetValue(car.Code, out var prev))
+            {
+                double distSq = rl.DistanceSquaredTo(prev.RearLeft);
+                if (distSq > 0.25 && distSq < 180.0)
+                {
+                    float intensity = Mathf.Clamp((float)(car.SlipAngleDeg / 22.0 + car.Brake * 0.45), 0.18f, 0.56f);
+                    AddSkidSegment(prev.RearLeft, rl, intensity);
+                    AddSkidSegment(prev.RearRight, rr, intensity);
+                }
+            }
+
+            _lastRearTirePos[car.Code] = (rl, rr);
+        }
+    }
+
+    private void AddSkidSegment(Vec2 from, Vec2 to, float intensity)
+    {
+        if (_skidMarks.Count >= MaxSkidSegments)
+        {
+            _skidMarks.RemoveAt(0);
+        }
+        _skidMarks.Add(new SkidSegment { From = from, To = to, Intensity = intensity });
     }
 
     public override void _GuiInput(InputEvent @event)
@@ -215,7 +282,7 @@ public partial class TrackCanvas : Control
     {
         if (_session == null) return null;
         CarState? best = null;
-        float bestDist = CameraMode == CameraViewMode.Arcade2D ? 42f : 26f;
+        float bestDist = CameraMode is CameraViewMode.Arcade2D or CameraViewMode.TopDown2DRacing ? 42f : 26f;
         for (int i = 0; i < _session.Cars.Count; i++)
         {
             var car = _session.Cars[i];
@@ -254,17 +321,58 @@ public partial class TrackCanvas : Control
         var fullCenter = new GodotVec2((float)(min.X + max.X) * 0.5f, (float)(min.Y + max.Y) * 0.5f);
         var focusCar = _focusedCar ?? _session.PlayerCar;
 
-        GodotVec2 desired = CameraMode == CameraViewMode.Arcade2D
-            ? new GodotVec2((float)focusCar.Position.X, (float)focusCar.Position.Y)
-            : fullCenter;
+        GodotVec2 desired;
+        float desired2PZoom = 1.0f;
 
-        float lerp = ReducedMotion ? 1.0f : Mathf.Clamp(dt * 8.5f, 0.0f, 1.0f);
+        if (CameraMode == CameraViewMode.TopDown2DRacing)
+        {
+            if (_session.Local2PEnabled && _session.Player2Car != null)
+            {
+                var p1 = _session.PlayerCar;
+                var p2 = _session.Player2Car;
+                var midX = (float)(p1.Position.X + p2.Position.X) * 0.5f;
+                var midY = (float)(p1.Position.Y + p2.Position.Y) * 0.5f;
+                var avgVx = (float)(p1.Velocity.X + p2.Velocity.X) * 0.5f;
+                var avgVy = (float)(p1.Velocity.Y + p2.Velocity.Y) * 0.5f;
+                var lookAhead = new GodotVec2(avgVx * 0.34f, avgVy * 0.34f);
+                if (lookAhead.Length() > 70f) lookAhead = lookAhead.Normalized() * 70f;
+                desired = new GodotVec2(midX, midY) + lookAhead;
+
+                float spanX = Math.Abs((float)(p1.Position.X - p2.Position.X)) + 165f;
+                float spanY = Math.Abs((float)(p1.Position.Y - p2.Position.Y)) + 145f;
+                float fitPpmX = Math.Max(80f, Size.X - 80f) / Math.Max(120f, spanX);
+                float fitPpmY = Math.Max(80f, Size.Y - 80f) / Math.Max(120f, spanY);
+                float fitZoom = Math.Min(fitPpmX, fitPpmY) / TopDown2DRacingPixelsPerMeter;
+                desired2PZoom = Mathf.Clamp(fitZoom, 0.24f, 1.15f);
+            }
+            else
+            {
+                // Look-ahead suave anticipando el vector de velocidad del coche
+                var velLook = new GodotVec2((float)focusCar.Velocity.X * 0.44f, (float)focusCar.Velocity.Y * 0.44f);
+                if (velLook.Length() > 95f) velLook = velLook.Normalized() * 95f;
+                desired = new GodotVec2((float)focusCar.Position.X, (float)focusCar.Position.Y) + velLook;
+            }
+        }
+        else if (CameraMode == CameraViewMode.Arcade2D)
+        {
+            desired = new GodotVec2((float)focusCar.Position.X, (float)focusCar.Position.Y);
+        }
+        else
+        {
+            desired = fullCenter;
+        }
+
+        float lerp = ReducedMotion ? 1.0f : Mathf.Clamp(dt * 7.5f, 0.0f, 1.0f);
         _camCenter = _camCenter.Lerp(desired, lerp);
+        _dynamic2PZoom = Mathf.Lerp(_dynamic2PZoom, desired2PZoom, ReducedMotion ? 1.0f : Mathf.Clamp(dt * 5.0f, 0.0f, 1.0f));
     }
 
-    private float PixelsPerMeter => CameraMode == CameraViewMode.Arcade2D
-        ? Close2DPixelsPerMeter * _zoom
-        : _basePixelsPerMeter * _zoom;
+    private float PixelsPerMeter => CameraMode switch
+    {
+        CameraViewMode.TopDown2DRacing => TopDown2DRacingPixelsPerMeter * _dynamic2PZoom * _zoom,
+        CameraViewMode.Arcade2D => Close2DPixelsPerMeter * _zoom,
+        _ => _basePixelsPerMeter * _zoom
+    };
 
     private GodotVec2 WorldToScreen(Vec2 world)
     {
@@ -288,11 +396,14 @@ public partial class TrackCanvas : Control
             case CameraViewMode.Arcade3D:
                 DrawArcade3D(_session);
                 break;
+            case CameraViewMode.TopDown2DRacing:
+                DrawTopDown(_session, isCloseArcade: true, is2DRacingStyle: true);
+                break;
             case CameraViewMode.Arcade2D:
-                DrawTopDown(_session, isCloseArcade: true);
+                DrawTopDown(_session, isCloseArcade: true, is2DRacingStyle: false);
                 break;
             default:
-                DrawTopDown(_session, isCloseArcade: false);
+                DrawTopDown(_session, isCloseArcade: false, is2DRacingStyle: false);
                 break;
         }
 
@@ -958,9 +1069,9 @@ public partial class TrackCanvas : Control
     }
 
     // =========================================================================
-    // MODOS 2 Y 3: ARCADE 2D (CENITAL CERCANO) Y MAPA CIRCUITO
+    // MODOS 2, 3 Y 4: 2D RACING (CENITAL UR2D/GENERALLY), ARCADE 2D Y MAPA
     // =========================================================================
-    private void DrawTopDown(F1Session session, bool isCloseArcade)
+    private void DrawTopDown(F1Session session, bool isCloseArcade, bool is2DRacingStyle)
     {
         DrawRect(new Rect2(GodotVec2.Zero, Size), _palette.Grass, true);
 
@@ -968,8 +1079,13 @@ public partial class TrackCanvas : Control
         var circuit = session.Circuit;
         float ppm = PixelsPerMeter;
         float trackPxW = isCloseArcade
-            ? Math.Max(80f, (float)circuit.TrackWidthM * ppm)
+            ? Math.Max(is2DRacingStyle ? 48f : 80f, (float)circuit.TrackWidthM * ppm)
             : Math.Max(14f, (float)circuit.TrackWidthM * ppm);
+
+        if (is2DRacingStyle)
+        {
+            DrawGrassStripes(ppm);
+        }
 
         int n = spline.Samples.Count;
         var centerPts = new GodotVec2[n + 1];
@@ -979,11 +1095,27 @@ public partial class TrackCanvas : Control
         }
         centerPts[n] = centerPts[0];
 
-        // Escapatoria de grava + borde blanco
-        DrawPolyline(centerPts, _palette.AsphaltEdge, trackPxW + (isCloseArcade ? 28f : 8f), true);
-        DrawPitLaneRibbon(spline, circuit, trackPxW);
+        // Escapatoria de grava (más ancha y arenosa en modo 2D Racing) + borde blanco
+        if (is2DRacingStyle)
+        {
+            Color gravelCol = _palette.Id == F1PaletteId.HighContrast
+                ? new Color("#333333")
+                : new Color("#B39C74").Darkened(_palette.Id == F1PaletteId.PitWallP31 ? 0.55f : 0.14f);
+            DrawPolyline(centerPts, gravelCol, trackPxW + Math.Max(22f, 12.0f * ppm), true);
+            DrawPolyline(centerPts, _palette.Border, trackPxW + Math.Max(12f, 2.2f * ppm), true);
+        }
+        else
+        {
+            DrawPolyline(centerPts, _palette.AsphaltEdge, trackPxW + (isCloseArcade ? 28f : 8f), true);
+        }
+
+        DrawPitLaneRibbon(spline, circuit, trackPxW, is2DRacingStyle);
         DrawPolyline(centerPts, _palette.Asphalt, trackPxW, true);
-        DrawKerbs(spline, circuit, ppm, trackPxW);
+        if (is2DRacingStyle)
+        {
+            DrawCenterDashedLine(spline, ppm);
+        }
+        DrawKerbs(spline, circuit, ppm, trackPxW, is2DRacingStyle);
         DrawDrsZones(spline, circuit, trackPxW);
 
         if (ShowRacingLine)
@@ -992,11 +1124,131 @@ public partial class TrackCanvas : Control
         }
 
         DrawStartFinishLine(spline, trackPxW);
+
+        // Marcas persistentes de neumático (skid marks)
+        if (_skidMarks.Count > 0 && (is2DRacingStyle || isCloseArcade))
+        {
+            DrawSkidMarks(ppm);
+        }
+
         DrawCornerLabels(spline, circuit);
-        DrawCars2D(session, ppm, isCloseArcade);
+
+        // Coche fantasma translúcido en modo Contrarreloj
+        if (session.Mode == RaceMode.Contrarreloj && session.BestGhostLap.Count > 1 && session.PlayerCar.TotalProgress >= 0.0)
+        {
+            var ghost = session.SampleGhostFrame(session.PlayerCar.CurrentLapTime);
+            if (ghost.HasValue)
+            {
+                DrawGhostCar2D(ghost.Value, ppm, isCloseArcade);
+            }
+        }
+
+        // Estelas de rebufo aerodinámico
+        if (is2DRacingStyle || isCloseArcade)
+        {
+            DrawSlipstreamTrails(session, ppm);
+        }
+
+        DrawCars2D(session, ppm, isCloseArcade, is2DRacingStyle);
     }
 
-    private void DrawPitLaneRibbon(TrackSpline spline, CircuitDefinition circuit, float trackPxW)
+    private void DrawGrassStripes(float ppm)
+    {
+        float stripeWorldM = 28f;
+        float stripePx = stripeWorldM * ppm;
+        if (stripePx < 8f) return;
+
+        Color stripeCol = _palette.Grass.Lightened(0.055f);
+        float offsetX = ((-_camCenter.X * ppm + Size.X * 0.5f) % (stripePx * 2f));
+        if (offsetX > 0) offsetX -= stripePx * 2f;
+        for (float x = offsetX; x < Size.X + stripePx; x += stripePx * 2f)
+        {
+            DrawRect(new Rect2(x, 0, stripePx, Size.Y), stripeCol, true);
+        }
+    }
+
+    private void DrawCenterDashedLine(TrackSpline spline, float ppm)
+    {
+        var col = new Color(1, 1, 1, 0.22f);
+        float w = Math.Max(1.2f, 0.35f * ppm);
+        int n = spline.Samples.Count;
+        for (int i = 0; i < n; i += 4)
+        {
+            var p1 = WorldToScreen(spline.Samples[i].Position);
+            var p2 = WorldToScreen(spline.Samples[(i + 2) % n].Position);
+            DrawLine(p1, p2, col, w, true);
+        }
+    }
+
+    private void DrawSkidMarks(float ppm)
+    {
+        float w = Math.Max(1.5f, 0.42f * ppm);
+        for (int i = 0; i < _skidMarks.Count; i++)
+        {
+            var sk = _skidMarks[i];
+            var p1 = WorldToScreen(sk.From);
+            if (p1.X < -40 || p1.X > Size.X + 40 || p1.Y < -40 || p1.Y > Size.Y + 40) continue;
+            var p2 = WorldToScreen(sk.To);
+            DrawLine(p1, p2, new Color(0.04f, 0.04f, 0.05f, sk.Intensity), w, true);
+        }
+    }
+
+    private void DrawSlipstreamTrails(F1Session session, float ppm)
+    {
+        float alphaPulse = ReducedMotion ? 0.42f : (0.28f + 0.16f * MathF.Sin(_speedLinePhase * Mathf.Tau));
+        var col = new Color(_palette.SecondaryAccent, alphaPulse);
+        for (int i = 0; i < session.Cars.Count; i++)
+        {
+            var car = session.Cars[i];
+            if (!car.SlipstreamActive || car.InPitLane) continue;
+            var fwd = new GodotVec2((float)Math.Cos(car.HeadingRad), (float)Math.Sin(car.HeadingRad));
+            var right = new GodotVec2(-fwd.Y, fwd.X);
+            var pos = WorldToScreen(car.Position);
+            float streakLen = Math.Max(22f, 8.5f * ppm);
+            float spread = Math.Max(6f, 1.4f * ppm);
+            float dashShift = ReducedMotion ? 0f : (_speedLinePhase * streakLen * 0.45f);
+
+            var l0 = pos + fwd * (streakLen * 0.85f + dashShift * 0.5f) - right * spread;
+            var l1 = pos + fwd * (streakLen * 0.18f) - right * spread;
+            var r0 = pos + fwd * (streakLen * 0.85f + dashShift * 0.5f) + right * spread;
+            var r1 = pos + fwd * (streakLen * 0.18f) + right * spread;
+
+            DrawLine(l0, l1, col, Math.Max(1.8f, 0.35f * ppm), true);
+            DrawLine(r0, r1, col, Math.Max(1.8f, 0.35f * ppm), true);
+        }
+    }
+
+    private void DrawGhostCar2D(GhostFrame ghost, float ppm, bool isCloseArcade)
+    {
+        var center = WorldToScreen(ghost.Position);
+        if (center.X < -80 || center.X > Size.X + 80 || center.Y < -80 || center.Y > Size.Y + 80) return;
+
+        float len = isCloseArcade ? Math.Max(34f, 5.2f * ppm) : Math.Max(14f, 5.2f * ppm);
+        float wid = len * 0.44f;
+        var fwd = new GodotVec2((float)Math.Cos(ghost.HeadingRad), (float)Math.Sin(ghost.HeadingRad));
+        var right = new GodotVec2(-fwd.Y, fwd.X);
+
+        var body = new[]
+        {
+            center + fwd * (len * 0.58f),
+            center + fwd * (len * 0.22f) + right * (wid * 0.26f),
+            center - fwd * (len * 0.10f) + right * (wid * 0.50f),
+            center - fwd * (len * 0.46f) + right * (wid * 0.34f),
+            center - fwd * (len * 0.46f) - right * (wid * 0.34f),
+            center - fwd * (len * 0.10f) - right * (wid * 0.50f),
+            center + fwd * (len * 0.22f) - right * (wid * 0.26f)
+        };
+        DrawColoredPolygon(body, new Color(0.22f, 0.74f, 0.97f, 0.36f));
+        DrawPolyline(new[] { body[0], body[1], body[2], body[3], body[4], body[5], body[6], body[0] },
+            new Color(0.85f, 0.96f, 1.0f, 0.78f), 1.6f, true);
+        DrawLine(center + fwd * (len * 0.52f) - right * (wid * 0.64f),
+            center + fwd * (len * 0.52f) + right * (wid * 0.64f),
+            new Color(0.85f, 0.96f, 1.0f, 0.70f), Math.Max(1.6f, len * 0.08f), true);
+        DrawString(_font, center + new GodotVec2(-20, -Math.Max(14f, len * 0.65f)), "GHOST",
+            HorizontalAlignment.Left, -1, 11, new Color(0.75f, 0.92f, 1.0f, 0.90f));
+    }
+
+    private void DrawPitLaneRibbon(TrackSpline spline, CircuitDefinition circuit, float trackPxW, bool is2DRacingStyle)
     {
         var pts = new List<GodotVec2>();
         double start = circuit.PitEntryT;
@@ -1017,23 +1269,39 @@ public partial class TrackCanvas : Control
         float pitW = Math.Max(6f, trackPxW * 0.44f);
         DrawPolyline(arr, _palette.Border, pitW + 3f, true);
         DrawPolyline(arr, _palette.PitRibbon, pitW, true);
+
+        // Marcas de cajas de boxes en 2D Racing
+        if (is2DRacingStyle && arr.Length > 10)
+        {
+            for (int i = 6; i <= 22; i += 4)
+            {
+                DrawCircle(arr[i], Math.Max(2.2f, pitW * 0.14f), new Color(_palette.Warning, 0.65f));
+            }
+        }
     }
 
-    private void DrawKerbs(TrackSpline spline, CircuitDefinition circuit, float ppm, float trackPxW)
+    private void DrawKerbs(TrackSpline spline, CircuitDefinition circuit, float ppm, float trackPxW, bool is2DRacingStyle)
     {
         double half = circuit.TrackWidthM * 0.5;
         int n = spline.Samples.Count;
-        float kerbW = Math.Max(3.0f, 2.2f * ppm);
+        float kerbW = Math.Max(is2DRacingStyle ? 4.0f : 3.0f, (is2DRacingStyle ? 2.8f : 2.2f) * ppm);
+        double threshold = is2DRacingStyle ? 0.0028 : 0.0042;
 
         for (int i = 0; i < n; i++)
         {
             var s = spline.Samples[i];
-            if (Math.Abs(s.Curvature) < 0.0042) continue;
+            if (Math.Abs(s.Curvature) < threshold) continue;
             var next = spline.Samples[(i + 1) % n];
             double side = s.Curvature >= 0 ? 1.0 : -1.0;
             var p1 = WorldToScreen(s.Position + s.Normal * (half * side));
             var p2 = WorldToScreen(next.Position + next.Normal * (half * side));
             DrawLine(p1, p2, (i % 2 == 0) ? _palette.KerbRed : _palette.KerbWhite, kerbW, true);
+            if (is2DRacingStyle && Math.Abs(s.Curvature) > 0.0072)
+            {
+                var p1o = WorldToScreen(s.Position - s.Normal * (half * side));
+                var p2o = WorldToScreen(next.Position - next.Normal * (half * side));
+                DrawLine(p1o, p2o, (i % 2 == 0) ? _palette.KerbRed : _palette.KerbWhite, kerbW * 0.8f, true);
+            }
         }
         _ = trackPxW;
     }
@@ -1116,31 +1384,37 @@ public partial class TrackCanvas : Control
         }
     }
 
-    private void DrawCars2D(F1Session session, float ppm, bool isCloseArcade)
+    private void DrawCars2D(F1Session session, float ppm, bool isCloseArcade, bool is2DRacingStyle)
     {
         for (int pass = 0; pass < 2; pass++)
         {
             for (int i = 0; i < session.Cars.Count; i++)
             {
                 var car = session.Cars[i];
-                bool isHighlight = car.IsPlayer || ReferenceEquals(car, _focusedCar);
+                bool isHighlight = car.IsPlayer || car.IsPlayer2 || ReferenceEquals(car, _focusedCar);
                 if ((pass == 0 && isHighlight) || (pass == 1 && !isHighlight)) continue;
-                DrawSingleCar2D(car, ppm, isHighlight, isCloseArcade);
+                DrawSingleCar2D(car, ppm, isHighlight, isCloseArcade, is2DRacingStyle);
             }
         }
     }
 
-    private void DrawSingleCar2D(CarState car, float ppm, bool isHighlight, bool isCloseArcade)
+    private void DrawSingleCar2D(CarState car, float ppm, bool isHighlight, bool isCloseArcade, bool is2DRacingStyle)
     {
         var center = WorldToScreen(car.Position);
         if (center.X < -80 || center.X > Size.X + 80 || center.Y < -80 || center.Y > Size.Y + 80) return;
 
-        float len = isCloseArcade ? Math.Max(46f, 5.2f * ppm) : Math.Max(14f, 5.2f * ppm);
+        float len = is2DRacingStyle
+            ? Math.Max(22f, 5.2f * ppm)
+            : (isCloseArcade ? Math.Max(46f, 5.2f * ppm) : Math.Max(14f, 5.2f * ppm));
         float wid = len * 0.44f;
 
         if (car.IsPlayer)
         {
-            DrawRotatingDashedRing(center, Math.Max(20f, len * 0.78f), _palette.SecondaryAccent, 2.4f);
+            DrawRotatingDashedRing(center, Math.Max(18f, len * 0.78f), _palette.SecondaryAccent, 2.4f);
+        }
+        else if (car.IsPlayer2)
+        {
+            DrawRotatingDashedRing(center, Math.Max(18f, len * 0.78f), new Color("#FB923C"), 2.4f);
         }
         else if (ReferenceEquals(car, _focusedCar))
         {
@@ -1203,17 +1477,25 @@ public partial class TrackCanvas : Control
         DrawLine(center + fwd * (len * 0.54f), center + fwd * (len * 0.18f), secondary, Math.Max(1.8f, wid * 0.22f), true);
         DrawLine(center - fwd * (len * 0.14f), center - fwd * (len * 0.46f), secondary, Math.Max(1.4f, wid * 0.16f), true);
 
-        // Alerones
-        DrawLine(center + fwd * (len * 0.52f) - right * (wid * 0.64f), center + fwd * (len * 0.52f) + right * (wid * 0.64f), secondary, Math.Max(2.0f, len * 0.10f), true);
+        // Alerones (alerón delantero muestra alerta si está dañado)
+        Color frontWingCol = car.FrontWingHealth < 0.72
+            ? _palette.Critical
+            : (car.FrontWingHealth < 0.90 ? _palette.Warning : secondary);
+        DrawLine(center + fwd * (len * 0.52f) - right * (wid * 0.64f), center + fwd * (len * 0.52f) + right * (wid * 0.64f), frontWingCol, Math.Max(2.0f, len * 0.10f), true);
         var wingCol = car.DrsActive ? _palette.DrsGreen : secondary;
         float wingThickness = car.DrsActive ? Math.Max(1.6f, len * 0.07f) : Math.Max(2.4f, len * 0.13f);
         DrawLine(center - fwd * (len * 0.52f) - right * (wid * 0.56f), center - fwd * (len * 0.52f) + right * (wid * 0.56f), wingCol, wingThickness, true);
 
         // Casco
-        DrawCircle(center - fwd * (len * 0.02f), Math.Max(2.2f, wid * 0.23f), car.IsPlayer ? _palette.Warning : accent);
+        DrawCircle(center - fwd * (len * 0.02f), Math.Max(2.2f, wid * 0.23f), car.IsPlayer ? _palette.Warning : (car.IsPlayer2 ? new Color("#FB923C") : accent));
 
-        var tagColor = car.HasFastestLap ? _palette.PurpleFastest : (car.IsPlayer ? _palette.Warning : _palette.TextPrimary);
-        DrawString(_font, center + new GodotVec2(-18, -Math.Max(14f, len * 0.65f)), car.Code, HorizontalAlignment.Left, -1, isCloseArcade ? 13 : 11, tagColor);
+        var tagColor = car.HasFastestLap
+            ? _palette.PurpleFastest
+            : (car.IsPlayer ? _palette.Warning : (car.IsPlayer2 ? new Color("#FB923C") : _palette.TextPrimary));
+        string label = car.IsPlayer && _session?.Local2PEnabled == true
+            ? $"P1 {car.Code}"
+            : (car.IsPlayer2 ? $"P2 {car.Code}" : car.Code);
+        DrawString(_font, center + new GodotVec2(-20, -Math.Max(14f, len * 0.65f)), label, HorizontalAlignment.Left, -1, isCloseArcade ? 13 : 11, tagColor);
     }
 
     // =========================================================================

@@ -151,6 +151,7 @@ public partial class ScreenStackOverlays : Control
         modeOpt.AddItem("Maratón (niveles 1–20)", (int)TetrisMode.Maraton);
         modeOpt.AddItem("Sprint 40 Líneas", (int)TetrisMode.Sprint40);
         modeOpt.AddItem("Ultra 2 Minutos", (int)TetrisMode.Ultra2Min);
+        modeOpt.AddItem("Versus 2P Local", (int)TetrisMode.Versus2P);
         modeOpt.Selected = (int)mode;
         modeOpt.ItemSelected += idx => mode = (TetrisMode)(int)idx;
         modeRow.AddChild(modeOpt);
@@ -321,15 +322,25 @@ public partial class ScreenStackOverlays : Control
                 "MODOS DE JUEGO\n" +
                 "• Maratón: sube de nivel cada 10 líneas (niveles 1–20) hasta alcanzar el techo.\n" +
                 "• Sprint 40L: completa 40 líneas en el menor tiempo posible.\n" +
-                "• Ultra 2 Min: consigue la máxima puntuación en 120 segundos.\n\n" +
-                "CONTROLES (CON DAS/ARR)\n" +
+                "• Ultra 2 Min: consigue la máxima puntuación en 120 segundos.\n" +
+                "• Versus 2P Local: duelo pantalla dividida con envío de filas basura al rival.\n\n" +
+                "CONTROLES 1 JUGADOR (CON DAS/ARR)\n" +
                 "• ← / →  o  A / D: mover izquierda / derecha.\n" +
                 "• ↓  o  S: Soft Drop (+1 pt por celda).\n" +
                 "• Espacio: Hard Drop instantáneo (+2 pts por celda).\n" +
-                "• ↑, W o X: rotar en sentido horario (CW, con SRS wall-kicks).\n" +
-                "• Z o Q: rotar en sentido antihorario (CCW, con SRS wall-kicks).\n" +
+                "• ↑, W o X: rotar horario (CW, con SRS wall-kicks).\n" +
+                "• Z o Q: rotar antihorario (CCW, con SRS wall-kicks).\n" +
+                "• E: giro 180° (con kicks básicos).\n" +
                 "• C o Shift: Hold (guardar/intercambiar pieza, 1 vez por turno).\n" +
+                "• R: Reinicio rápido al instante (mismo modo y nivel).\n" +
                 "• Esc / P: Pausa · F1: Instrucciones · M: Silenciar · Ctrl++/Ctrl+-/Ctrl+0: Zoom.\n\n" +
+                "CONTROLES VERSUS 2P LOCAL\n" +
+                "• J1 (P1): A/D mover · S soft drop · W rotar CW · Q rotar CCW · E 180° · Espacio hard drop · C hold.\n" +
+                "• J2 (P2): ←/→ mover · ↓ soft drop · ↑ rotar CW · K rotar CCW · L 180° · Enter hard drop · Shift hold.\n\n" +
+                "ATAQUE VERSUS Y MÉTRICAS\n" +
+                "• Double: 1 · Triple: 2 · Tetris: 4 · T-Spin S/D/T: 2/4/6 · B2B: +1 · Combo bonus.\n" +
+                "• El ataque cancela basura pendiente antes de enviarse. La barra roja muestra la basura entrante.\n" +
+                "• PPS (piezas por segundo) y APM (ataque por minuto) visibles en tiempo real.\n\n" +
                 "PUNTUACIÓN GUIDELINE\n" +
                 "• Single: 100×Nivel · Double: 300×Nivel · Triple: 500×Nivel · Tetris (4 líneas): 800×Nivel.\n" +
                 "• T-Spin (regla de 3 esquinas): 400 / 800 / 1200 / 1600×Nivel.\n" +
@@ -407,6 +418,7 @@ public partial class ScreenStackOverlays : Control
                 $"Modo: {modeText} · Nivel: {summary.LevelReached}\n" +
                 $"Puntuación final: {summary.FinalScore:N0}\n" +
                 $"Líneas: {summary.LinesCleared} · Tiempo: {summary.ElapsedSeconds:0.0}s\n" +
+                $"Piezas: {summary.PiecesPlaced} · PPS: {summary.PiecesPerSecond:0.00} · APM: {summary.AttackPerMinute:0.0}\n" +
                 $"Tetrises: {summary.Tetrises} · T-Spins: {summary.TSpins}\n" +
                 $"Combo máx: x{summary.MaxCombo + 1} · Perfect Clears: {summary.PerfectClears}",
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -415,6 +427,63 @@ public partial class ScreenStackOverlays : Control
         box.AddChild(stats);
 
         var retryBtn = new Button { Text = "↻ Jugar de Nuevo", CustomMinimumSize = new GodotVec2(0, 44) };
+        retryBtn.Pressed += onRestart;
+        box.AddChild(retryBtn);
+
+        var menuBtn = new Button { Text = "Menú Principal", CustomMinimumSize = new GodotVec2(0, 40) };
+        menuBtn.Pressed += onMainMenu;
+        box.AddChild(menuBtn);
+
+        PushModal(card);
+        retryBtn.GrabFocus();
+    }
+
+    public void ShowVersusSummary(TetrisSummary p1, TetrisSummary p2, Action onRestart, Action onMainMenu)
+    {
+        ClearAll();
+        var card = CreateCard(580f);
+        var box = new VBoxContainer();
+        box.AddThemeConstantOverride("separation", 12);
+        card.AddChild(box);
+
+        string title = p1.IsVictory && !p2.IsVictory
+            ? "¡Gana Jugador 1 (J1)!"
+            : p2.IsVictory && !p1.IsVictory
+                ? "¡Gana Jugador 2 (J2)!"
+                : "¡Empate!";
+        box.AddChild(CreateTitle(title));
+
+        var cols = new HBoxContainer();
+        cols.AddThemeConstantOverride("separation", 20);
+        var p1Lbl = new Label
+        {
+            Text =
+                $"JUGADOR 1\n" +
+                $"Puntos: {p1.FinalScore:N0}\n" +
+                $"Líneas: {p1.LinesCleared}\n" +
+                $"Ataque: {p1.AttackSent}\n" +
+                $"PPS: {p1.PiecesPerSecond:0.00}\n" +
+                $"APM: {p1.AttackPerMinute:0.0}",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        var p2Lbl = new Label
+        {
+            Text =
+                $"JUGADOR 2\n" +
+                $"Puntos: {p2.FinalScore:N0}\n" +
+                $"Líneas: {p2.LinesCleared}\n" +
+                $"Ataque: {p2.AttackSent}\n" +
+                $"PPS: {p2.PiecesPerSecond:0.00}\n" +
+                $"APM: {p2.AttackPerMinute:0.0}",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        cols.AddChild(p1Lbl);
+        cols.AddChild(p2Lbl);
+        box.AddChild(cols);
+
+        var retryBtn = new Button { Text = "↻ Revancha", CustomMinimumSize = new GodotVec2(0, 44) };
         retryBtn.Pressed += onRestart;
         box.AddChild(retryBtn);
 

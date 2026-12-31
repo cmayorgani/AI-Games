@@ -7,6 +7,8 @@ Juego clásico de lógica y almacén estandarizado al stack de **ATC** (`Godot 4
 ## Características principales
 
 - **100 niveles únicos verificados** (4 capítulos × 25 niveles, de 1 a 5 cajas) con solución óptima verificada automáticamente mediante xUnit.
+- **Editor de Niveles `.xsb` y verificador BFS:** accesible desde el menú principal, permite editar texto `.xsb` o pintar celdas con paleta (`#`, `@`, `$`, `.`, vacío), validar reglas (1 jugador, misma cantidad de cajas/metas, `≥1` caja), comprobar solubilidad con BFS (hasta `25,000` nodos) y probar el nivel al instante.
+- **Replay de la última solución:** guarda `LastSolutionMoves` (`u/d/l/r`) al completar un nivel y ofrece reproducción paso a paso con el botón **«Replay»** en la pantalla de victoria y en el panel lateral.
 - **Detección inteligente de *deadlocks*:** precalcula esquinas/paredes muertas (BFS inverso) y detecta bloqueos dinámicos mutuos en tiempo real, con botón rápido **«Deshacer bloqueo»**.
 - **Click-to-Move (BFS) y ratón:** clic en cualquier casilla libre para caminar automáticamente con vista previa punteada; rueda del ratón para zoom exclusivo del tablero (`0.5x–2.5x`) y doble clic para restablecer.
 - **Sistema de estrellas (`1★`–`3★`):** `★` completar, `★★` `≤ Par de Pasos`, `★★★` `≤ Par de Empujes` (máximo `300 ★`).

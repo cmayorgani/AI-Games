@@ -72,6 +72,7 @@ public partial class ScreenStackOverlays : Control
         Action<float> onUiScaleChanged,
         Action<int> onStartLevel,
         Action onOpenLevelSelect,
+        Action onOpenEditor,
         Action onShowInstructions,
         Action onShowCredits)
     {
@@ -109,6 +110,10 @@ public partial class ScreenStackOverlays : Control
         levelsBtn.Pressed += onOpenLevelSelect;
         card.AddChild(levelsBtn);
 
+        var editorBtn = new Button { Text = "Editor de Niveles (.xsb / BFS)", CustomMinimumSize = new GodotVec2(0, 38) };
+        editorBtn.Pressed += onOpenEditor;
+        card.AddChild(editorBtn);
+
         var instructionsBtn = new Button { Text = "Instrucciones (F1)" };
         instructionsBtn.Pressed += onShowInstructions;
         card.AddChild(instructionsBtn);
@@ -126,6 +131,195 @@ public partial class ScreenStackOverlays : Control
         card.AddChild(footer);
 
         Push(backdrop, playBtn);
+    }
+
+    public void ShowLevelEditor(
+        string initialXsb,
+        Action<LevelDefinition> onTestLevel)
+    {
+        var (backdrop, card) = CreateModal(
+            "EDITOR DE NIVELES (.XSB)",
+            "Pinta celdas con la paleta o edita el texto .xsb, valida y verifica solubilidad BFS.",
+            maxWidth: 780f);
+
+        string lastSolvedMoves = "";
+
+        var nameRow = new HBoxContainer();
+        nameRow.AddThemeConstantOverride("separation", 6);
+        nameRow.AddChild(new Label { Text = "Nombre:" });
+        var nameInput = new LineEdit { Text = "Nivel personalizado", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        nameRow.AddChild(nameInput);
+        card.AddChild(nameRow);
+
+        // Paleta de pinceles
+        var paletteRow = new HBoxContainer();
+        paletteRow.AddThemeConstantOverride("separation", 6);
+        paletteRow.AddChild(new Label { Text = "Paleta:" });
+        var brushes = new (char Code, string Label)[]
+        {
+            ('#', "# Muro"),
+            ('@', "@ Jugador"),
+            ('$', "$ Caja"),
+            ('.', ". Meta"),
+            (' ', "Vacío")
+        };
+
+        var gridCanvas = new EditorGridCanvas();
+        gridCanvas.ApplyPalette(_palette);
+        var brushButtons = new List<(char Code, Button Btn)>();
+
+        void SelectBrush(char code)
+        {
+            gridCanvas.ActiveBrush = code;
+            foreach (var (c, btn) in brushButtons)
+            {
+                bool active = c == code;
+                btn.AddThemeStyleboxOverride("normal", GameTheme.MakeBox(
+                    active ? _palette.Primary.Darkened(0.5f) : _palette.SurfaceElevated,
+                    active ? _palette.Primary : _palette.Border,
+                    active ? 2 : 1, 4, 6));
+            }
+        }
+
+        foreach (var (code, label) in brushes)
+        {
+            char captured = code;
+            var btn = new Button { Text = label, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            btn.Pressed += () => SelectBrush(captured);
+            paletteRow.AddChild(btn);
+            brushButtons.Add((captured, btn));
+        }
+        card.AddChild(paletteRow);
+        SelectBrush('#');
+
+        // Área dividida: cuadrícula interactiva + texto .xsb
+        var split = new HBoxContainer();
+        split.AddThemeConstantOverride("separation", 10);
+        card.AddChild(split);
+
+        var gridPanel = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
+        gridPanel.AddThemeStyleboxOverride("panel", GameTheme.MakeBox(_palette.Background, _palette.Border, 1, 4, 4));
+        gridPanel.AddChild(gridCanvas);
+        split.AddChild(gridPanel);
+
+        var textCol = new VBoxContainer { CustomMinimumSize = new GodotVec2(240, 220), SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        textCol.AddThemeConstantOverride("separation", 4);
+        split.AddChild(textCol);
+
+        textCol.AddChild(new Label { Text = "Texto .xsb (# @ $ . + *):" });
+        var xsbEdit = new TextEdit
+        {
+            Text = initialXsb,
+            CustomMinimumSize = new GodotVec2(220, 190),
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            WrapMode = TextEdit.LineWrappingMode.None
+        };
+        textCol.AddChild(xsbEdit);
+
+        var syncBtn = new Button { Text = "Cargar texto → Cuadrícula" };
+        syncBtn.Pressed += () => gridCanvas.LoadFromText(xsbEdit.Text);
+        textCol.AddChild(syncBtn);
+
+        gridCanvas.LoadFromText(initialXsb);
+        gridCanvas.GridChanged += () =>
+        {
+            xsbEdit.Text = gridCanvas.ExportText();
+            lastSolvedMoves = "";
+        };
+
+        var statusLabel = new Label
+        {
+            Text = "Pulsa «Validar» o «Verificar BFS» para comprobar el nivel.",
+            AutowrapMode = TextServer.AutowrapMode.Word
+        };
+        statusLabel.AddThemeFontSizeOverride("font_size", 12);
+        statusLabel.Modulate = _palette.TextMuted;
+        card.AddChild(statusLabel);
+
+        bool TryParseAndValidate(out SokobanBoard? board, out string msg)
+        {
+            board = null;
+            try
+            {
+                board = LevelEditorService.ParseXsb(xsbEdit.Text);
+                gridCanvas.LoadFromText(xsbEdit.Text);
+                var val = LevelEditorService.ValidateLevel(board);
+                if (!val.IsValid)
+                {
+                    msg = $"✗ Inválido: {val.Summary}";
+                    statusLabel.Modulate = _palette.Critical;
+                    return false;
+                }
+                msg = $"✓ {val.Summary}  ({board.Boxes.Count} caja(s), {board.Goals.Count} meta(s), {board.Width}×{board.Height})";
+                statusLabel.Modulate = _palette.Accent;
+                return true;
+            }
+            catch (FormatException ex)
+            {
+                msg = $"✗ Error de formato .xsb: {ex.Message}";
+                statusLabel.Modulate = _palette.Critical;
+                return false;
+            }
+        }
+
+        var actionRow = new HBoxContainer();
+        actionRow.AddThemeConstantOverride("separation", 6);
+        card.AddChild(actionRow);
+
+        var validateBtn = new Button { Text = "Validar", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        validateBtn.Pressed += () =>
+        {
+            TryParseAndValidate(out _, out string msg);
+            statusLabel.Text = msg;
+        };
+        actionRow.AddChild(validateBtn);
+
+        var solveBtn = new Button { Text = "Verificar BFS", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        solveBtn.Pressed += () =>
+        {
+            if (!TryParseAndValidate(out var board, out string msg) || board == null)
+            {
+                statusLabel.Text = msg;
+                return;
+            }
+
+            var solve = LevelEditorService.TrySolveBfs(board, 25000);
+            if (solve.Solvable)
+            {
+                lastSolvedMoves = solve.Moves;
+                string preview = solve.Moves.Length > 60 ? solve.Moves[..60] + "…" : solve.Moves;
+                statusLabel.Text = $"✓ {solve.Message}\nSolución: {preview}";
+                statusLabel.Modulate = _palette.Accent;
+            }
+            else
+            {
+                lastSolvedMoves = "";
+                statusLabel.Text = $"✗ {solve.Message}";
+                statusLabel.Modulate = solve.LimitReached ? _palette.Warning : _palette.Critical;
+            }
+        };
+        actionRow.AddChild(solveBtn);
+
+        var testBtn = new Button { Text = "Probar nivel", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        testBtn.Pressed += () =>
+        {
+            if (!TryParseAndValidate(out var board, out string msg) || board == null)
+            {
+                statusLabel.Text = msg;
+                return;
+            }
+            var custom = LevelEditorService.CreateCustomLevel(board, nameInput.Text, lastSolvedMoves);
+            ClearAll();
+            onTestLevel(custom);
+        };
+        actionRow.AddChild(testBtn);
+
+        var closeBtn = new Button { Text = "Cerrar (Esc)" };
+        closeBtn.Pressed += Pop;
+        card.AddChild(closeBtn);
+
+        Push(backdrop, testBtn);
     }
 
     public void ShowLevelSelect(SokobanSession session, Action<int> onPickLevel)
@@ -343,7 +537,11 @@ public partial class ScreenStackOverlays : Control
                 "• ★ (1 estrella): completar el nivel.\n" +
                 "• ★★ (2 estrellas): completar en Par de Pasos o menos.\n" +
                 "• ★★★ (3 estrellas): completar en Par de Empujes o menos (máximo 300 ★ en total).\n\n" +
-                "6. ACCESIBILIDAD Y ATAJOS\n" +
+                "6. EDITOR DE NIVELES (.XSB) Y REPLAY\n" +
+                "• Abre «Editor de Niveles» desde el menú principal para pintar celdas (#, @, $, ., vacío) o editar/pegar mapas en formato .xsb.\n" +
+                "• Incluye validador (1 jugador, misma cantidad de cajas y metas, ≥1 caja), verificador de solubilidad BFS (hasta 25,000 nodos) y botón «Probar nivel».\n" +
+                "• Al completar cualquier nivel se guarda tu última solución para reproducirla paso a paso con el botón «Replay» del resumen o del panel derecho.\n\n" +
+                "7. ACCESIBILIDAD Y ATAJOS\n" +
                 "• Zoom global (baja visión): A- / Zoom % / A+ o Ctrl++ / Ctrl+- / Ctrl+0 (100%–200%).\n" +
                 "• 3 paletas visuales (incluyendo Alto Contraste), Movimiento Reducido y audio procedural silenciable.\n" +
                 "• L: abrir el selector de los 100 niveles. F1: abrir/cerrar estas instrucciones. Esc: cerrar ventana o abrir Ajustes."
@@ -390,11 +588,15 @@ public partial class ScreenStackOverlays : Control
         bool hasNextLevel,
         Action onNextLevel,
         Action onRetry,
-        Action onLevelSelect)
+        Action onLevelSelect,
+        Action? onReplay = null)
     {
         string stars = new string('★', summary.Stars) + new string('☆', 3 - summary.Stars);
+        string title = summary.LevelNumber > 0
+            ? $"¡NIVEL {summary.LevelNumber:000} COMPLETADO!"
+            : "¡NIVEL PERSONALIZADO COMPLETADO!";
         var (backdrop, card) = CreateModal(
-            $"¡NIVEL {summary.LevelNumber:000} COMPLETADO!",
+            title,
             $"{summary.LevelName}   ·   {stars}");
 
         int mins = (int)(summary.ElapsedSeconds / 60);
@@ -425,6 +627,13 @@ public partial class ScreenStackOverlays : Control
             doneBtn.Pressed += () => { ClearAll(); onLevelSelect(); };
             card.AddChild(doneBtn);
             defaultBtn = doneBtn;
+        }
+
+        if (onReplay != null)
+        {
+            var replayBtn = new Button { Text = "Replay de la solución" };
+            replayBtn.Pressed += () => { ClearAll(); onReplay(); };
+            card.AddChild(replayBtn);
         }
 
         var retryBtn = new Button { Text = "Repetir nivel" };

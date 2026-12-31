@@ -290,4 +290,203 @@ public sealed class SubmarineSimulationTests
         Assert.Equal(a.Player.DepthMeters, b.Player.DepthMeters, 6);
         Assert.Equal(a.Player.OwnNoiseDb, b.Player.OwnNoiseDb, 6);
     }
+
+    [Fact]
+    public void PeriscopeBearing_RotatesIndependentlyAndWrapsDegrees()
+    {
+        var s = new SubmarineSession(SubClassId.Type212A, TheaterId.GiukGap);
+        s.SetTargetHeading(0.0);
+        s.SetPeriscopeBearing(350.0);
+        Assert.Equal(350.0, s.Player.PeriscopeBearingDeg, 4);
+        Assert.Equal(0.0, s.Player.HeadingDeg, 4);
+
+        s.SetPeriscopeBearing(375.0);
+        Assert.Equal(15.0, s.Player.PeriscopeBearingDeg, 4);
+
+        s.SetPeriscopeBearing(-20.0);
+        Assert.Equal(340.0, s.Player.PeriscopeBearingDeg, 4);
+        Assert.Equal(0.0, s.Player.TargetHeadingDeg, 4);
+    }
+
+    [Fact]
+    public void SubCommandParser_VerCommand_SupportsAbsoluteRelativeAndRejectsInvalid()
+    {
+        var s = new SubmarineSession(SubClassId.Type212A, TheaterId.GiukGap);
+
+        Assert.True(s.ExecuteTextCommand("VER 090").Accepted);
+        Assert.Equal(90.0, s.Player.PeriscopeBearingDeg, 4);
+
+        Assert.True(s.ExecuteTextCommand("VER +30").Accepted);
+        Assert.Equal(120.0, s.Player.PeriscopeBearingDeg, 4);
+
+        Assert.True(s.ExecuteTextCommand("VER -150").Accepted);
+        Assert.Equal(330.0, s.Player.PeriscopeBearingDeg, 4);
+
+        Assert.False(s.ExecuteTextCommand("VER").Accepted);
+        Assert.False(s.ExecuteTextCommand("VER ABC").Accepted);
+    }
+
+    [Theory]
+    [InlineData(ContactKind.Mercante, 10.0, 4, 60.0, 145.0)]
+    [InlineData(ContactKind.Petrolero, 8.0, 4, 45.0, 130.0)]
+    [InlineData(ContactKind.Neutral, 9.0, 4, 50.0, 140.0)]
+    [InlineData(ContactKind.FragataAsw, 14.0, 5, 150.0, 320.0)]
+    [InlineData(ContactKind.DestructorAsw, 16.0, 5, 170.0, 360.0)]
+    [InlineData(ContactKind.SubmarinoEnemigo, 6.0, 7, 40.0, 120.0)]
+    public void AcousticSignature_MatchesBladeCountAndRpmByContactClass(
+        ContactKind kind, double speedKnots, int expectedBlades, double minRpm, double maxRpm)
+    {
+        var c = new ContactState(
+            Id: 1, Designator: "C-01", Kind: kind, Allegiance: ContactAllegiance.Enemigo,
+            Name: "Test", Position: new Vec2(0, -1000), HeadingDeg: 90, SpeedKnots: speedKnots, DepthMeters: 10,
+            Alive: true, HullIntegrity: 100, RadiatedNoiseDb: 135, IsAlerted: false, ActiveSonarPingTimer: 0,
+            WeaponCooldown: 10, DetectedPassive: true, DetectedVisual: false, LastBearingDeg: 0,
+            TmaSolutionQuality: 0.5, EstimatedPosition: new Vec2(0, -1000), EstimatedRangeMeters: 1000,
+            EstimatedHeadingDeg: 90, EstimatedSpeedKnots: speedKnots, TimeSinceDetected: 10);
+
+        var sig = SubmarineSession.GetAcousticSignature(c);
+        Assert.Equal(expectedBlades, sig.BladeCount);
+        Assert.InRange(sig.EstimatedRpm, minRpm, maxRpm);
+        Assert.False(string.IsNullOrWhiteSpace(sig.ClassHint));
+    }
+
+    [Fact]
+    public void DepthCharges_DamagePlayerWhenEscortAttacksCloseRange()
+    {
+        var s = new SubmarineSession(SubClassId.TypeViiC, TheaterId.GiukGap);
+        s.DebugClearContacts();
+        s.DebugSetPlayer(s.Player with { Position = Vec2.Zero, DepthMeters = 45.0, TargetDepthMeters = 45.0, SpeedKnots = 6.0 });
+        s.DebugAddContact(new ContactState(
+            Id: 50, Designator: "E-01", Kind: ContactKind.DestructorAsw, Allegiance: ContactAllegiance.Enemigo,
+            Name: "Destructor", Position: new Vec2(0, -120), HeadingDeg: 180, SpeedKnots: 12, DepthMeters: 5,
+            Alive: true, HullIntegrity: 100, RadiatedNoiseDb: 145, IsAlerted: true, ActiveSonarPingTimer: 0,
+            WeaponCooldown: 0, DetectedPassive: true, DetectedVisual: false, LastBearingDeg: 0,
+            TmaSolutionQuality: 1.0, EstimatedPosition: new Vec2(0, -120), EstimatedRangeMeters: 120,
+            EstimatedHeadingDeg: 180, EstimatedSpeedKnots: 12, TimeSinceDetected: 10));
+
+        StepSeconds(s, 10.0);
+        Assert.True(s.Player.HullIntegrity < 100.0);
+        Assert.True(s.Player.FloodingPercent > 0.0);
+    }
+
+    [Fact]
+    public void Mine_DamagesPlayerAndDeactivatesOnCollision()
+    {
+        var s = new SubmarineSession(SubClassId.Type212A, TheaterId.MalaccaStrait);
+        s.DebugClearContacts();
+        s.DebugSetPlayer(s.Player with { Position = Vec2.Zero, DepthMeters = 35.0, TargetDepthMeters = 35.0, SpeedKnots = 0.0, Telegraph = TelegraphSpeed.Alto });
+        s.DebugAddContact(new ContactState(
+            Id: 60, Designator: "MN-1", Kind: ContactKind.Mina, Allegiance: ContactAllegiance.Peligro,
+            Name: "Mina", Position: new Vec2(0, -20), HeadingDeg: 0, SpeedKnots: 0, DepthMeters: 35,
+            Alive: true, HullIntegrity: 100, RadiatedNoiseDb: 20, IsAlerted: false, ActiveSonarPingTimer: 0,
+            WeaponCooldown: 99, DetectedPassive: false, DetectedVisual: false, LastBearingDeg: 0,
+            TmaSolutionQuality: 0, EstimatedPosition: new Vec2(0, -20), EstimatedRangeMeters: 20,
+            EstimatedHeadingDeg: 0, EstimatedSpeedKnots: 0, TimeSinceDetected: 0));
+
+        StepSeconds(s, 1.0);
+        Assert.True(s.Player.HullIntegrity < 100.0);
+        Assert.False(s.Contacts[0].Alive);
+    }
+
+    [Fact]
+    public void Iceberg_DamagesShallowPlayerAndRemainsAlive()
+    {
+        var s = new SubmarineSession(SubClassId.Type212A, TheaterId.NorwegianArctic);
+        s.DebugClearContacts();
+        s.DebugSetPlayer(s.Player with { Position = Vec2.Zero, DepthMeters = 10.0, TargetDepthMeters = 10.0, SpeedKnots = 0.0, Telegraph = TelegraphSpeed.Alto });
+        s.DebugAddContact(new ContactState(
+            Id: 61, Designator: "H-01", Kind: ContactKind.Tempano, Allegiance: ContactAllegiance.Peligro,
+            Name: "Témpano", Position: new Vec2(0, -50), HeadingDeg: 0, SpeedKnots: 0, DepthMeters: 10,
+            Alive: true, HullIntegrity: 100, RadiatedNoiseDb: 30, IsAlerted: false, ActiveSonarPingTimer: 0,
+            WeaponCooldown: 99, DetectedPassive: false, DetectedVisual: false, LastBearingDeg: 0,
+            TmaSolutionQuality: 0, EstimatedPosition: new Vec2(0, -50), EstimatedRangeMeters: 50,
+            EstimatedHeadingDeg: 0, EstimatedSpeedKnots: 0, TimeSinceDetected: 0));
+
+        StepSeconds(s, 1.0);
+        Assert.True(s.Player.HullIntegrity < 100.0);
+        Assert.True(s.Contacts[0].Alive);
+    }
+
+    [Fact]
+    public void AllAcademyAndTacticalMissions_InitializeAndSimulateWithoutError()
+    {
+        var allMissions = SubCatalog.AcademyExercises.Concat(SubCatalog.TacticalMissions).ToArray();
+        Assert.Equal(11, allMissions.Length);
+
+        foreach (var mission in allMissions)
+        {
+            var session = new SubmarineSession(mission.DefaultClass, mission.Theater, mission.Mode, mission: mission, seed: 2026);
+            Assert.NotNull(session.Mission);
+            Assert.NotEmpty(session.Contacts);
+            StepSeconds(session, 2.0);
+            var snap = session.GetSnapshot();
+            Assert.True(snap.ElapsedSeconds >= 1.9);
+            Assert.False(string.IsNullOrWhiteSpace(snap.ObjectiveStatus));
+        }
+    }
+
+    [Fact]
+    public void Academy1_CompletesWhenAtWaypointAndBelow115Meters()
+    {
+        var acad1 = SubCatalog.AcademyExercises[0];
+        var s = new SubmarineSession(acad1.DefaultClass, acad1.Theater, acad1.Mode, mission: acad1, seed: 101);
+        Assert.True(acad1.ReachWaypointMeters.HasValue);
+
+        s.DebugSetPlayer(s.Player with { Position = acad1.ReachWaypointMeters.Value, DepthMeters = 125.0, TargetDepthMeters = 125.0 });
+        StepSeconds(s, 0.5);
+        Assert.Equal(SessionOutcome.Victoria, s.Outcome);
+    }
+
+    [Fact]
+    public void MissionTimeLimit_FailsWhenExceeded()
+    {
+        var customMission = new MissionSpec(
+            Id: "test-timeout", Index: 99, Title: "Timeout Test", Mode: SubGameMode.Misiones,
+            DefaultClass: SubClassId.LosAngeles688i, Theater: TheaterId.GiukGap,
+            Briefing: "Test", PrimaryObjectiveText: "Test", RequiredEnemyKills: 2,
+            ReachWaypointMeters: null, ProtectNeutrals: false, TimeLimitSeconds: 5.0);
+
+        var s = new SubmarineSession(SubClassId.LosAngeles688i, TheaterId.GiukGap, mission: customMission);
+        StepSeconds(s, 6.0);
+        Assert.Equal(SessionOutcome.Derrota, s.Outcome);
+    }
+
+    [Fact]
+    public void SilentRunning_CapsSpeedAndReducesNoise()
+    {
+        var s = new SubmarineSession(SubClassId.LosAngeles688i, TheaterId.GiukGap);
+        s.SetTargetDepth(120.0);
+        s.DebugSetPlayer(s.Player with { DepthMeters = 120.0, TargetDepthMeters = 120.0 });
+        s.SetTelegraph(TelegraphSpeed.Flanco);
+        StepSeconds(s, 15.0);
+        double loudNoise = s.Player.OwnNoiseDb;
+
+        s.ToggleSilentRunning();
+        StepSeconds(s, 20.0);
+        Assert.True(s.Player.SilentRunning);
+        Assert.True(s.Player.SpeedKnots <= s.SubSpec.SilentMaxKnots + 0.2);
+        Assert.True(s.Player.OwnNoiseDb < loudNoise - 15.0);
+    }
+
+    [Fact]
+    public void WireTorpedo_RejectsSteeringForWw2StraightTorpedo()
+    {
+        var ww2 = new SubmarineSession(SubClassId.TypeViiC, TheaterId.GiukGap);
+        Assert.True(ww2.FireTorpedo(1, manualBearingDeg: 0.0).Accepted);
+        int tid = ww2.Torpedoes[0].Id;
+        Assert.False(ww2.Torpedoes[0].WireConnected);
+        Assert.False(ww2.SteerWireTorpedo(tid, 90.0).Accepted);
+    }
+
+    [Fact]
+    public void CrashDive_RetractsPeriscopeAndSnorkelAndSetsDeepTarget()
+    {
+        var s = new SubmarineSession(SubClassId.TypeViiC, TheaterId.GiukGap);
+        s.DebugSetPlayer(s.Player with { DepthMeters = 14.0, TargetDepthMeters = 14.0, PeriscopeUp = true, SnorkelUp = true });
+        s.CrashDive();
+
+        Assert.False(s.Player.PeriscopeUp);
+        Assert.False(s.Player.SnorkelUp);
+        Assert.True(s.Player.TargetDepthMeters > 60.0);
+    }
 }

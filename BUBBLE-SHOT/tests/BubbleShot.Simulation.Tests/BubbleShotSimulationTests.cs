@@ -577,4 +577,79 @@ public class BubbleShotSimulationTests
 
         Assert.Equal(Run(), Run());
     }
+
+    [Fact]
+    public void SwapCurrentAndNextBubble_ExchangesBubblesAndBlocksDuringFlight()
+    {
+        var session = new BubbleShotSession();
+        var ruby = new BubbleCell(BubbleColor.Ruby, BubbleKind.Normal);
+        var laser = new BubbleCell(BubbleColor.Cyan, BubbleKind.LaserRow);
+        session.DebugForceCurrentBubble(ruby);
+        session.DebugForceNextBubble(laser);
+
+        Assert.True(session.SwapCurrentAndNextBubble());
+        Assert.Equal(laser, session.CurrentBubble);
+        Assert.Equal(ruby, session.NextBubble);
+
+        // Cannot swap while projectile is in flight
+        Assert.True(session.TryFire());
+        Assert.False(session.SwapCurrentAndNextBubble());
+    }
+
+    [Fact]
+    public void VersusAttack_CalculatesFromPopAndAvalancheThresholds()
+    {
+        Assert.Equal(0, BubbleShotSession.CalculateVersusAttack(poppedCount: 3, droppedCount: 0));
+        Assert.Equal(0, BubbleShotSession.CalculateVersusAttack(poppedCount: 4, droppedCount: 2));
+        Assert.Equal(2, BubbleShotSession.CalculateVersusAttack(poppedCount: 5, droppedCount: 0));
+        Assert.Equal(2, BubbleShotSession.CalculateVersusAttack(poppedCount: 3, droppedCount: 3));
+        Assert.Equal(6, BubbleShotSession.CalculateVersusAttack(poppedCount: 6, droppedCount: 4));
+        Assert.Equal(16, BubbleShotSession.CalculateVersusAttack(poppedCount: 20, droppedCount: 20));
+    }
+
+    [Fact]
+    public void VersusAttack_AppliesRowsAndTriggersGameOverAtDangerLine()
+    {
+        var session = new BubbleShotSession(new BubbleShotConfig { Mode = BubbleShotMode.Versus2P, Seed = 303 });
+        int parityBefore = session.Grid.TopRowParity;
+        int rowsBefore = session.Grid.GetRowCountUsed();
+
+        session.QueueAttackBubbles(BubbleShotSession.AttackRowThreshold + 2);
+        Assert.Equal(9, session.PendingAttackBubbles);
+
+        int applied = session.ApplyPendingAttackRows();
+        Assert.Equal(1, applied);
+        Assert.Equal(2, session.PendingAttackBubbles);
+        Assert.NotEqual(parityBefore, session.Grid.TopRowParity);
+        Assert.Equal(rowsBefore + 1, session.Grid.GetRowCountUsed());
+
+        // Pushing enough rows crosses the danger line and ends the game
+        session.ApplyAttackRows(10);
+        Assert.Equal(GamePhase.GameOver, session.Phase);
+    }
+
+    [Fact]
+    public void VersusAttack_OffsetsPendingBubblesBeforeSending()
+    {
+        var p1 = new BubbleShotSession(new BubbleShotConfig { Mode = BubbleShotMode.Versus2P, Seed = 404 });
+        p1.Grid.Clear(0);
+        // Set up a 5-bubble cluster via Bomb so a single shot generates attack = 2
+        p1.Grid.SetCell(new GridCoord(0, 2), new BubbleCell(BubbleColor.Ruby, BubbleKind.Normal));
+        p1.Grid.SetCell(new GridCoord(0, 3), new BubbleCell(BubbleColor.Ruby, BubbleKind.Normal));
+        p1.Grid.SetCell(new GridCoord(0, 4), new BubbleCell(BubbleColor.Ruby, BubbleKind.Normal));
+        p1.Grid.SetCell(new GridCoord(0, 5), new BubbleCell(BubbleColor.Ruby, BubbleKind.Normal));
+        p1.Grid.SetCell(new GridCoord(1, 3), new BubbleCell(BubbleColor.Sapphire, BubbleKind.Normal));
+        p1.Grid.SetCell(new GridCoord(0, 0), new BubbleCell(BubbleColor.Cyan, BubbleKind.Normal));
+
+        p1.QueueAttackBubbles(1);
+        p1.SetAimAngle(0.0);
+        p1.DebugForceCurrentBubble(new BubbleCell(BubbleColor.Amber, BubbleKind.Bomb));
+        p1.TryFire();
+        AdvanceUntilSettled(p1);
+
+        Assert.True(p1.AttackSent >= 2);
+        Assert.Equal(0, p1.PendingAttackBubbles);
+        Assert.Equal(p1.AttackSent - 1, p1.ConsumeOutgoingAttackBubbles());
+        Assert.Equal(0, p1.ConsumeOutgoingAttackBubbles());
+    }
 }

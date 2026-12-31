@@ -5,9 +5,10 @@ Juego #13 de la serie **AI-Games**, estandarizado en **Godot 4.5 .NET**, **C# / 
 ## Características principales
 
 - **Grilla hexagonal exacta (`HexGrid`)** a 120 Hz con paridad de filas alternada (`8 / 7` columnas), vecinos simétricos y `PrependRow` que preserva la posición horizontal en modo Infinito.
-- **2 modos de juego:**
+- **3 modos de juego:**
   - **Puzzles (20 niveles en 4 capítulos):** *Academia del Cañón*, *Maestría de Rebotes*, *Fortaleza de Piedra* y *Gran Maestro*.
   - **Infinito Arcade:** presión continua con inserción de nuevas filas superiores.
+  - **Versus 2P Local:** dos tableros lado a lado con envío de filas de ataque al rival (avalanchas de `≥ 3` burbujas caídas o limpiezas de `≥ 5` burbujas; cada 7 burbujas pendientes añaden 1 fila nueva al fallar).
 - **Mira predictiva y *Bank Shots*:** guía en 3 modos (`Completa` con burbuja fantasma, `UnRebote`, `Corta`) compartiendo el mismo *ray-step* que el proyectil en vivo (`±78°`). Bonus de **+250 pts** y energía extra por tiros con rebote.
 - **Avalanchas cuadráticas:** BFS desde el techo; las burbujas desconectadas caen con gravedad y otorgan `200·n + 50·n·(n-1)/2` puntos.
 - **4 burbujas especiales** cargadas con el medidor de energía (`100%`): `✹ Bomba`, `✦ Arcoíris`, `═ Láser de Fila` y `◌ Borrador de Color` (además de obstáculos `⛨ Piedra`).
@@ -23,15 +24,15 @@ Juego #13 de la serie **AI-Games**, estandarizado en **Godot 4.5 .NET**, **C# / 
 
 ## Controles
 
-| Acción | Ratón | Teclado |
-|---|---|---|
-| Apuntar cañón | Mover cursor dentro del tablero | `←` / `→` o `A` / `D` |
-| Disparar burbuja | Clic izquierdo | `Espacio` / `Enter` / `W` / `↑` |
-| Intercambiar burbuja (`Swap`) | Clic derecho | `Shift` / `C` / `S` / `↓` |
-| Instrucciones | Botón `?` | `F1` |
-| Pausa y ajustes | Botón `Pausa` | `P` / `Esc` |
-| Zoom global | Botones `A-` / `%` / `A+` | `Ctrl++` / `Ctrl+-` / `Ctrl+0` |
-| Silenciar audio | Botón `🔊/🔇` | `M` |
+| Acción | 1J (Ratón / Teclado) | Versus 2P — J1 | Versus 2P — J2 |
+|---|---|---|---|
+| Apuntar cañón | Cursor o `←`/`→` o `A`/`D` | `A` / `D` | `←` / `→` |
+| Disparar burbuja | Clic izq. o `Espacio`/`Enter`/`W`/`↑` | `W` / `Espacio` | `↑` / `Enter` |
+| Intercambiar burbuja (`Swap`) | Clic der. o `C`/`Tab`/`Shift`/`S`/`↓` | `C` / `Tab` | `Shift` |
+| Instrucciones | Botón `?` o `F1` | `F1` | `F1` |
+| Pausa y ajustes | Botón `Pausa` o `P` / `Esc` | `P` / `Esc` | `P` / `Esc` |
+| Zoom global | `A-` / `%` / `A+` o `Ctrl++ / Ctrl+- / Ctrl+0` | idem | idem |
+| Silenciar audio | Botón `🔊/🔇` o `M` | `M` | `M` |
 
 ## Autoría y documentación
 

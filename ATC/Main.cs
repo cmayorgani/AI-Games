@@ -723,7 +723,8 @@ public partial class Main : Control
         _lastReadbackErrCount = _session.PendingReadbackErrorsCount;
         _lastAlertCount = totalAlerts;
 
-        if (totalAlerts == 0)
+        var wxAdvisories = _session.GetIlsWeatherAdvisories();
+        if (totalAlerts == 0 && wxAdvisories.Count == 0)
         {
             _alertBanner.Visible = false;
         }
@@ -742,8 +743,12 @@ public partial class Main : Control
             {
                 parts.Add($"[EXCL {z.Zone.Id}] {z.Flight.Callsign}");
             }
+            foreach (var wx in wxAdvisories.Take(2))
+            {
+                parts.Add(wx);
+            }
             _alertBanner.Text = "▲  " + string.Join("   |   ", parts);
-            _alertBanner.Modulate = _palette.Critical;
+            _alertBanner.Modulate = totalAlerts > 0 ? _palette.Critical : _palette.Warning;
             _alertBanner.Visible = true;
         }
 

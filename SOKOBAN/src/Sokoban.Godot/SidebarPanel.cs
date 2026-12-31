@@ -21,6 +21,7 @@ public partial class SidebarPanel : PanelContainer
     private Label _deadlockText = null!;
     private Button _undoBtn = null!;
     private Button _redoBtn = null!;
+    private Button _replayBtn = null!;
     private Button _prevBtn = null!;
     private Button _nextBtn = null!;
     private VBoxContainer _chapterList = null!;
@@ -34,6 +35,7 @@ public partial class SidebarPanel : PanelContainer
     public event Action? RedoRequested;
     public event Action? RestartRequested;
     public event Action? HintRequested;
+    public event Action? ReplayRequested;
     public event Action? UndoDeadlockRequested;
     public event Action? LevelSelectRequested;
     public event Action<int>? LevelSelected;
@@ -107,6 +109,10 @@ public partial class SidebarPanel : PanelContainer
         hintBtn.Pressed += () => HintRequested?.Invoke();
         actRow.AddChild(hintBtn);
         vbox.AddChild(actRow);
+
+        _replayBtn = new Button { Text = "Replay solución", Disabled = true, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _replayBtn.Pressed += () => ReplayRequested?.Invoke();
+        vbox.AddChild(_replayBtn);
 
         var navRow = new HBoxContainer();
         navRow.AddThemeConstantOverride("separation", 6);
@@ -191,11 +197,13 @@ public partial class SidebarPanel : PanelContainer
 
         var lvl = _session.CurrentLevel;
         _chapterLabel.Text = $"{lvl.ChapterLabel}  ·  Dif. {lvl.Difficulty}/5";
-        _levelTitle.Text = $"#{lvl.Number:000}/{_session.Levels.Count} · {lvl.Name}";
+        _levelTitle.Text = _session.IsCustomLevel
+            ? $"EDITOR · {lvl.Name}"
+            : $"#{lvl.Number:000}/{_session.Levels.Count} · {lvl.Name}";
         _movesValue.Text = _session.Moves.ToString();
         _pushesValue.Text = _session.Pushes.ToString();
         _boxesValue.Text = $"{_session.Board.BoxesOnGoalCount()}/{_session.Board.Goals.Count}";
-        _parValue.Text = $"{lvl.ParMoves}p / {lvl.ParPushes}e";
+        _parValue.Text = _session.IsCustomLevel ? "LIBRE" : $"{lvl.ParMoves}p / {lvl.ParPushes}e";
 
         int mins = (int)(_session.ElapsedSeconds / 60);
         int secs = (int)(_session.ElapsedSeconds % 60);
@@ -204,8 +212,9 @@ public partial class SidebarPanel : PanelContainer
 
         _undoBtn.Disabled = !_session.CanUndo;
         _redoBtn.Disabled = !_session.CanRedo;
-        _prevBtn.Disabled = _session.CurrentLevelIndex <= 0;
-        _nextBtn.Disabled = _session.CurrentLevelIndex >= _session.Levels.Count - 1;
+        _replayBtn.Disabled = string.IsNullOrEmpty(_session.LastSolutionMoves);
+        _prevBtn.Disabled = _session.IsCustomLevel || _session.CurrentLevelIndex <= 0;
+        _nextBtn.Disabled = _session.IsCustomLevel || _session.CurrentLevelIndex >= _session.Levels.Count - 1;
 
         bool hasDeadlock = showDeadlockWarnings && _session.ActiveDeadlocks.Count > 0 && !_session.IsSolved;
         _deadlockBanner.Visible = hasDeadlock;

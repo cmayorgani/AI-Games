@@ -5,7 +5,8 @@ namespace BubbleShot.Simulation;
 public enum BubbleShotMode
 {
     Puzzle,
-    Infinito
+    Infinito,
+    Versus2P
 }
 
 public enum AimGuideMode
@@ -146,7 +147,9 @@ public sealed record BubbleShotSnapshot(
     double LastLaserRowY,
     double LaserFlashTimer,
     Vec2 LastBlastPosition,
-    double BlastFlashTimer);
+    double BlastFlashTimer,
+    int PendingAttackBubbles = 0,
+    int AttackSent = 0);
 
 public sealed record BubbleShotSummary(
     bool IsVictory,

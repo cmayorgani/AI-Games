@@ -129,16 +129,17 @@ public partial class TableCanvas : Control
             DrawLine(ToScreen(new Vec2(20, gy)), ToScreen(new Vec2(532, gy)), _palette.PlayfieldGrid, 1f);
         }
 
-        // Arte geométrico central de la mesa (anillos arcade)
-        var centerMark = ToScreen(new Vec2(276, 540));
-        DrawArc(centerMark, S(92), 0f, Mathf.Tau, 48, new Color(_palette.PrimaryAccent, 0.16f), Math.Max(1.5f, S(3)));
-        DrawArc(centerMark, S(58), 0f, Mathf.Tau, 36, new Color(_palette.SecondaryAccent, 0.18f), Math.Max(1.5f, S(2)));
+        // Arte geométrico central de la mesa adaptado a cada temática
+        DrawTableMotif(table.Id, ToScreen, S);
 
         // Carriles superiores A-I-G
         DrawRollovers(ToScreen, S);
 
         // Indicador luminoso de BALL SAVE en el centro bajo
         DrawBallSaveBadge(ToScreen, S);
+
+        // Kickback en el outlane izquierdo
+        DrawKickback(ToScreen, S);
 
         // Indicador TILT sobre el playfield
         if (_session.IsTilted)
@@ -194,6 +195,92 @@ public partial class TableCanvas : Control
             S(212),
             Math.Max(10, (int)S(12)),
             new Color(_palette.TextMuted, 0.65f));
+    }
+
+    private void DrawTableMotif(string tableId, Func<Vec2, GodotVec2> toScreen, Func<double, float> s)
+    {
+        var centerMark = toScreen(new Vec2(276, 540));
+        if (tableId == "space-p31")
+        {
+            // Órbitas y estrellas sutiles de Estación Espacial (cyan/violeta)
+            DrawArc(centerMark, s(112), 0f, Mathf.Tau, 48, new Color(_palette.SecondaryAccent, 0.18f), Math.Max(1.5f, s(2.5)));
+            DrawArc(centerMark, s(74), 0f, Mathf.Tau, 36, new Color(_palette.PrimaryAccent, 0.22f), Math.Max(1.5f, s(2)));
+            DrawArc(toScreen(new Vec2(276, 355)), s(118), 0f, Mathf.Tau, 48, new Color(_palette.PrimaryAccent, 0.14f), Math.Max(1f, s(1.8)));
+            double[,] stars = { { 110, 230 }, { 430, 225 }, { 145, 515 }, { 415, 520 }, { 276, 125 } };
+            for (int i = 0; i < stars.GetLength(0); i++)
+            {
+                DrawCircle(toScreen(new Vec2(stars[i, 0], stars[i, 1])), s(3), new Color(_palette.PrimaryAccent, 0.35f));
+            }
+        }
+        else if (tableId == "faro-retro")
+        {
+            // Haz de luz y rosa náutica de Faro Retro (ámbar/azul marino)
+            var lantern = toScreen(new Vec2(276, 540));
+            var beamLeft = new[]
+            {
+                lantern,
+                toScreen(new Vec2(90, 210)),
+                toScreen(new Vec2(215, 210))
+            };
+            var beamRight = new[]
+            {
+                lantern,
+                toScreen(new Vec2(337, 210)),
+                toScreen(new Vec2(462, 210))
+            };
+            DrawColoredPolygon(beamLeft, new Color(_palette.PrimaryAccent, 0.08f));
+            DrawColoredPolygon(beamRight, new Color(_palette.PrimaryAccent, 0.08f));
+            DrawArc(lantern, s(86), 0f, Mathf.Tau, 48, new Color(_palette.PrimaryAccent, 0.20f), Math.Max(1.5f, s(2.5)));
+            DrawArc(lantern, s(48), 0f, Mathf.Tau, 32, new Color(_palette.SecondaryAccent, 0.20f), Math.Max(1.5f, s(2)));
+        }
+        else
+        {
+            DrawArc(centerMark, s(92), 0f, Mathf.Tau, 48, new Color(_palette.PrimaryAccent, 0.16f), Math.Max(1.5f, s(3)));
+            DrawArc(centerMark, s(58), 0f, Mathf.Tau, 36, new Color(_palette.SecondaryAccent, 0.18f), Math.Max(1.5f, s(2)));
+        }
+    }
+
+    private void DrawKickback(Func<Vec2, GodotVec2> toScreen, Func<double, float> s)
+    {
+        if (_session == null) return;
+        bool lit = _session.KickbackLit && !_session.IsTilted;
+        bool flashing = _session.KickbackFlashTimer > 0.0;
+
+        float pulse = (!ReducedMotion && lit)
+            ? (0.60f + 0.40f * Mathf.Sin((float)_pulseTime * 9f))
+            : (lit ? 1f : 0.25f);
+
+        // Haz de disparo vertical al activarse el kickback
+        if (flashing)
+        {
+            float alpha = Mathf.Clamp((float)(_session.KickbackFlashTimer / 0.45), 0f, 1f);
+            var beamRect = new Rect2(toScreen(new Vec2(28, 560)), new GodotVec2(s(32), s(210)));
+            DrawRect(beamRect, new Color(_palette.PrimaryAccent, 0.35f * alpha));
+        }
+
+        // Pistón/indicador en la base del outlane izquierdo (x=22..66, y=732..778)
+        var baseRect = new Rect2(toScreen(new Vec2(24, 742)), new GodotVec2(s(40), s(28)));
+        Color fill = flashing
+            ? _palette.BallHighlight
+            : (lit ? new Color(_palette.PrimaryAccent, 0.42f * pulse) : new Color(_palette.SurfaceElevated, 0.35f));
+        Color border = (lit || flashing) ? _palette.PrimaryAccent : _palette.Border;
+        DrawRect(baseRect, fill);
+        DrawRect(baseRect, border, filled: false, width: Math.Max(1.5f, s(2.2)));
+
+        // Flecha hacia arriba dentro del carril
+        var tip = toScreen(new Vec2(44, 722));
+        var bl = toScreen(new Vec2(30, 740));
+        var br = toScreen(new Vec2(58, 740));
+        DrawColoredPolygon(new[] { tip, bl, br }, (lit || flashing) ? border : new Color(_palette.Border, 0.45f));
+
+        DrawString(
+            ThemeDB.FallbackFont,
+            toScreen(new Vec2(24, 762)),
+            "KB",
+            HorizontalAlignment.Center,
+            s(40),
+            Math.Max(9, (int)s(11)),
+            (lit || flashing) ? _palette.BallHighlight : _palette.TextMuted);
     }
 
     private void DrawRollovers(Func<Vec2, GodotVec2> toScreen, Func<double, float> s)

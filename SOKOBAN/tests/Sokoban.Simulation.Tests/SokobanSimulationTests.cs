@@ -342,4 +342,133 @@ public class SokobanSimulationTests
             "#####"
         }));
     }
+
+    [Fact]
+    public void LevelEditor_XsbRoundtrip_PreservesBoardStateAndSymbols()
+    {
+        string xsb = string.Join('\n', new[]
+        {
+            "; Comentario de prueba XSB",
+            "#######",
+            "# +*$ #",
+            "# $ . #",
+            "#######"
+        });
+
+        var parsed = LevelEditorService.ParseXsb(xsb);
+        string exported = LevelEditorService.ExportXsb(parsed);
+        var reparsed = LevelEditorService.ParseXsb(exported);
+
+        Assert.Equal(parsed.Width, reparsed.Width);
+        Assert.Equal(parsed.Height, reparsed.Height);
+        Assert.Equal(parsed.Player, reparsed.Player);
+        Assert.Equal(parsed.PlayerCount, reparsed.PlayerCount);
+        Assert.Equal(parsed.SnapshotBoxes(), reparsed.SnapshotBoxes());
+        Assert.Equal(parsed.Goals.Count, reparsed.Goals.Count);
+        Assert.True(LevelEditorService.ValidateLevel(reparsed).IsValid);
+    }
+
+    [Fact]
+    public void LevelEditor_Validator_ChecksPlayerCountBoxGoalBalanceAndMinimumBoxes()
+    {
+        // Válido
+        var valid = LevelEditorService.ParseXsb("#####\n#@$.#\n#####");
+        Assert.True(LevelEditorService.ValidateLevel(valid).IsValid);
+
+        // 2 jugadores
+        var twoPlayers = LevelEditorService.ParseXsb("######\n#@@$.#\n######");
+        var resTwo = LevelEditorService.ValidateLevel(twoPlayers);
+        Assert.False(resTwo.IsValid);
+        Assert.Contains(resTwo.Errors, e => e.Contains("jugador"));
+
+        // Sin cajas
+        var noBoxes = LevelEditorService.ParseXsb("#####\n#@ .#\n#####");
+        var resNoBoxes = LevelEditorService.ValidateLevel(noBoxes);
+        Assert.False(resNoBoxes.IsValid);
+
+        // Cajas != metas
+        var mismatch = LevelEditorService.ParseXsb("######\n#@$$.#\n######");
+        var resMismatch = LevelEditorService.ValidateLevel(mismatch);
+        Assert.False(resMismatch.IsValid);
+        Assert.Contains(resMismatch.Errors, e => e.Contains("desigual"));
+    }
+
+    [Fact]
+    public void LevelEditor_TrySolveBfs_SolvesSolvableAndRejectsUnsolvable()
+    {
+        var solvable = LevelEditorService.ParseXsb(string.Join('\n', new[]
+        {
+            "#######",
+            "#     #",
+            "# @$ .#",
+            "#     #",
+            "#######"
+        }));
+
+        var solveRes = LevelEditorService.TrySolveBfs(solvable, maxNodes: 25000);
+        Assert.True(solveRes.Solvable);
+        Assert.False(solveRes.LimitReached);
+        Assert.NotEmpty(solveRes.Moves);
+        Assert.All(solveRes.Moves, c => Assert.Contains(c, new[] { 'u', 'd', 'l', 'r' }));
+
+        var custom = LevelEditorService.CreateCustomLevel(solvable, "Test BFS", solveRes.Moves);
+        var session = new SokobanSession(new[] { custom });
+        Assert.True(session.ReplaySolution(solveRes.Moves));
+
+        // Caja atrapada en esquina sin meta -> irresoluble
+        var unsolvable = LevelEditorService.ParseXsb(string.Join('\n', new[]
+        {
+            "######",
+            "#$   #",
+            "# @  #",
+            "#   .#",
+            "######"
+        }));
+
+        var failRes = LevelEditorService.TrySolveBfs(unsolvable, maxNodes: 25000);
+        Assert.False(failRes.Solvable);
+        Assert.Equal("", failRes.Moves);
+    }
+
+    [Fact]
+    public void Session_SavesLastSolutionMoves_AndReplaysAfterRestart()
+    {
+        var session = new SokobanSession();
+        session.LoadLevel(0); // Nivel 1: RR
+        Assert.Equal("", session.LastSolutionMoves);
+
+        Assert.True(session.TryMove(Direction.Right).Moved);
+        Assert.True(session.TryMove(Direction.Right).Solved);
+        Assert.Equal("rr", session.LastSolutionMoves);
+
+        session.RestartLevel();
+        Assert.False(session.IsSolved);
+        Assert.Equal("rr", session.LastSolutionMoves);
+        Assert.True(session.ReplaySolution(session.LastSolutionMoves));
+        Assert.True(session.IsSolved);
+
+        // Cargar otro nivel limpia la solución previa
+        session.LoadLevel(1);
+        Assert.Equal("", session.LastSolutionMoves);
+    }
+
+    [Fact]
+    public void Session_CustomLevel_PlaysAndRestartsWithoutPollutingCampaignProgress()
+    {
+        var board = LevelEditorService.ParseXsb("#####\n#@$.#\n#####");
+        var custom = LevelEditorService.CreateCustomLevel(board, "Mi Mapa");
+        var session = new SokobanSession();
+        int starsBefore = session.TotalStarsEarned();
+
+        session.LoadCustomLevel(custom);
+        Assert.True(session.IsCustomLevel);
+        Assert.True(session.TryMove(Direction.Right).Solved);
+        Assert.Equal("r", session.LastSolutionMoves);
+        Assert.Equal(starsBefore, session.TotalStarsEarned());
+
+        session.RestartLevel();
+        Assert.True(session.IsCustomLevel);
+        Assert.False(session.IsSolved);
+        Assert.Equal("r", session.LastSolutionMoves);
+    }
 }

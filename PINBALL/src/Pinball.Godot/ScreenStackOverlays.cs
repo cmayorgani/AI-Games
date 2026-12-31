@@ -148,7 +148,8 @@ public partial class ScreenStackOverlays : Control
 
         var paletteBox = new OptionButton();
         paletteBox.AddItem(GameTheme.NeonArcade1985.Name);
-        paletteBox.AddItem(GameTheme.SpaceP31.Name);
+        paletteBox.AddItem(GameTheme.EstacionEspacial.Name);
+        paletteBox.AddItem(GameTheme.FaroRetro.Name);
         paletteBox.AddItem(GameTheme.HighContrast.Name);
         paletteBox.Select((int)currentPalette);
         paletteBox.ItemSelected += idx => onPalette((PinballPaletteId)(int)idx);
@@ -206,14 +207,15 @@ public partial class ScreenStackOverlays : Control
                 "• Pop Bumpers (3): impulso radial + 100 × multiplicador.\n" +
                 "• Slingshots (2): rebote diagonal activo + 150 × multiplicador.\n" +
                 "• Blancos abatibles (4 Drop Targets): 250 × multiplicador cada uno. Al tumbar los 4 se reinician, sube el multiplicador (1→2→3→5→8), ganas 2,000 × mult y se activa MULTIBOLA (hasta 3 bolas simultáneas) con JACKPOT de 10,000 pts.\n" +
-                "• Carriles superiores A-I-G: los flippers rotan las luces (lane change). Al encender los 3 ganas +5,000 pts y sube el multiplicador.\n" +
+                "• Carriles superiores A-I-G: los flippers rotan las luces (lane change). Al encender los 3 ganas +5,000 pts, sube el multiplicador y se enciende el KICKBACK izquierdo.\n" +
+                "• Kickback (outlane izquierdo): mientras esté encendido (KB), si la bola entra al outlane izquierdo la dispara hacia arriba salvándola y se apaga.\n" +
                 "• Tiro de habilidad (SKILL SHOT): lanza entre 72% y 88% de carga y entra en un carril superior para +2,500 pts.\n" +
                 "• Ball Save (8 s): si la bola cae en los primeros 8 segundos tras el lanzamiento, se relanza gratis automáticamente.\n" +
                 "• Bola extra: automática al alcanzar 50,000 puntos.\n\n" +
-                "3. TRES MESAS DISPONIBLES\n" +
-                "• Neón Arcade 1985: física equilibrada clásica.\n" +
-                "• Estación Espacial P31: mayor gravedad, bumpers cerrados y rebote rápido.\n" +
-                "• Mesa Clásica Alto Contraste: flippers más amplios y mayor claridad visual."
+                "3. TRES MESAS TEMÁTICAS\n" +
+                "• Neón Arcade 1985: física equilibrada clásica con 3 bumpers en triángulo y targets a la izquierda.\n" +
+                "• Estación Espacial (Cyan/Violeta): mayor gravedad, 4 bumpers orbitales y banco de targets a la derecha.\n" +
+                "• Faro Retro (Ámbar/Azul Marino): flippers más amplios, 3 bumpers en arco y targets divididos."
         };
         card.AddChild(text);
 
@@ -273,7 +275,7 @@ public partial class ScreenStackOverlays : Control
                 $"Tiempo: {mins:00}:{secs:00}  ·  Bolas jugadas: {summary.BallsPlayed}\n" +
                 $"Multiplicador máx.: x{summary.MaxMultiplier}  ·  Bumpers: {summary.BumperHits}\n" +
                 $"Bancos completados: {summary.DropBanksCompleted}  ·  A-I-G: {summary.RolloversCompleted}\n" +
-                $"Multibolas: {summary.MultiballsTriggered}  ·  Ball Saves: {summary.BallSaves}  ·  Tilts: {summary.Tilts}\n\n" +
+                $"Multibolas: {summary.MultiballsTriggered}  ·  Ball Saves: {summary.BallSaves}  ·  Kickbacks: {summary.KickbacksTriggered}  ·  Tilts: {summary.Tilts}\n\n" +
                 $"Hitos:\n{highlightsText}"
         };
         card.AddChild(stats);

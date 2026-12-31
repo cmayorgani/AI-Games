@@ -426,23 +426,81 @@ public class PinballSimulationTests
         var ids = TableCatalog.All.Select(t => t.Id).ToHashSet();
         Assert.Contains("neon-arcade", ids);
         Assert.Contains("space-p31", ids);
-        Assert.Contains("classic-contrast", ids);
+        Assert.Contains("faro-retro", ids);
 
         foreach (var table in TableCatalog.All)
         {
             Assert.True(table.Walls.Count >= 25);
-            Assert.Equal(3, table.BumperTemplates.Count);
+            Assert.True(table.BumperTemplates.Count >= 3);
             Assert.Equal(2, table.SlingshotTemplates.Count);
             Assert.Equal(4, table.DropTargetTemplates.Count);
             Assert.Equal(3, table.RolloverTemplates.Count);
             Assert.Single(table.Walls, w => w.OneWayNormal.HasValue);
             Assert.True(table.Gravity > 0);
             Assert.True(table.FlipperLength > 0);
+            Assert.False(string.IsNullOrWhiteSpace(table.RecommendedPalette));
         }
 
-        var classic = TableCatalog.GetById("classic-contrast");
         var neon = TableCatalog.GetById("neon-arcade");
-        Assert.True(classic.FlipperLength > neon.FlipperLength);
+        var space = TableCatalog.GetById("space-p31");
+        var faro = TableCatalog.GetById("faro-retro");
+
+        Assert.NotEqual(neon.RecommendedPalette, space.RecommendedPalette);
+        Assert.NotEqual(neon.RecommendedPalette, faro.RecommendedPalette);
+        Assert.NotEqual(space.RecommendedPalette, faro.RecommendedPalette);
+        Assert.Equal(4, space.BumperTemplates.Count);
+        Assert.True(faro.FlipperLength > neon.FlipperLength);
+        Assert.NotEqual(neon.BumperTemplates[0].Position, space.BumperTemplates[0].Position);
+        Assert.NotEqual(neon.BumperTemplates[0].Position, faro.BumperTemplates[0].Position);
+        Assert.NotEqual(neon.DropTargetTemplates[0].A, space.DropTargetTemplates[0].A);
+        Assert.NotEqual(neon.DropTargetTemplates[0].A, faro.DropTargetTemplates[0].A);
+    }
+
+    [Fact]
+    public void Kickback_LightsOnRolloverComplete_FiresUpwardInLeftOutlane_AndTurnsOff()
+    {
+        var session = new PinballSession(DefaultTable, seed: 30);
+        Assert.False(session.KickbackLit);
+
+        var ball = session.Balls[0];
+        ball.InShooterLane = false;
+
+        // Completar los 3 carriles superiores A-I-G enciende el kickback
+        foreach (var lane in session.Rollovers)
+        {
+            ball.Position = lane.Position;
+            ball.Velocity = new Vec2(0, 120);
+            session.StepFixedTicks(1);
+        }
+
+        Assert.True(session.KickbackLit);
+
+        // Enviar la bola al outlane izquierdo cayendo
+        ball.Position = new Vec2(44.0, 748.0);
+        ball.Velocity = new Vec2(0.0, 260.0);
+        session.StepFixedTicks(1);
+
+        Assert.False(session.KickbackLit);
+        Assert.Equal(1, session.KickbacksTriggered);
+        Assert.True(ball.Velocity.Y < -800.0, $"El kickback debe disparar hacia arriba: Vy={ball.Velocity.Y}");
+        Assert.True(session.KickbackFlashTimer > 0.0);
+        Assert.Contains(session.DrainEvents(), e => e.Kind == PinballEventKind.KickbackFired);
+    }
+
+    [Fact]
+    public void Kickback_DoesNotFireWhenUnlit()
+    {
+        var session = new PinballSession(DefaultTable, seed: 31);
+        Assert.False(session.KickbackLit);
+
+        var ball = session.Balls[0];
+        ball.InShooterLane = false;
+        ball.Position = new Vec2(44.0, 748.0);
+        ball.Velocity = new Vec2(0.0, 260.0);
+        session.StepFixedTicks(1);
+
+        Assert.Equal(0, session.KickbacksTriggered);
+        Assert.True(ball.Velocity.Y > 0.0, "Sin kickback encendido la bola debe seguir cayendo.");
     }
 
     [Fact]

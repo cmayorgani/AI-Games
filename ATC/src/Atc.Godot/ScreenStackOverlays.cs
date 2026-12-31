@@ -303,7 +303,7 @@ public partial class ScreenStackOverlays : Control
                 "4. CONSOLA DE COMANDOS POR TEXTO (ATC REAL)\n" +
                 "Los controles/botones manuales de altitud fueron reemplazados por la consola de comandos en el panel derecho.\n" +
                 "• Formato: [INDICATIVO] <COMANDO> [PARÁMETRO] ...  (si omites el indicativo se aplica al vuelo seleccionado; puedes encadenar varios comandos en una sola línea).\n" +
-                "• Enfocar consola: pulsa / o Enter · Enviar: Enter · Historial: ↑ / ↓ · Salir de la caja: Esc.\n" +
+                "• Enfocar consola: pulsa / o Enter · Autocompletar: Tab (indicativos, fixes/VOR, pistas y comandos) · Enviar: Enter · Historial: ↑ / ↓ · Salir de la caja: Esc.\n" +
                 "• Altitud: A 6000 · ALT 4000 · FL080 · A 80 (valores ≤400 se interpretan en cientos de pies; rango 1,000–40,000 ft; 250 KIAS automático bajo 10,000 ft).\n" +
                 "• Rumbo: H 270 · HDG 090 · H +15 / H -15 · L 20 (virar izquierda) · R 30 (virar derecha).\n" +
                 "• Velocidad: S 200 · SPD 180 · VEL 220 (80–450 kt IAS).\n" +
@@ -315,6 +315,7 @@ public partial class ScreenStackOverlays : Control
                 "• Transpondedor e Ident: SQ 2410 (4 dígitos octales 0–7) · IDENT / ID.\n" +
                 "• Cancelar instrucción pendiente: CANCEL · CXL.\n" +
                 "• Corregir colación (+75 pts): FIX · CORREGIR · READBACK.\n" +
+                "• Traspasos de sector: CON / CONTACT (+50 pts, acusa contacto inicial en entradas marcadas [CON]) · HO / HANDOFF (+100 pts, libera salidas marcadas [HO] al superar FL160 o ≥ 18 NM).\n" +
                 "• Cambiar configuración de pistas (global, sin vuelo): CFG 1 · CFG 2.\n" +
                 "• Ejemplos prácticos:\n" +
                 "  - A 5000  →  bajar/subir vuelo seleccionado a 5,000 ft.\n" +
@@ -332,7 +333,7 @@ public partial class ScreenStackOverlays : Control
                 "• Estela turbulenta OACI: en aproximación final se exige mayor distancia detrás de Heavy y Super.\n" +
                 "• MSAW: avión por debajo de la altitud mínima de seguridad.\n" +
                 "• EXCLUSIÓN (P/R/D/TFR): zonas 3D prohibidas/restringidas/peligrosas (puedes sobrevolarlas por encima de su techo).\n" +
-                "• WX: células meteorológicas que conviene rodear. Combustible: atiende avisos MINIMUM FUEL.\n\n" +
+                "• WX: células meteorológicas que conviene rodear (aviso en banner si cruzan la senda ILS de 0–10 NM). Combustible: atiende avisos MINIMUM FUEL.\n\n" +
                 "7. ACCESIBILIDAD Y ATAJOS DE TECLADO\n" +
                 "• / o Enter: enfocar la consola de comandos por texto (↑/↓ historial, Esc salir del cuadro).\n" +
                 "• Zoom global (baja visión): botones A- / Zoom % / A+ o Ctrl++ / Ctrl+- / Ctrl+0 (100%–200%).\n" +

@@ -88,6 +88,9 @@ public sealed class Flight
     public double FuelMinutesRemaining { get; private set; }
     public bool MinimumFuelDeclared { get; private set; }
     public bool HighSpeedAuthorized { get; set; }
+    public bool NeedsContact { get; set; }
+    public bool NeedsHandoff { get; set; }
+    public bool HandoffCompleted { get; set; }
     public bool InEmergency => Transponder.Kind is SquawkKind.Emergency7700 or SquawkKind.Hijack7500 || State == FlightState.Emergencia;
     public bool IsActive => State is not (FlightState.Aterrizado or FlightState.FueraDelSector);
     public IReadOnlyList<HistoryDot> HistoryTrail => _historyTrail;
@@ -127,6 +130,9 @@ public sealed class Flight
             ActiveProcedure = ActiveProcedure,
             ActiveLegIndex = ActiveLegIndex,
             HighSpeedAuthorized = HighSpeedAuthorized,
+            NeedsContact = NeedsContact,
+            NeedsHandoff = NeedsHandoff,
+            HandoffCompleted = HandoffCompleted,
             PendingCommand = PendingCommand,
             PendingCommandDelayRemaining = PendingCommandDelayRemaining
         };

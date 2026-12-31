@@ -11,6 +11,7 @@ public partial class Main : Control
 
     private UserSettings _settings = new();
     private BubbleShotSession? _session;
+    private BubbleShotSession? _session2;
     private BubblePaletteId _paletteId = BubblePaletteId.NeonCristal;
     private BubblePalette _palette = GameTheme.NeonCristal;
     private float _uiScale = 1.0f;
@@ -19,6 +20,8 @@ public partial class Main : Control
     private bool _inMainMenu = true;
     private bool _fireQueued;
     private bool _swapQueued;
+    private bool _p2FireQueued;
+    private bool _p2SwapQueued;
     private double? _mouseAimAngle;
     private int _seedCounter = 2026;
 
@@ -133,12 +136,12 @@ public partial class Main : Control
 
     public override void _Input(InputEvent @event)
     {
-        if (@event is InputEventMouseMotion mm && !_overlays.HasActiveOverlay && !_inMainMenu)
+        if (@event is InputEventMouseMotion mm && !_overlays.HasActiveOverlay && !_inMainMenu && _session2 == null)
         {
             GodotVec2 local = _canvas.GetLocalMousePosition();
             _mouseAimAngle = _canvas.ScreenToAimAngleDegrees(local);
         }
-        else if (@event is InputEventMouseButton mb && mb.Pressed && !_overlays.HasActiveOverlay && !_inMainMenu)
+        else if (@event is InputEventMouseButton mb && mb.Pressed && !_overlays.HasActiveOverlay && !_inMainMenu && _session2 == null)
         {
             GodotVec2 local = _canvas.GetLocalMousePosition();
             if (_canvas.BoardRect.HasPoint(local))
@@ -209,16 +212,44 @@ public partial class Main : Control
 
             if (!_overlays.HasActiveOverlay && !_inMainMenu)
             {
-                if (key.Keycode == Key.Space || key.Keycode == Key.Enter || key.Keycode == Key.KpEnter ||
-                    key.Keycode == Key.Up || key.Keycode == Key.W)
+                if (_session2 != null)
                 {
-                    _fireQueued = true;
-                    GetViewport().SetInputAsHandled();
+                    // P1: A/D apuntar, W/Espacio disparar, C/Tab swap
+                    if (key.Keycode == Key.Space || key.Keycode == Key.W)
+                    {
+                        _fireQueued = true;
+                        GetViewport().SetInputAsHandled();
+                    }
+                    else if (key.Keycode == Key.C || key.Keycode == Key.Tab)
+                    {
+                        _swapQueued = true;
+                        GetViewport().SetInputAsHandled();
+                    }
+                    // P2: ←/→ apuntar, ↑/Enter disparar, Shift swap
+                    else if (key.Keycode == Key.Enter || key.Keycode == Key.KpEnter || key.Keycode == Key.Up)
+                    {
+                        _p2FireQueued = true;
+                        GetViewport().SetInputAsHandled();
+                    }
+                    else if (key.Keycode == Key.Shift)
+                    {
+                        _p2SwapQueued = true;
+                        GetViewport().SetInputAsHandled();
+                    }
                 }
-                else if (key.Keycode == Key.Shift || key.Keycode == Key.C || key.Keycode == Key.Down || key.Keycode == Key.S)
+                else
                 {
-                    _swapQueued = true;
-                    GetViewport().SetInputAsHandled();
+                    if (key.Keycode == Key.Space || key.Keycode == Key.Enter || key.Keycode == Key.KpEnter ||
+                        key.Keycode == Key.Up || key.Keycode == Key.W)
+                    {
+                        _fireQueued = true;
+                        GetViewport().SetInputAsHandled();
+                    }
+                    else if (key.Keycode == Key.Shift || key.Keycode == Key.C || key.Keycode == Key.Tab || key.Keycode == Key.Down || key.Keycode == Key.S)
+                    {
+                        _swapQueued = true;
+                        GetViewport().SetInputAsHandled();
+                    }
                 }
             }
         }
@@ -233,6 +264,12 @@ public partial class Main : Control
 
         if (_overlays.HasActiveOverlay || _inMainMenu)
         {
+            return;
+        }
+
+        if (_session2 != null)
+        {
+            ProcessVersusFrame(delta);
             return;
         }
 
@@ -281,6 +318,73 @@ public partial class Main : Control
         }
     }
 
+    private void ProcessVersusFrame(double delta)
+    {
+        if (_session == null || _session2 == null)
+        {
+            return;
+        }
+
+        double p1Dir = (Input.IsKeyPressed(Key.D) ? 1.0 : 0.0) - (Input.IsKeyPressed(Key.A) ? 1.0 : 0.0);
+        double p2Dir = (Input.IsKeyPressed(Key.Right) ? 1.0 : 0.0) - (Input.IsKeyPressed(Key.Left) ? 1.0 : 0.0);
+
+        _accumulator += Math.Min(delta, 0.05);
+        while (_accumulator >= FixedDt)
+        {
+            var p1Input = new BubbleShotInput(
+                AimDeltaDegrees: p1Dir * BubbleShotSession.AimTurnRateDegreesPerSec * FixedDt,
+                DirectAimDegrees: null,
+                FirePressed: _fireQueued,
+                SwapPressed: _swapQueued);
+            var p2Input = new BubbleShotInput(
+                AimDeltaDegrees: p2Dir * BubbleShotSession.AimTurnRateDegreesPerSec * FixedDt,
+                DirectAimDegrees: null,
+                FirePressed: _p2FireQueued,
+                SwapPressed: _p2SwapQueued);
+
+            _fireQueued = _swapQueued = _p2FireQueued = _p2SwapQueued = false;
+
+            _session.Step(FixedDt, p1Input);
+            _session2.Step(FixedDt, p2Input);
+
+            int toP2 = _session.ConsumeOutgoingAttackBubbles();
+            if (toP2 > 0) _session2.QueueAttackBubbles(toP2);
+            int toP1 = _session2.ConsumeOutgoingAttackBubbles();
+            if (toP1 > 0) _session.QueueAttackBubbles(toP1);
+
+            _accumulator -= FixedDt;
+        }
+
+        if (_session.Phase == GamePhase.GameOver && _session2.Phase == GamePhase.Playing)
+        {
+            _session2.DeclareVersusVictory();
+        }
+        else if (_session2.Phase == GamePhase.GameOver && _session.Phase == GamePhase.Playing)
+        {
+            _session.DeclareVersusVictory();
+        }
+
+        BubbleShotSnapshot s1 = _session.GetSnapshot();
+        BubbleShotSnapshot s2 = _session2.GetSnapshot();
+        foreach (BubbleShotAudioEvent evt in s1.AudioEvents) _audio.PlayEvent(evt, s1.Streak);
+        foreach (BubbleShotAudioEvent evt in s2.AudioEvents) _audio.PlayEvent(evt, s2.Streak);
+
+        _canvas.UpdateVersusSnapshots(s1, s2, delta);
+        _statusLabel.Text = $"VERSUS 2P  |  J1: {s1.Score:N0} pts · ATK {s1.AttackSent} (Pend {s1.PendingAttackBubbles})  ||  J2: {s2.Score:N0} pts · ATK {s2.AttackSent} (Pend {s2.PendingAttackBubbles})";
+
+        if ((s1.Phase != GamePhase.Playing || s2.Phase != GamePhase.Playing) && !_summaryShown)
+        {
+            _summaryShown = true;
+            _overlays.ShowVersusSummary(
+                _session.GetSummary(),
+                _session2.GetSummary(),
+                _session.AttackSent,
+                _session2.AttackSent,
+                onRestart: () => StartSession(BubbleShotMode.Versus2P, 1),
+                onMainMenu: ShowMainMenuOverlay);
+        }
+    }
+
     private void StartSession(BubbleShotMode mode, int startLevel)
     {
         _settings.SelectedMode = mode;
@@ -295,23 +399,46 @@ public partial class Main : Control
             AimGuide = _settings.AimGuide,
             Seed = _seedCounter
         });
+        _session2 = mode == BubbleShotMode.Versus2P
+            ? new BubbleShotSession(new BubbleShotConfig
+            {
+                Mode = mode,
+                StartLevel = 1,
+                AimGuide = _settings.AimGuide,
+                Seed = _seedCounter
+            })
+            : null;
+
         _accumulator = 0.0;
         _summaryShown = false;
         _inMainMenu = false;
         _fireQueued = false;
         _swapQueued = false;
+        _p2FireQueued = false;
+        _p2SwapQueued = false;
         _mouseAimAngle = null;
         _overlays.ClearAll();
 
-        BubbleShotSnapshot snap = _session.GetSnapshot();
-        _canvas.UpdateSnapshot(snap, 0.0);
-        UpdateStatusLabel(snap);
+        if (_session2 != null)
+        {
+            BubbleShotSnapshot s1 = _session.GetSnapshot();
+            BubbleShotSnapshot s2 = _session2.GetSnapshot();
+            _canvas.UpdateVersusSnapshots(s1, s2, 0.0);
+            _statusLabel.Text = "VERSUS 2P LOCAL · ¡Listos!";
+        }
+        else
+        {
+            BubbleShotSnapshot snap = _session.GetSnapshot();
+            _canvas.UpdateSnapshot(snap, 0.0);
+            UpdateStatusLabel(snap);
+        }
     }
 
     private void ShowMainMenuOverlay()
     {
         _inMainMenu = true;
         _summaryShown = false;
+        _session2 = null;
         _overlays.ShowMainMenu(
             _settings.SelectedMode,
             _settings.SelectedLevel,

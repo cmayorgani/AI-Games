@@ -117,11 +117,16 @@ public partial class Main : Control
         body.AddChild(_dmdPanel);
     }
 
-    private void StartSession(TableDefinition table, int seed, bool startPaused = false)
+    private void StartSession(TableDefinition table, int seed, bool startPaused = false, bool applyTablePalette = false)
     {
         _currentTable = table;
         _currentSeed = seed;
         _summaryShown = false;
+
+        if (applyTablePalette)
+        {
+            ApplyPalette(GameTheme.FromTableHint(table.RecommendedPalette));
+        }
 
         _session = new PinballSession(table, seed, _settings.HighScore);
         _session.SetPaused(startPaused);
@@ -181,7 +186,10 @@ public partial class Main : Control
                 case PinballEventKind.SkillShot:
                     _audio.PlayMultiballFanfare();
                     break;
-                case PinballEventKind.BallSaved: _audio.PlayBallSaveChime(); break;
+                case PinballEventKind.BallSaved:
+                case PinballEventKind.KickbackFired:
+                    _audio.PlayBallSaveChime();
+                    break;
                 case PinballEventKind.NudgeWarning: _audio.PlayWarningBlip(); break;
                 case PinballEventKind.Tilt: _audio.PlayTiltBuzzer(); break;
                 case PinballEventKind.BallDrained:
@@ -312,7 +320,7 @@ public partial class Main : Control
             _uiScale,
             _settings.HighScore,
             scale => ApplyUiScale(scale),
-            (table, seed) => StartSession(table, seed),
+            (table, seed) => StartSession(table, seed, applyTablePalette: true),
             () => _overlays.ShowInstructions(),
             () => _overlays.ShowCredits());
     }

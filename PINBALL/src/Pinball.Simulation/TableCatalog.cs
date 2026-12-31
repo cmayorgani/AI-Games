@@ -11,8 +11,8 @@ public static class TableCatalog
     public static IReadOnlyList<TableDefinition> All { get; } = new[]
     {
         BuildNeonArcade(),
-        BuildSpaceP31(),
-        BuildClassicContrast()
+        BuildSpaceStation(),
+        BuildFaroRetro()
     };
 
     public static TableDefinition GetById(string id) =>
@@ -21,52 +21,59 @@ public static class TableCatalog
     private static TableDefinition BuildNeonArcade() => CreateTable(
         id: "neon-arcade",
         name: "Neón Arcade 1985",
-        subtitle: "Equilibrada · 3 Bumpers · 2 Slingshots · 4 Targets · Carriles A-I-G",
+        subtitle: "Equilibrada · 3 Bumpers en triángulo · 4 Targets izq. · Carriles A-I-G",
+        layout: TableLayoutKind.NeonClassic,
         gravity: 615.0,
         flipperLength: 74.0,
         flipperRadius: 9.0,
         bumperKick: 545.0,
         slingshotKick: 590.0,
-        bumperSpread: 1.0,
         recommendedPalette: "neon",
         plungerMaxSpeed: 1720.0);
 
-    private static TableDefinition BuildSpaceP31() => CreateTable(
+    private static TableDefinition BuildSpaceStation() => CreateTable(
         id: "space-p31",
-        name: "Estación Espacial P31",
-        subtitle: "Alta gravedad y rebote rápido · Bumpers cerrados",
-        gravity: 710.0,
+        name: "Estación Espacial",
+        subtitle: "Cyan/Violeta · 4 Bumpers orbitales · 4 Targets der. · Alta velocidad",
+        layout: TableLayoutKind.SpaceStation,
+        gravity: 700.0,
         flipperLength: 72.0,
         flipperRadius: 9.0,
         bumperKick: 635.0,
-        slingshotKick: 665.0,
-        bumperSpread: 0.86,
-        recommendedPalette: "p31",
+        slingshotKick: 660.0,
+        recommendedPalette: "space-station",
         plungerMaxSpeed: 1840.0);
 
-    private static TableDefinition BuildClassicContrast() => CreateTable(
-        id: "classic-contrast",
-        name: "Mesa Clásica Alto Contraste",
-        subtitle: "Flippers amplios con mayor perdón y geometría despejada",
-        gravity: 560.0,
-        flipperLength: 80.0,
+    private static TableDefinition BuildFaroRetro() => CreateTable(
+        id: "faro-retro",
+        name: "Faro Retro",
+        subtitle: "Ámbar/Azul Marino · 3 Bumpers en arco · Targets divididos · Flippers amplios",
+        layout: TableLayoutKind.FaroRetro,
+        gravity: 570.0,
+        flipperLength: 78.0,
         flipperRadius: 10.0,
-        bumperKick: 500.0,
-        slingshotKick: 545.0,
-        bumperSpread: 1.08,
-        recommendedPalette: "contrast",
-        plungerMaxSpeed: 1650.0);
+        bumperKick: 515.0,
+        slingshotKick: 560.0,
+        recommendedPalette: "faro-retro",
+        plungerMaxSpeed: 1680.0);
+
+    private enum TableLayoutKind
+    {
+        NeonClassic,
+        SpaceStation,
+        FaroRetro
+    }
 
     private static TableDefinition CreateTable(
         string id,
         string name,
         string subtitle,
+        TableLayoutKind layout,
         double gravity,
         double flipperLength,
         double flipperRadius,
         double bumperKick,
         double slingshotKick,
-        double bumperSpread,
         string recommendedPalette,
         double plungerMaxSpeed)
     {
@@ -121,15 +128,68 @@ public static class TableCatalog
             walls.Add(new WallSegment(new Vec2(lx, 144.0), new Vec2(lx, 206.0), Restitution: 0.45));
         }
 
-        // 8. Respaldo detrás de los 4 Drop Targets izquierdos (mantiene rebote aunque caigan los blancos)
-        walls.Add(new WallSegment(new Vec2(42.0, 362.0), new Vec2(85.0, 512.0), Restitution: 0.55));
-        // Pequeño tope superior del banco izquierdo
-        walls.Add(new WallSegment(new Vec2(20.0, 336.0), new Vec2(42.0, 362.0), Restitution: 0.48));
-        walls.Add(new WallSegment(new Vec2(85.0, 512.0), new Vec2(20.0, 558.0), Restitution: 0.48));
+        // 8 y 9. Bancos de Drop Targets, respaldos y deflectores laterales propios de cada mesa
+        var dropTargets = new List<DropTarget>();
+        var bumpers = new List<PopBumper>();
 
-        // 9. Deflector lateral derecho (mantiene flujo hacia los bumpers / centro)
-        walls.Add(new WallSegment(new Vec2(shooterX, 378.0), new Vec2(486.0, 444.0), Restitution: 0.62));
-        walls.Add(new WallSegment(new Vec2(486.0, 444.0), new Vec2(shooterX, 508.0), Restitution: 0.58));
+        switch (layout)
+        {
+            case TableLayoutKind.SpaceStation:
+                // Deflector lateral izquierdo (también desvía el tiro del kickback hacia el centro)
+                walls.Add(new WallSegment(new Vec2(20.0, 378.0), new Vec2(66.0, 444.0), Restitution: 0.62));
+                walls.Add(new WallSegment(new Vec2(66.0, 444.0), new Vec2(20.0, 508.0), Restitution: 0.58));
+
+                // Respaldo derecho detrás del banco de 4 Drop Targets
+                walls.Add(new WallSegment(new Vec2(510.0, 362.0), new Vec2(467.0, 512.0), Restitution: 0.55));
+                walls.Add(new WallSegment(new Vec2(532.0, 336.0), new Vec2(510.0, 362.0), Restitution: 0.48));
+                walls.Add(new WallSegment(new Vec2(467.0, 512.0), new Vec2(532.0, 558.0), Restitution: 0.48));
+
+                AddDropTargetBank(dropTargets, new Vec2(495.0, 366.0), new Vec2(456.0, 502.0), count: 4, startIndex: 0, faceRight: false);
+
+                // 4 Pop Bumpers en diamante orbital
+                bumpers.Add(new PopBumper { Id = "B1", Position = new Vec2(276.0, 268.0), Radius = 26.0, KickSpeed = bumperKick, BasePoints = 100 });
+                bumpers.Add(new PopBumper { Id = "B2", Position = new Vec2(182.0, 355.0), Radius = 28.0, KickSpeed = bumperKick, BasePoints = 100 });
+                bumpers.Add(new PopBumper { Id = "B3", Position = new Vec2(370.0, 355.0), Radius = 28.0, KickSpeed = bumperKick, BasePoints = 100 });
+                bumpers.Add(new PopBumper { Id = "B4", Position = new Vec2(276.0, 438.0), Radius = 26.0, KickSpeed = bumperKick, BasePoints = 120 });
+                break;
+
+            case TableLayoutKind.FaroRetro:
+                // Bancos simétricos: 2 targets a la izquierda + 2 targets a la derecha (haz de faro)
+                walls.Add(new WallSegment(new Vec2(42.0, 372.0), new Vec2(68.0, 466.0), Restitution: 0.54));
+                walls.Add(new WallSegment(new Vec2(20.0, 344.0), new Vec2(42.0, 372.0), Restitution: 0.48));
+                walls.Add(new WallSegment(new Vec2(68.0, 466.0), new Vec2(20.0, 520.0), Restitution: 0.50));
+
+                walls.Add(new WallSegment(new Vec2(510.0, 372.0), new Vec2(484.0, 466.0), Restitution: 0.54));
+                walls.Add(new WallSegment(new Vec2(532.0, 344.0), new Vec2(510.0, 372.0), Restitution: 0.48));
+                walls.Add(new WallSegment(new Vec2(484.0, 466.0), new Vec2(532.0, 520.0), Restitution: 0.50));
+
+                AddDropTargetBank(dropTargets, new Vec2(57.0, 378.0), new Vec2(78.0, 456.0), count: 2, startIndex: 0, faceRight: true);
+                AddDropTargetBank(dropTargets, new Vec2(495.0, 378.0), new Vec2(474.0, 456.0), count: 2, startIndex: 2, faceRight: false);
+
+                // 3 Pop Bumpers en arco diagonal de faro
+                bumpers.Add(new PopBumper { Id = "B1", Position = new Vec2(182.0, 304.0), Radius = 30.0, KickSpeed = bumperKick, BasePoints = 100 });
+                bumpers.Add(new PopBumper { Id = "B2", Position = new Vec2(292.0, 354.0), Radius = 28.0, KickSpeed = bumperKick, BasePoints = 110 });
+                bumpers.Add(new PopBumper { Id = "B3", Position = new Vec2(394.0, 294.0), Radius = 30.0, KickSpeed = bumperKick, BasePoints = 100 });
+                break;
+
+            default:
+                // Respaldo detrás de los 4 Drop Targets izquierdos (mantiene rebote aunque caigan los blancos)
+                walls.Add(new WallSegment(new Vec2(42.0, 362.0), new Vec2(85.0, 512.0), Restitution: 0.55));
+                walls.Add(new WallSegment(new Vec2(20.0, 336.0), new Vec2(42.0, 362.0), Restitution: 0.48));
+                walls.Add(new WallSegment(new Vec2(85.0, 512.0), new Vec2(20.0, 558.0), Restitution: 0.48));
+
+                // Deflector lateral derecho (mantiene flujo hacia los bumpers / centro)
+                walls.Add(new WallSegment(new Vec2(shooterX, 378.0), new Vec2(486.0, 444.0), Restitution: 0.62));
+                walls.Add(new WallSegment(new Vec2(486.0, 444.0), new Vec2(shooterX, 508.0), Restitution: 0.58));
+
+                AddDropTargetBank(dropTargets, new Vec2(57.0, 366.0), new Vec2(96.0, 502.0), count: 4, startIndex: 0, faceRight: true);
+
+                // 3 Pop Bumpers en triángulo clásico
+                bumpers.Add(new PopBumper { Id = "B1", Position = new Vec2(204.0, 313.0), Radius = 28.0, KickSpeed = bumperKick, BasePoints = 100 });
+                bumpers.Add(new PopBumper { Id = "B2", Position = new Vec2(348.0, 313.0), Radius = 28.0, KickSpeed = bumperKick, BasePoints = 100 });
+                bumpers.Add(new PopBumper { Id = "B3", Position = new Vec2(276.0, 407.0), Radius = 28.0, KickSpeed = bumperKick, BasePoints = 100 });
+                break;
+        }
 
         // 10. Guías de inlane / outlane hacia los flippers (izquierda y derecha)
         walls.Add(new WallSegment(new Vec2(68.0, 622.0), new Vec2(68.0, 735.0), Restitution: 0.48));
@@ -140,19 +200,6 @@ public static class TableCatalog
 
         // 11. Deflector sutil de salida izquierda para evitar bolas atrapadas en esquinas planas
         walls.Add(new WallSegment(new Vec2(20.0, 210.0), new Vec2(38.0, 178.0), Restitution: 0.32));
-
-        // 3 Pop Bumpers en triángulo clásico
-        const double clusterCx = 276.0;
-        const double clusterCy = 345.0;
-        double dx = 72.0 * bumperSpread;
-        double dyTop = -32.0 * bumperSpread;
-        double dyBot = 62.0 * bumperSpread;
-        var bumpers = new List<PopBumper>
-        {
-            new() { Id = "B1", Position = new Vec2(clusterCx - dx, clusterCy + dyTop), Radius = 28.0, KickSpeed = bumperKick, BasePoints = 100 },
-            new() { Id = "B2", Position = new Vec2(clusterCx + dx, clusterCy + dyTop), Radius = 28.0, KickSpeed = bumperKick, BasePoints = 100 },
-            new() { Id = "B3", Position = new Vec2(clusterCx, clusterCy + dyBot), Radius = 28.0, KickSpeed = bumperKick, BasePoints = 100 }
-        };
 
         // 2 Slingshots triangulares sobre los inlanes
         var leftA = new Vec2(110.0, 616.0);
@@ -174,30 +221,6 @@ public static class TableCatalog
             new() { Id = "SL", A = leftA, B = leftB, C = leftC, ActiveNormal = leftNormal, KickSpeed = slingshotKick, BasePoints = 150 },
             new() { Id = "SR", A = rightA, B = rightB, C = rightC, ActiveNormal = rightNormal, KickSpeed = slingshotKick, BasePoints = 150 }
         };
-
-        // 4 Drop Targets en el banco lateral izquierdo mirando hacia el flipper derecho
-        var dropTargets = new List<DropTarget>();
-        Vec2 bankStart = new(57.0, 366.0);
-        Vec2 bankEnd = new(96.0, 502.0);
-        Vec2 bankDir = (bankEnd - bankStart).Normalized();
-        Vec2 bankNormal = new Vec2(-bankDir.Y, bankDir.X).Normalized();
-        if (bankNormal.X < 0) bankNormal = -bankNormal;
-        double segLen = 28.0;
-        double gap = 7.0;
-        for (int i = 0; i < 4; i++)
-        {
-            Vec2 ta = bankStart + bankDir * (i * (segLen + gap));
-            Vec2 tb = ta + bankDir * segLen;
-            dropTargets.Add(new DropTarget
-            {
-                Id = $"DT{i + 1}",
-                Index = i,
-                A = ta,
-                B = tb,
-                Normal = bankNormal,
-                BasePoints = 250
-            });
-        }
 
         // 3 Rollover Lanes superiores (A - I - G)
         var rollovers = new List<RolloverLane>
@@ -237,6 +260,37 @@ public static class TableCatalog
             DropTargetTemplates = dropTargets,
             RolloverTemplates = rollovers
         };
+    }
+
+    private static void AddDropTargetBank(
+        List<DropTarget> list,
+        Vec2 bankStart,
+        Vec2 bankEnd,
+        int count,
+        int startIndex,
+        bool faceRight)
+    {
+        Vec2 bankDir = (bankEnd - bankStart).Normalized();
+        Vec2 bankNormal = new Vec2(-bankDir.Y, bankDir.X).Normalized();
+        if (faceRight && bankNormal.X < 0) bankNormal = -bankNormal;
+        if (!faceRight && bankNormal.X > 0) bankNormal = -bankNormal;
+
+        double segLen = 28.0;
+        double gap = 7.0;
+        for (int i = 0; i < count; i++)
+        {
+            Vec2 ta = bankStart + bankDir * (i * (segLen + gap));
+            Vec2 tb = ta + bankDir * segLen;
+            list.Add(new DropTarget
+            {
+                Id = $"DT{startIndex + i + 1}",
+                Index = startIndex + i,
+                A = ta,
+                B = tb,
+                Normal = bankNormal,
+                BasePoints = 250
+            });
+        }
     }
 
     private static Vec2 ArchPoint(double cx, double cy, double rx, double ry, double angle) =>

@@ -177,7 +177,8 @@ public partial class ScreenStackOverlays : Control
         var modeOpt = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         modeOpt.AddItem("Puzzles (20 niveles)", (int)BubbleShotMode.Puzzle);
         modeOpt.AddItem("Infinito Arcade", (int)BubbleShotMode.Infinito);
-        modeOpt.Selected = mode == BubbleShotMode.Puzzle ? 0 : 1;
+        modeOpt.AddItem("Versus 2P Local", (int)BubbleShotMode.Versus2P);
+        modeOpt.Selected = (int)mode;
         modeRow.AddChild(modeOpt);
 
         var levelRow = new HBoxContainer();
@@ -372,10 +373,15 @@ public partial class ScreenStackOverlays : Control
                 "• Al cortar el anclaje al techo, las burbujas flotantes caen en AVALANCHA (+200 pts/u + bonus cuadrático).\n" +
                 "• Rebota contra las paredes laterales (Bank Shot) para alcanzar ángulos ocultos (+250 pts y carga especial extra).\n" +
                 "• No dejes que ninguna burbuja cruce la línea de peligro roja.\n\n" +
-                "CONTROLES\n" +
+                "CONTROLES (1 JUGADOR)\n" +
                 "• Ratón: Mover para apuntar · Clic izquierdo para disparar · Clic derecho para intercambiar burbuja.\n" +
-                "• Teclado: ←/→ o A/D para girar el cañón · Espacio/W/↑/Enter para disparar · Shift/C/S/↓ para intercambiar.\n" +
+                "• Teclado: ←/→ o A/D para girar el cañón · Espacio/W/↑/Enter para disparar · Shift/C/Tab/S/↓ para intercambiar.\n" +
                 "• Accesibilidad: F1 o (?) Instrucciones · Ctrl++/Ctrl+-/Ctrl+0 Zoom (100%–200%) · P/Esc Pausa · M Silenciar.\n\n" +
+                "CONTROLES VERSUS 2P LOCAL\n" +
+                "• J1 (P1): A/D apuntar · W/Espacio disparar · C/Tab intercambiar burbuja.\n" +
+                "• J2 (P2): ←/→ apuntar · ↑/Enter disparar · Shift intercambiar burbuja.\n" +
+                "• Ataque: avalanchas de ≥3 burbujas caídas o limpiezas de ≥5 burbujas envían presión al rival.\n" +
+                "• Cada 7 burbujas de ataque pendientes añaden 1 fila nueva desde arriba cuando el rival falla un tiro.\n\n" +
                 "BURBUJAS ESPECIALES (se cargan al 100% en Energía Especial)\n" +
                 "• ✹ Bomba: Destruye todas las burbujas en su radio, incluida la Piedra (⛨).\n" +
                 "• ✦ Arcoíris: Comodín que conecta y explota grupos adyacentes de varios colores.\n" +
@@ -483,5 +489,64 @@ public partial class ScreenStackOverlays : Control
 
         PushModal(card);
         primaryBtn.GrabFocus();
+    }
+
+    public void ShowVersusSummary(
+        BubbleShotSummary p1,
+        BubbleShotSummary p2,
+        int p1Attack,
+        int p2Attack,
+        Action onRestart,
+        Action onMainMenu)
+    {
+        ClearAll();
+        var card = CreateCard(580f);
+        var box = new VBoxContainer();
+        box.AddThemeConstantOverride("separation", 12);
+        card.AddChild(box);
+
+        string title = p1.IsVictory && !p2.IsVictory
+            ? "¡Gana Jugador 1 (J1)!"
+            : p2.IsVictory && !p1.IsVictory
+                ? "¡Gana Jugador 2 (J2)!"
+                : "¡Empate!";
+        box.AddChild(CreateTitle(title));
+
+        var cols = new HBoxContainer();
+        cols.AddThemeConstantOverride("separation", 20);
+        cols.AddChild(new Label
+        {
+            Text =
+                $"JUGADOR 1\n" +
+                $"Puntos: {p1.Score:N0}\n" +
+                $"Explotadas: {p1.BubblesPopped}\n" +
+                $"Avalanchas: {p1.BubblesDropped}\n" +
+                $"Ataque enviado: {p1Attack}",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        });
+        cols.AddChild(new Label
+        {
+            Text =
+                $"JUGADOR 2\n" +
+                $"Puntos: {p2.Score:N0}\n" +
+                $"Explotadas: {p2.BubblesPopped}\n" +
+                $"Avalanchas: {p2.BubblesDropped}\n" +
+                $"Ataque enviado: {p2Attack}",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        });
+        box.AddChild(cols);
+
+        var retryBtn = new Button { Text = "↻ Revancha", CustomMinimumSize = new Vector2(0, 44) };
+        retryBtn.Pressed += onRestart;
+        box.AddChild(retryBtn);
+
+        var menuBtn = new Button { Text = "Menú Principal", CustomMinimumSize = new Vector2(0, 40) };
+        menuBtn.Pressed += onMainMenu;
+        box.AddChild(menuBtn);
+
+        PushModal(card);
+        retryBtn.GrabFocus();
     }
 }

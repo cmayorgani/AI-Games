@@ -258,8 +258,8 @@ public partial class ScreenStackOverlays : Control
             Text =
                 "ESTACIONES DE LA CONSOLA\n" +
                 "• Mapa CIC: vista táctica centrada, rueda del ratón para zoom, clic izquierdo para seleccionar contacto y clic derecho arrastrar para regla RBL.\n" +
-                "• Cascada Sonar: trazas de sonido pasivo en 0°–360° (últimos 120 s).\n" +
-                "• Periscopio: disponible a ≤ 18 m (comando PERI) para identificar buques visualmente y elevar TMA rápido.\n" +
+                "• Cascada Sonar: trazas de sonido pasivo en 0°–360° (últimos 120 s) con clasificador acústico LOFAR/DEMON (palas, RPM y clase estimada: mercante 4P bajas RPM, escolta 5P altas RPM, submarino 7P bajas RPM).\n" +
+                "• Periscopio giratorio independiente: disponible a ≤ 18 m (comando PERI). Gíralo sin cambiar el rumbo del casco con las teclas ←/→ o con VER <grados|+d|-d>; muestra lectura estadimétrica de distancia y AOB.\n" +
                 "• Perfil Vertical: muestra superficie, cota periscópica, TERMOCLINA, cota de prueba/colapso y fondo marino.\n\n" +
                 "ACÚSTICA, TERMOCLINA Y TMA\n" +
                 "• Mantenerte debajo de la capa térmica atenúa drásticamente la detección enemiga (13–22 dB).\n" +
@@ -268,11 +268,11 @@ public partial class ScreenStackOverlays : Control
                 "COMANDOS DE PUENTE POR TEXTO (/ o Enter)\n" +
                 "Puedes encadenar varios en una línea (ej: R 270 P 140 V 1/3 SILENCIO):\n" +
                 "• Rumbo: R 270 · R +15 · IZQ 30 · DER 20\n" +
-                "• Profundidad: P 140 · SUP · PERI · BAJARPERI · TERMO · CRASH\n" +
+                "• Profundidad y periscopio: P 140 · SUP · PERI · BAJARPERI · VER 090 · VER +15 · TERMO · CRASH\n" +
                 "• Telégrafo: V ALTO · V 1/3 · V 2/3 · V EST · V FLANCO\n" +
                 "• Sistemas: SILENCIO · PING · SNORKEL · BOMBAS\n" +
                 "• Armamento: FUEGO [tubo] [contacto|rumbo] · SEÑUELO · GUIAR <id> <rumbo> [prof]\n\n" +
-                "ATajos: 1/2/3 cambiar vista (CIC/Sonar/Periscopio) · Ctrl++/-/0 zoom 100%–200% · M silenciar · F1 ayuda · Esc pausa.",
+                "Atajos: 1/2/3 cambiar vista (CIC/Sonar/Periscopio) · ←/→ girar periscopio (en vista 3) · Ctrl++/-/0 zoom 100%–200% · M silenciar · F1 ayuda · Esc pausa.",
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
             CustomMinimumSize = new GodotVec2(580, 0)
         };

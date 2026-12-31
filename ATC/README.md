@@ -11,7 +11,7 @@ Simulador táctico 2D de control de tráfico aéreo con estética de **radar mil
 
 - **Radar Militar PPI:** shader GLSL de barrido giratorio con persistencia de fósforo, separación real entre eco primario (**PSR**) y digital (**SSR/IFF**), línea táctica `RBL` (clic derecho), *J-Rings*, *leader lines* anti-solapamiento y 3 paletas (`P31 Verde Militar`, `Ámbar Táctico`, `TRACON Azul Grafito`).
 - **13 Aeropuertos Reales en 6 zonas mundiales:** clasificados por zona, complejidad (`Nv. 1` a `Nv. 5`) y cantidad de pistas físicas (`1` a `6` pistas): `MNMG`, `KSAN`, `EGKK`, `MMMX`, `SBGR`, `FAOR`, `OMDB`, `SKBO`, `YSSY`, `LEMD`, `RJTT`, `KJFK` y `EHAM`, con **balizas VOR/VOR-DME/VORTAC reales (frecuencias MHz)**, **64 localizadores ILS** (frecuencia, categoría CAT I/II/III, marcadores `OM`/`MM`) y **52 espacios aéreos cercanos** (`CTR`, `TMA`/Clase B/C, aeropuertos adyacentes y zonas militares MOA).
-- **Funciones tácticas v2.0:** temporizador RECAT-EU de estela turbulenta en pista + arcos tras `Heavy`/`Super`, secuencia **AMAN (`EAT`)**, avisos de viento de cola, corrección interactiva de *readback* (`K` / botón), **Replay táctico de 60 s**, menú contextual con clic derecho corto, atajos rápidos tipo EuroScope (`Q/E/L/G/O/T/K`), alertas sonoras OACI diferenciadas y evaluación post-turno (**AAR** con nota `S–D`).
+- **Funciones tácticas v2.0:** temporizador RECAT-EU de estela turbulenta en pista + arcos tras `Heavy`/`Super`, secuencia **AMAN (`EAT`)**, avisos de viento de cola, aviso meteorológico en senda final ILS (`0–10 NM`), traspasos de sector (`CON`/`HO`), autocompletado `Tab` en consola, corrección interactiva de *readback* (`K` / botón), **Replay táctico de 60 s**, menú contextual con clic derecho corto, atajos rápidos tipo EuroScope (`Q/E/L/G/O/T/K`), alertas sonoras OACI diferenciadas y evaluación post-turno (**AAR** con nota `S–D`).
 - **Tarjetas, accesibilidad y trazabilidad:** tarjetas blancas (salientes) y azules (entrantes) con modelo real de avión y panel maximizable al **50 %** (no redimensionable), traza histórica completa al seleccionar un vuelo, toggle **`Barrido: ON/OFF`** y zoom global **`100%–200%`** para baja visión.
 - **Física y procedimientos reales:** conversión IAS→TAS (*hot & high*), deriva de viento, tasas de viraje/ascenso/descenso por categoría de estela (`L/M/H/S`), regla `250 KIAS` bajo `10,000 ft`, tramos `IF/TF/CF/VA/VM/HM`, captura ILS y *Go-Around* automático.
 - **Transpondedor e incidentes:** `7700` emergencia, `7600` NORDO (AVEF/MEA), `7500` interferencia ilícita, `1200`/`7000` VFR, `2000` IFR, `7400` UAS/dron, `7777` militar, eco solo PSR sin Modo C, `IDENT`, tormentas convectivas, combustible mínimo y errores ocasionales de *readback*.
@@ -19,7 +19,7 @@ Simulador táctico 2D de control de tráfico aéreo con estética de **radar mil
 
 ## Consola de Comandos por Texto
 
-Los botones manuales de altitud/rumbo/velocidad fueron reemplazados por una consola de comandos de texto (`/` o `Enter` para enfocar, `↑/↓` para historial, `Esc` para salir). El indicativo es opcional si hay un vuelo seleccionado y pueden encadenarse varios comandos en una misma línea (ej. `AUR104 H 270 A 6000 S 190`).
+Los botones manuales de altitud/rumbo/velocidad fueron reemplazados por una consola de comandos de texto (`/` o `Enter` para enfocar, `Tab` para autocompletar indicativos/fixes/VOR/pistas/comandos, `↑/↓` para historial, `Esc` para salir). El indicativo es opcional si hay un vuelo seleccionado y pueden encadenarse varios comandos en una misma línea (ej. `AUR104 H 270 A 6000 S 190`).
 
 | Comando | Sintaxis / Alias | Ejemplo |
 |---|---|---|
@@ -33,6 +33,7 @@ Los botones manuales de altitud/rumbo/velocidad fueron reemplazados por una cons
 | **Go-Around** | `GA`, `GOAROUND` | `GA` |
 | **Transpondedor / Ident** | `SQ <4-octales>`, `SQUAWK`, `ID`, `IDENT` | `SQ 2410`, `IDENT` |
 | **Cancelar / Colación** | `CANCEL`/`CXL`, `FIX`/`CORREGIR`/`READBACK` | `CANCEL`, `FIX` |
+| **Traspasos de sector** | `CON`/`CONTACT` (+50 pts, etiqueta `[CON]`), `HO`/`HANDOFF` (+100 pts, etiqueta `[HO]`) | `CON`, `HO` |
 | **Configuración pistas** | `CFG <1..N>`, `CONFIG <1..N>` (global) | `CFG 2` |
 
 ## Documentación

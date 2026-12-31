@@ -120,7 +120,7 @@ public partial class ControlSidebar : PanelContainer
 
         _commandHintLabel = new Label
         {
-            Text = "Comandos (/): A/FL alt · H/L/R rumbo · S vel · DCT fix · HOLD · ILS · DESP · GA · SQ · IDENT · CANCEL · FIX · CFG · (F1 ayuda)",
+            Text = "Comandos (/): A/FL · H/L/R · S · DCT · HOLD · ILS · DESP · GA · SQ · CON · HO · FIX · CFG · Tab autocompletar · (F1 ayuda)",
             AutowrapMode = TextServer.AutowrapMode.Word
         };
         _commandHintLabel.AddThemeFontSizeOverride("font_size", 10);
@@ -293,6 +293,13 @@ public partial class ControlSidebar : PanelContainer
             return;
         }
 
+        if (key.Keycode == Key.Tab && _session != null)
+        {
+            ApplyCommandAutocomplete();
+            _commandInput.AcceptEvent();
+            return;
+        }
+
         if (key.Keycode == Key.Up && _commandHistory.Count > 0)
         {
             _historyIndex = _historyIndex < 0
@@ -319,6 +326,76 @@ public partial class ControlSidebar : PanelContainer
         }
     }
 
+    private void ApplyCommandAutocomplete()
+    {
+        if (_session == null)
+        {
+            return;
+        }
+
+        string currentText = _commandInput.Text;
+        var suggestions = AtcCommandParser.GetAutocompleteSuggestions(currentText, _session);
+        if (suggestions.Count == 0)
+        {
+            _commandFeedback.Text = "Tab: sin coincidencias para autocompletar.";
+            _commandFeedback.AddThemeColorOverride("font_color", _palette.TextMuted);
+            return;
+        }
+
+        bool endsWithSpace = currentText.Length > 0 && char.IsWhiteSpace(currentText[^1]);
+        int replaceStart = currentText.Length;
+        if (!endsWithSpace)
+        {
+            int lastSep = currentText.LastIndexOfAny(new[] { ' ', '\t', ',', ';' });
+            replaceStart = lastSep + 1;
+        }
+
+        string prefix = currentText[..replaceStart];
+        string typedToken = currentText[replaceStart..];
+
+        if (suggestions.Count == 1)
+        {
+            string completed = prefix + suggestions[0] + " ";
+            _commandInput.Text = completed;
+            _commandInput.CaretColumn = completed.Length;
+            _commandFeedback.Text = $"Autocompletado: {suggestions[0]}";
+            _commandFeedback.AddThemeColorOverride("font_color", _palette.PrimaryPhosphor);
+            return;
+        }
+
+        string common = suggestions[0];
+        for (int i = 1; i < suggestions.Count; i++)
+        {
+            int len = Math.Min(common.Length, suggestions[i].Length);
+            int j = 0;
+            while (j < len && char.ToUpperInvariant(common[j]) == char.ToUpperInvariant(suggestions[i][j]))
+            {
+                j++;
+            }
+            common = common[..j];
+            if (common.Length == 0)
+            {
+                break;
+            }
+        }
+
+        if (common.Length > typedToken.Length)
+        {
+            string updated = prefix + common;
+            _commandInput.Text = updated;
+            _commandInput.CaretColumn = updated.Length;
+        }
+
+        const int maxShown = 10;
+        string listText = string.Join(" · ", suggestions.Take(maxShown));
+        if (suggestions.Count > maxShown)
+        {
+            listText += $" · (+{suggestions.Count - maxShown})";
+        }
+        _commandFeedback.Text = $"Sugerencias ({suggestions.Count}): {listText}";
+        _commandFeedback.AddThemeColorOverride("font_color", _palette.PrimaryPhosphor);
+    }
+
     private void UpdateDetailsLabel()
     {
         UpdateCommandPrompt();
@@ -330,7 +407,8 @@ public partial class ControlSidebar : PanelContainer
         }
 
         string badge = _selected.Transponder.BadgeText is { } b ? $"  [{b}]" : "";
-        _flightHeader.Text = $"{_selected.Callsign} · {_selected.Performance.DisplayModel} ({_selected.Performance.TypeCode}){badge}";
+        string sectorTag = (_selected.NeedsContact ? "  [CON]" : "") + (_selected.NeedsHandoff ? "  [HO]" : "");
+        _flightHeader.Text = $"{_selected.Callsign} · {_selected.Performance.DisplayModel} ({_selected.Performance.TypeCode}){badge}{sectorTag}";
         string altLine = _selected.Transponder.PsrOnly
             ? "ALT: DESCONOCIDA (SIN MODO C)"
             : $"ALT: {_selected.AltitudeFeet:0} ft → {_selected.TargetAltitudeFeet:0} ft ({_selected.VerticalSpeedFpm:+0;-0;0} fpm)";
@@ -456,6 +534,7 @@ public partial class ControlSidebar : PanelContainer
         string alt = flight.Transponder.PsrOnly ? "???" : $"FL{flight.AltitudeFeet / 100:000}";
         string num = index < 9 ? $"{index + 1}. " : "";
         string rwy = string.IsNullOrEmpty(flight.AssignedRunwayId) ? "" : $" · RWY {flight.AssignedRunwayId}";
+        string handoffTags = (flight.NeedsContact ? "  [CON]" : "") + (flight.NeedsHandoff ? "  [HO]" : "");
 
         // Tarjetas apiladas: BLANCAS para salientes, AZULES para entrantes
         Color cardBg;
@@ -480,7 +559,7 @@ public partial class ControlSidebar : PanelContainer
             borderColor = flight.InEmergency ? _palette.Critical : selected ? _palette.Selected : _palette.Warning;
         }
 
-        btn.Text = $"{num}{flight.Callsign} · {flight.Performance.DisplayModel} ({flight.Performance.TypeCode})\n{alt} · {flight.SpeedKnots:000}kt{rwy}  [{badge}]  SQWK {flight.Transponder.Code}";
+        btn.Text = $"{num}{flight.Callsign} · {flight.Performance.DisplayModel} ({flight.Performance.TypeCode})\n{alt} · {flight.SpeedKnots:000}kt{rwy}  [{badge}]{handoffTags}  SQWK {flight.Transponder.Code}";
         btn.AddThemeColorOverride("font_color", textColor);
         btn.AddThemeColorOverride("font_hover_color", textColor);
         btn.AddThemeColorOverride("font_focus_color", textColor);

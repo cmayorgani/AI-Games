@@ -47,6 +47,9 @@ public sealed class PinballSession
     public bool PlungerCharging { get; private set; }
     public bool IsMultiballActive => Balls.Count(b => b.Active) > 1;
     public bool JackpotLit { get; private set; }
+    public bool KickbackLit { get; private set; }
+    public double KickbackFlashTimer { get; private set; }
+    public int KickbacksTriggered { get; private set; }
     public int TiltWarnings { get; private set; }
     public bool IsTilted { get; private set; }
     public double NudgeShakeTimer { get; private set; }
@@ -346,7 +349,8 @@ public sealed class PinballSession
         BallSaves: BallSavesCount,
         Tilts: TiltsCount,
         ElapsedSeconds: ElapsedSeconds,
-        Highlights: _highlights.ToList());
+        Highlights: _highlights.ToList(),
+        KickbacksTriggered: KickbacksTriggered);
 
     private void FixedUpdate(double dt)
     {
@@ -355,6 +359,7 @@ public sealed class PinballSession
         // Actualizar temporizadores visuales y de estado
         if (DmdMessageTimer > 0.0) DmdMessageTimer = Math.Max(0.0, DmdMessageTimer - dt);
         if (NudgeShakeTimer > 0.0) NudgeShakeTimer = Math.Max(0.0, NudgeShakeTimer - dt);
+        if (KickbackFlashTimer > 0.0) KickbackFlashTimer = Math.Max(0.0, KickbackFlashTimer - dt);
         if (_skillShotWindow > 0.0) _skillShotWindow = Math.Max(0.0, _skillShotWindow - dt);
 
         if (BallSaveTimer > 0.0 && !Balls.All(b => b.InShooterLane))
@@ -516,6 +521,27 @@ public sealed class PinballSession
                 }
             }
 
+            // Kickback en el outlane izquierdo (entre x=20 y x=68, cerca del fondo y=715..785)
+            if (KickbackLit &&
+                !ball.InShooterLane &&
+                !IsTilted &&
+                ball.Position.X >= 20.0 &&
+                ball.Position.X <= 68.0 &&
+                ball.Position.Y >= 715.0 &&
+                ball.Position.Y <= 785.0 &&
+                ball.Velocity.Y >= 0.0)
+            {
+                KickbackLit = false;
+                KickbackFlashTimer = 0.45;
+                KickbacksTriggered++;
+                BallSavesCount++;
+                ball.Position = new Vec2(44.0, 718.0);
+                ball.Velocity = new Vec2(16.0, -1080.0);
+                SetDmd("¡KICKBACK!", "OUTLANE SALVADO", 2.2);
+                AddHighlight($"KICKBACK salvó la bola {CurrentBallNumber}");
+                Emit(PinballEventKind.KickbackFired, "¡KICKBACK!");
+            }
+
             // Registrar estela visual cada 4 pasos (60 Hz)
             ball.TrailAccumulator++;
             if (ball.TrailAccumulator >= 4)
@@ -569,6 +595,7 @@ public sealed class PinballSession
     private void CompleteRolloverLanes()
     {
         RolloversCompleted++;
+        KickbackLit = true;
         AdvanceMultiplier();
         long laneBonus = 5_000L;
         AddDirectScore(laneBonus, "A-I-G completo");
@@ -580,8 +607,8 @@ public sealed class PinballSession
             r.FlashTimer = 0.50;
         }
 
-        SetDmd("¡A-I-G COMPLETO!", $"+{laneBonus:N0} · x{Multiplier}", 2.8);
-        AddHighlight($"Carriles A-I-G completados (x{Multiplier})");
+        SetDmd("¡A-I-G COMPLETO!", $"+{laneBonus:N0} · x{Multiplier} · KICKBACK ON", 2.8);
+        AddHighlight($"Carriles A-I-G completados (x{Multiplier}, Kickback activado)");
         Emit(PinballEventKind.RolloverComplete, $"A-I-G +{laneBonus}", laneBonus);
     }
 

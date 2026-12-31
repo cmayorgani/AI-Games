@@ -273,6 +273,95 @@ public sealed class AtcSession
     public bool HasPendingReadbackError(Flight flight) =>
         _pendingReadbackErrors.Contains(flight.Callsign);
 
+    public bool AcknowledgeContact(Flight flight)
+    {
+        if (!flight.IsActive || !flight.NeedsContact)
+        {
+            return false;
+        }
+
+        flight.NeedsContact = false;
+        Score += 50;
+        string msg = $"Contacto radar confirmado para {flight.Callsign} (+50 pts).";
+        LogEvent(msg);
+        Radio.AddImmediate(ElapsedSeconds, RadioSpeaker.Atc, flight.Callsign, "Contacto radar, identifique y prosiga según autorización.");
+        Radio.Enqueue(ElapsedSeconds, RadioSpeaker.Pilot, flight.Callsign, "Contacto radar copiado.", durationSeconds: 1.0);
+        StateChanged?.Invoke();
+        return true;
+    }
+
+    public bool PerformHandoff(Flight flight)
+    {
+        bool ready = flight.IsActive
+            && flight.Role == FlightRole.Departure
+            && (flight.NeedsHandoff || flight.AltitudeFeet > 16000.0 || flight.Position.Length >= 18.0);
+        if (!ready)
+        {
+            return false;
+        }
+
+        flight.NeedsHandoff = false;
+        flight.HandoffCompleted = true;
+        DeparturesCompleted++;
+        Score += 100;
+        flight.SetOutsideSector();
+        string msg = $"Traspaso de sector (HO) completado para {flight.Callsign} (+100 pts).";
+        LogEvent(msg);
+        Radio.AddImmediate(ElapsedSeconds, RadioSpeaker.Atc, flight.Callsign, "Contacte con Centro de Control, buen día.");
+        Radio.AddImmediate(ElapsedSeconds, RadioSpeaker.Pilot, flight.Callsign, "Cambiando a Centro, gracias y buen día.");
+        StateChanged?.Invoke();
+        return true;
+    }
+
+    public IReadOnlyList<string> GetIlsWeatherAdvisories()
+    {
+        var advisories = new List<string>();
+        if (_weatherCells.Count == 0 || _unlockedArrivalRunways.Count == 0)
+        {
+            return advisories;
+        }
+
+        foreach (var rwyId in _unlockedArrivalRunways)
+        {
+            var rwy = Airport.FindRunway(rwyId);
+            if (rwy == null)
+            {
+                continue;
+            }
+
+            Vector2 thresholdNm = Projection.ToLocalNm(rwy.ThresholdCoordinate);
+            double trueFinal = Vector2.NormalizeDegrees(rwy.HeadingMag + Projection.MagneticVariation);
+            Vector2 reciprocalUnit = Vector2.FromHeading(Vector2.NormalizeDegrees(trueFinal + 180.0));
+            Vector2 start = thresholdNm;
+            Vector2 end = thresholdNm + reciprocalUnit * 10.0;
+            Vector2 seg = end - start;
+            double segLenSq = Math.Max(1e-9, Vector2.Dot(seg, seg));
+
+            foreach (var cell in _weatherCells)
+            {
+                if (cell.TopAltitudeFeet < rwy.TdzeFeet)
+                {
+                    continue;
+                }
+
+                double t = Math.Clamp(Vector2.Dot(cell.CenterNm - start, seg) / segLenSq, 0.0, 1.0);
+                Vector2 closest = start + seg * t;
+                if (cell.CenterNm.DistanceTo(closest) <= cell.RadiusNm)
+                {
+                    advisories.Add($"[WX {cell.Intensity.ToString().ToUpperInvariant()}] Senda ILS RWY {rwy.Id} ({cell.Id})");
+                }
+            }
+        }
+
+        return advisories;
+    }
+
+    public void AddWeatherCellForTest(WeatherCell cell)
+    {
+        _weatherCells.Add(cell);
+        StateChanged?.Invoke();
+    }
+
     public bool CorrectReadback(Flight flight)
     {
         if (!_pendingReadbackErrors.Remove(flight.Callsign))
@@ -442,6 +531,32 @@ public sealed class AtcSession
             }
         }
 
+        if (parsed.AcknowledgeContact)
+        {
+            if (AcknowledgeContact(target))
+            {
+                results.Add("Contacto confirmado (+50 pts)");
+            }
+            else
+            {
+                allAccepted = false;
+                results.Add($"{target.Callsign} no requiere contacto inicial pendiente");
+            }
+        }
+
+        if (parsed.PerformHandoff)
+        {
+            if (PerformHandoff(target))
+            {
+                results.Add("Traspaso de sector completado (+100 pts)");
+            }
+            else
+            {
+                allAccepted = false;
+                results.Add($"{target.Callsign} no está listo para traspaso (salidas > FL160 o ≥ 18 NM)");
+            }
+        }
+
         foreach (var cmd in parsed.Commands)
         {
             var res = IssueCommand(target, cmd);
@@ -520,7 +635,19 @@ public sealed class AtcSession
             // Verificar aterrizaje / Go-Around
             CheckArrivalOutcome(flight);
 
-            // Verificar salida del sector
+            // Verificar traspaso de sector (HO) y salida del sector
+            if (flight.IsActive && flight.Role == FlightRole.Departure && flight.State != FlightState.EnTierraListo)
+            {
+                if (!flight.NeedsHandoff && !flight.HandoffCompleted
+                    && (flight.AltitudeFeet > 16000.0 || flight.Position.Length >= 18.0))
+                {
+                    flight.NeedsHandoff = true;
+                    string hoNote = $"{flight.Callsign} listo para traspaso de sector (HO).";
+                    LogEvent(hoNote);
+                    Radio.AddImmediate(ElapsedSeconds, RadioSpeaker.System, "CTR", hoNote);
+                }
+            }
+
             if (flight.IsActive && flight.Role is FlightRole.Departure or FlightRole.VfrTraffic or FlightRole.MilitaryTransit)
             {
                 if (flight.Position.Length > Airport.RadarRangeNm + 4.0)
@@ -896,6 +1023,7 @@ public sealed class AtcSession
             assignedProcedureId: star.Id);
 
         flight.AssignProcedure(star, Airport, Projection, startImmediately: true);
+        flight.NeedsContact = true;
         _flights.Add(flight);
         Radio.AddImmediate(ElapsedSeconds, RadioSpeaker.Pilot, callsign,
             $"Entrando vía {star.Id}, FL{flight.AltitudeFeet / 100:000}, {category.ToString().ToUpperInvariant()}, squawk {squawk}.");

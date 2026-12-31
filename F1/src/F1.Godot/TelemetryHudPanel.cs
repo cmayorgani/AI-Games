@@ -27,6 +27,9 @@ public partial class TelemetryHudPanel : PanelContainer
     private Label _deltaLabel = null!;
     private ProgressBar _deltaBar = null!;
     private Label _fuelLapLabel = null!;
+    private Label _weatherStatusLabel = null!;
+    private Label _pitStatusLabel = null!;
+    private Label _tireSummaryLabel = null!;
     private Label _wheelFL = null!;
     private Label _wheelFR = null!;
     private Label _wheelRL = null!;
@@ -157,12 +160,31 @@ public partial class TelemetryHudPanel : PanelContainer
         _fuelLapLabel.AddThemeFontSizeOverride("font_size", 11);
         root.AddChild(_fuelLapLabel);
 
+        var envRow = new HBoxContainer();
+        envRow.AddThemeConstantOverride("separation", 6);
+        _weatherStatusLabel = new Label { Text = "Clima: Seco", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _weatherStatusLabel.AddThemeFontSizeOverride("font_size", 11);
+        _pitStatusLabel = new Label
+        {
+            Text = "EN PISTA",
+            HorizontalAlignment = HorizontalAlignment.Right,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        _pitStatusLabel.AddThemeFontSizeOverride("font_size", 11);
+        envRow.AddChild(_weatherStatusLabel);
+        envRow.AddChild(_pitStatusLabel);
+        root.AddChild(envRow);
+
         root.AddChild(new HSeparator());
 
         // Diagrama 4 neumáticos
         var tireTitle = new Label { Text = "NEUMÁTICOS (FL / FR / RL / RR)" };
         tireTitle.AddThemeFontSizeOverride("font_size", 11);
         root.AddChild(tireTitle);
+
+        _tireSummaryLabel = new Label { Text = "Compuesto: Blando (S) · Desgaste: 0%" };
+        _tireSummaryLabel.AddThemeFontSizeOverride("font_size", 11);
+        root.AddChild(_tireSummaryLabel);
 
         var grid = new GridContainer { Columns = 2 };
         grid.AddThemeConstantOverride("h_separation", 6);
@@ -283,15 +305,20 @@ public partial class TelemetryHudPanel : PanelContainer
             }
         }
 
-        // DRS badge
+        // DRS badge + rebufo
         if (car.DrsActive)
         {
-            _drsBadge.Text = "DRS ACTIVO";
+            _drsBadge.Text = car.SlipstreamActive ? "DRS + REBUFO" : "DRS ACTIVO";
             _drsBadge.AddThemeColorOverride("font_color", _palette.DrsGreen);
+        }
+        else if (car.SlipstreamActive)
+        {
+            _drsBadge.Text = "REBUFO ACTIVO";
+            _drsBadge.AddThemeColorOverride("font_color", _palette.SecondaryAccent);
         }
         else if (car.DrsAvailable)
         {
-            _drsBadge.Text = "DRS LISTO (D)";
+            _drsBadge.Text = "DRS LISTO (F)";
             _drsBadge.AddThemeColorOverride("font_color", _palette.Warning);
         }
         else
@@ -323,6 +350,38 @@ public partial class TelemetryHudPanel : PanelContainer
 
         _fuelLapLabel.Text = $"V{car.Lap}/{_session.TotalLaps} · Comb: {car.FuelKg:0.0} kg · {F1Session.FormatLapTime(car.CurrentLapTime)}";
 
+        bool isRain = _session.WeatherCondition == WeatherCondition.Rain;
+        _weatherStatusLabel.Text = isRain ? "Clima: Lluvia" : "Clima: Seco";
+        _weatherStatusLabel.AddThemeColorOverride("font_color", isRain ? _palette.SecondaryAccent : _palette.TextMuted);
+
+        if (car.PitStopTimer > 0.0)
+        {
+            _pitStatusLabel.Text = $"BOXES ({car.PitStopTimer:0.0}s)";
+            _pitStatusLabel.AddThemeColorOverride("font_color", _palette.Critical);
+        }
+        else if (car.InPitLane)
+        {
+            _pitStatusLabel.Text = "BOXES (80 km/h)";
+            _pitStatusLabel.AddThemeColorOverride("font_color", _palette.Warning);
+        }
+        else if (car.PitRequested)
+        {
+            _pitStatusLabel.Text = "BOXES PEDIDO";
+            _pitStatusLabel.AddThemeColorOverride("font_color", _palette.Warning);
+        }
+        else
+        {
+            _pitStatusLabel.Text = car.PitStopsCompleted > 0 ? $"EN PISTA ({car.PitStopsCompleted}P)" : "EN PISTA";
+            _pitStatusLabel.AddThemeColorOverride("font_color", _palette.DrsGreen);
+        }
+
+        var activeSpec = TireCatalog.Get(car.TireCompound);
+        int wearPct = (int)Math.Round(car.TireWear * 100.0);
+        int wingPct = (int)Math.Round(car.FrontWingHealth * 100.0);
+        string wingTag = wingPct < 100 ? $" · Alerón {wingPct}%" : "";
+        _tireSummaryLabel.Text = $"{activeSpec.DisplayName} · Desg: {wearPct}%{wingTag}";
+        _tireSummaryLabel.AddThemeColorOverride("font_color", wingPct < 70 ? _palette.Critical : GameTheme.CompoundColor(car.TireCompound));
+
         // 4 ruedas
         UpdateWheel(_wheelFL, "FL", car.FL);
         UpdateWheel(_wheelFR, "FR", car.FR);
@@ -330,9 +389,11 @@ public partial class TelemetryHudPanel : PanelContainer
         UpdateWheel(_wheelRR, "RR", car.RR);
 
         // Botón BOX y compuestos
-        _boxBtn.Text = car.InPitLane
-            ? "EN PIT LANE (80 km/h)"
-            : (car.PitRequested ? "BOX ACTIVO (B) — Cancelar" : "BOX (B) — Pedir parada");
+        _boxBtn.Text = car.PitStopTimer > 0.0
+            ? $"BOXES — Cambiando ({car.PitStopTimer:0.0}s)"
+            : (car.InPitLane
+                ? "BOXES — Pit Lane (80 km/h)"
+                : (car.PitRequested ? "BOXES ACTIVO (B) — Cancelar" : "BOXES (B) — Pedir parada"));
 
         var specs = TireCatalog.All;
         for (int i = 0; i < specs.Count; i++)

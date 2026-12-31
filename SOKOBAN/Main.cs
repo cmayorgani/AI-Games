@@ -17,6 +17,7 @@ public partial class Main : Control
 
     private readonly Queue<Direction> _autoWalkQueue = new();
     private double _autoWalkTimer;
+    private bool _isReplaying;
 
     private Control _gameRoot = null!;
     private Label _topStatus = null!;
@@ -131,6 +132,7 @@ public partial class Main : Control
         _sidebar.RedoRequested += DoRedo;
         _sidebar.RestartRequested += DoRestart;
         _sidebar.HintRequested += ShowHint;
+        _sidebar.ReplayRequested += StartReplayLastSolution;
         _sidebar.UndoDeadlockRequested += DoUndoDeadlock;
         _sidebar.LevelSelectRequested += OpenLevelSelect;
         _sidebar.LevelSelected += LoadLevel;
@@ -156,9 +158,16 @@ public partial class Main : Control
                 if (!outcome.Moved || outcome.Solved)
                 {
                     _autoWalkQueue.Clear();
+                    _isReplaying = false;
                 }
-                _autoWalkTimer = _settings.ReducedMotion ? 0.035 : 0.09;
+                _autoWalkTimer = _isReplaying
+                    ? (_settings.ReducedMotion ? 0.08 : 0.22)
+                    : (_settings.ReducedMotion ? 0.035 : 0.09);
             }
+        }
+        else if (_isReplaying)
+        {
+            _isReplaying = false;
         }
 
         _sidebar.Refresh(showDeadlockWarnings: _settings.ShowDeadlockWarnings);
@@ -251,6 +260,7 @@ public partial class Main : Control
         if (moveDir.HasValue)
         {
             _autoWalkQueue.Clear();
+            _isReplaying = false;
             ExecuteMove(moveDir.Value);
             GetViewport().SetInputAsHandled();
         }
@@ -289,6 +299,7 @@ public partial class Main : Control
         }
 
         _autoWalkQueue.Clear();
+        _isReplaying = false;
         var action = _session.ComputeClickAction(cell);
         if (action == null || action.Count == 0)
         {
@@ -329,13 +340,15 @@ public partial class Main : Control
             if (!_victoryShown && _session.LastSummary != null)
             {
                 _victoryShown = true;
-                bool hasNext = _session.CurrentLevelIndex < _session.Levels.Count - 1;
+                bool hasNext = !_session.IsCustomLevel && _session.CurrentLevelIndex < _session.Levels.Count - 1;
+                Action? replayAction = !string.IsNullOrEmpty(_session.LastSolutionMoves) ? StartReplayLastSolution : null;
                 _overlays.ShowLevelVictory(
                     _session.LastSummary,
                     hasNext,
                     () => LoadLevel(_session.CurrentLevelIndex + 1),
                     DoRestart,
-                    OpenLevelSelect);
+                    OpenLevelSelect,
+                    replayAction);
             }
             return outcome;
         }
@@ -365,6 +378,7 @@ public partial class Main : Control
     private void LoadLevel(int index)
     {
         _autoWalkQueue.Clear();
+        _isReplaying = false;
         _victoryShown = false;
         _session.LoadLevel(index);
         _board.BindSession(_session, snapVisuals: true);
@@ -372,9 +386,48 @@ public partial class Main : Control
         UpdateTopBar();
     }
 
+    private void LoadCustomLevel(LevelDefinition customLevel)
+    {
+        _autoWalkQueue.Clear();
+        _isReplaying = false;
+        _victoryShown = false;
+        _session.LoadCustomLevel(customLevel);
+        _board.BindSession(_session, snapVisuals: true);
+        _sidebar.BindSession(_session);
+        UpdateTopBar();
+    }
+
+    private void StartReplayLastSolution()
+    {
+        string moves = _session.LastSolutionMoves;
+        if (string.IsNullOrEmpty(moves))
+        {
+            _audio.PlayBlocked();
+            return;
+        }
+
+        _autoWalkQueue.Clear();
+        _victoryShown = false;
+        _session.RestartLevel();
+        _board.SetHint(null);
+        _board.SnapVisualPositions();
+        foreach (char c in moves)
+        {
+            if (DirectionExtensions.TryParseCode(c, out var dir))
+            {
+                _autoWalkQueue.Enqueue(dir);
+            }
+        }
+        _isReplaying = _autoWalkQueue.Count > 0;
+        _autoWalkTimer = _settings.ReducedMotion ? 0.08 : 0.22;
+        _sidebar.Refresh(showDeadlockWarnings: _settings.ShowDeadlockWarnings);
+        UpdateTopBar();
+    }
+
     private void DoUndo()
     {
         _autoWalkQueue.Clear();
+        _isReplaying = false;
         if (_session.TryUndo())
         {
             _victoryShown = false;
@@ -389,6 +442,7 @@ public partial class Main : Control
     private void DoRedo()
     {
         _autoWalkQueue.Clear();
+        _isReplaying = false;
         if (_session.TryRedo())
         {
             _audio.PlayStep();
@@ -402,6 +456,7 @@ public partial class Main : Control
     private void DoRestart()
     {
         _autoWalkQueue.Clear();
+        _isReplaying = false;
         _victoryShown = false;
         _session.RestartLevel();
         _audio.PlayUndo();
@@ -414,6 +469,7 @@ public partial class Main : Control
     private void DoUndoDeadlock()
     {
         _autoWalkQueue.Clear();
+        _isReplaying = false;
         if (_session.UndoToLastSafeState() > 0)
         {
             _audio.PlayUndo();
@@ -444,8 +500,12 @@ public partial class Main : Control
     private void UpdateTopBar()
     {
         var lvl = _session.CurrentLevel;
+        string prefix = _session.IsCustomLevel
+            ? $"EDITOR: {lvl.Name}"
+            : $"Nv. {lvl.Number:000}/{_session.Levels.Count}: {lvl.Name}";
+        string replayTag = _isReplaying ? "  |  [REPLAY]" : "";
         _topStatus.Text =
-            $"SOKOBAN v1.0.0  |  Nv. {lvl.Number:000}/{_session.Levels.Count}: {lvl.Name}  |  " +
+            $"SOKOBAN v1.0.0  |  {prefix}{replayTag}  |  " +
             $"Pasos: {_session.Moves}  Empujes: {_session.Pushes}  |  " +
             $"Metas: {_session.Board.BoxesOnGoalCount()}/{_session.Board.Goals.Count}  |  " +
             $"{_session.TotalStarsEarned()}/{_session.Levels.Count * 3} ★";
@@ -454,14 +514,24 @@ public partial class Main : Control
     private void ShowMainMenu()
     {
         _autoWalkQueue.Clear();
+        _isReplaying = false;
         _overlays.ShowMainMenu(
             _session,
             _uiScale,
             scale => ApplyUiScale(scale),
             LoadLevel,
             OpenLevelSelect,
+            OpenLevelEditor,
             OpenInstructions,
             () => _overlays.ShowCredits());
+    }
+
+    private void OpenLevelEditor()
+    {
+        _autoWalkQueue.Clear();
+        _isReplaying = false;
+        string currentXsb = LevelEditorService.ExportXsb(_session.Board);
+        _overlays.ShowLevelEditor(currentXsb, LoadCustomLevel);
     }
 
     private void OpenLevelSelect()

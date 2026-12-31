@@ -13,12 +13,13 @@ public partial class Main : Control
     private UserSettings _settings = new();
     private TetrisPalette _palette = GameTheme.NeonArcade;
     private TetrisSession? _session;
+    private TetrisSession? _session2;
     private TetrisMode _lastMode = TetrisMode.Maraton;
     private int _lastStartLevel = 1;
     private bool _summaryShown;
     private bool _paused;
 
-    // Input buffer / DAS-ARR
+    // Input buffer / DAS-ARR (P1)
     private int _heldMoveDir;
     private double _dasTimer;
     private double _arrTimer;
@@ -27,8 +28,21 @@ public partial class Main : Control
     private bool _pendingHardDrop;
     private bool _pendingRotateCw;
     private bool _pendingRotateCcw;
+    private bool _pendingRotate180;
     private bool _pendingHold;
     private double _softDropTimer;
+
+    // Input buffer / DAS-ARR (P2 Versus)
+    private int _p2HeldMoveDir;
+    private double _p2DasTimer;
+    private double _p2ArrTimer;
+    private bool _p2PendingLeft;
+    private bool _p2PendingRight;
+    private bool _p2PendingHardDrop;
+    private bool _p2PendingRotateCw;
+    private bool _p2PendingRotateCcw;
+    private bool _p2PendingRotate180;
+    private bool _p2PendingHold;
 
     private VBoxContainer _gameRoot = null!;
     private Label _topStatus = null!;
@@ -118,6 +132,12 @@ public partial class Main : Control
             return;
         }
 
+        if (_lastMode == TetrisMode.Versus2P && _session2 != null)
+        {
+            ProcessVersusFrame(delta);
+            return;
+        }
+
         // Gestionar DAS / ARR horizontal
         bool leftHeld = Input.IsKeyPressed(Key.Left) || Input.IsKeyPressed(Key.A);
         bool rightHeld = Input.IsKeyPressed(Key.Right) || Input.IsKeyPressed(Key.D);
@@ -125,26 +145,7 @@ public partial class Main : Control
 
         bool repeatLeft = false;
         bool repeatRight = false;
-        if (desiredDir != _heldMoveDir)
-        {
-            _heldMoveDir = desiredDir;
-            _dasTimer = 0.0;
-            _arrTimer = 0.0;
-        }
-        else if (desiredDir != 0)
-        {
-            _dasTimer += delta;
-            if (_dasTimer >= DasSeconds)
-            {
-                _arrTimer += delta;
-                if (_arrTimer >= ArrSeconds)
-                {
-                    _arrTimer -= ArrSeconds;
-                    if (desiredDir < 0) repeatLeft = true;
-                    else repeatRight = true;
-                }
-            }
-        }
+        UpdateDasArr(delta, desiredDir, ref _heldMoveDir, ref _dasTimer, ref _arrTimer, ref repeatLeft, ref repeatRight);
 
         bool softDropHeld = Input.IsKeyPressed(Key.Down) || Input.IsKeyPressed(Key.S);
         if (softDropHeld)
@@ -163,6 +164,7 @@ public partial class Main : Control
             HardDrop: _pendingHardDrop,
             RotateCw: _pendingRotateCw,
             RotateCcw: _pendingRotateCcw,
+            Rotate180: _pendingRotate180,
             Hold: _pendingHold);
 
         _pendingLeft = false;
@@ -170,6 +172,7 @@ public partial class Main : Control
         _pendingHardDrop = false;
         _pendingRotateCw = false;
         _pendingRotateCcw = false;
+        _pendingRotate180 = false;
         _pendingHold = false;
 
         _session.Step(delta, input);
@@ -187,7 +190,7 @@ public partial class Main : Control
             TetrisMode.Ultra2Min => "Ultra 2m",
             _ => "Maratón"
         };
-        _topStatus.Text = $"TETRIS · {modeLabel}  |  Nv.{snap.Level}  |  Líneas: {snap.Lines}  |  {snap.Score:N0} pts";
+        _topStatus.Text = $"TETRIS · {modeLabel}  |  Nv.{snap.Level}  |  Líneas: {snap.Lines}  |  {snap.Score:N0} pts  |  PPS {snap.PiecesPerSecond:0.00} · APM {snap.AttackPerMinute:0.0}";
 
         if (snap.Phase != GamePhase.Playing && !_summaryShown)
         {
@@ -199,6 +202,118 @@ public partial class Main : Control
                 summary,
                 () => StartGame(_lastMode, _lastStartLevel),
                 ShowMainMenu);
+        }
+    }
+
+    private void ProcessVersusFrame(double delta)
+    {
+        if (_session == null || _session2 == null)
+        {
+            return;
+        }
+
+        bool p1LeftHeld = Input.IsKeyPressed(Key.A);
+        bool p1RightHeld = Input.IsKeyPressed(Key.D);
+        int p1Dir = (p1LeftHeld && !p1RightHeld) ? -1 : (p1RightHeld && !p1LeftHeld) ? 1 : 0;
+        bool p1RepeatL = false;
+        bool p1RepeatR = false;
+        UpdateDasArr(delta, p1Dir, ref _heldMoveDir, ref _dasTimer, ref _arrTimer, ref p1RepeatL, ref p1RepeatR);
+
+        bool p2LeftHeld = Input.IsKeyPressed(Key.Left);
+        bool p2RightHeld = Input.IsKeyPressed(Key.Right);
+        int p2Dir = (p2LeftHeld && !p2RightHeld) ? -1 : (p2RightHeld && !p2LeftHeld) ? 1 : 0;
+        bool p2RepeatL = false;
+        bool p2RepeatR = false;
+        UpdateDasArr(delta, p2Dir, ref _p2HeldMoveDir, ref _p2DasTimer, ref _p2ArrTimer, ref p2RepeatL, ref p2RepeatR);
+
+        var p1Input = new TetrisActionInput(
+            MoveLeft: _pendingLeft || p1RepeatL,
+            MoveRight: _pendingRight || p1RepeatR,
+            SoftDrop: Input.IsKeyPressed(Key.S),
+            HardDrop: _pendingHardDrop,
+            RotateCw: _pendingRotateCw,
+            RotateCcw: _pendingRotateCcw,
+            Rotate180: _pendingRotate180,
+            Hold: _pendingHold);
+
+        var p2Input = new TetrisActionInput(
+            MoveLeft: _p2PendingLeft || p2RepeatL,
+            MoveRight: _p2PendingRight || p2RepeatR,
+            SoftDrop: Input.IsKeyPressed(Key.Down),
+            HardDrop: _p2PendingHardDrop,
+            RotateCw: _p2PendingRotateCw,
+            RotateCcw: _p2PendingRotateCcw,
+            Rotate180: _p2PendingRotate180,
+            Hold: _p2PendingHold);
+
+        _pendingLeft = _pendingRight = _pendingHardDrop = _pendingRotateCw = _pendingRotateCcw = _pendingRotate180 = _pendingHold = false;
+        _p2PendingLeft = _p2PendingRight = _p2PendingHardDrop = _p2PendingRotateCw = _p2PendingRotateCcw = _p2PendingRotate180 = _p2PendingHold = false;
+
+        _session.Step(delta, p1Input);
+        _session2.Step(delta, p2Input);
+
+        int toP2 = _session.ConsumeOutgoingAttack();
+        if (toP2 > 0) _session2.QueueGarbage(toP2);
+        int toP1 = _session2.ConsumeOutgoingAttack();
+        if (toP1 > 0) _session.QueueGarbage(toP1);
+
+        if (_session.Phase == GamePhase.GameOver && _session2.Phase == GamePhase.Playing)
+        {
+            _session2.DeclareVersusVictory("¡Gana J2! J1 ha colapsado");
+        }
+        else if (_session2.Phase == GamePhase.GameOver && _session.Phase == GamePhase.Playing)
+        {
+            _session.DeclareVersusVictory("¡Gana J1! J2 ha colapsado");
+        }
+
+        var snap1 = _session.GetSnapshot();
+        var snap2 = _session2.GetSnapshot();
+        _board.UpdateVersusSnapshots(snap1, snap2);
+
+        foreach (var evt in snap1.AudioEvents) _audio.PlayEvent(evt);
+        foreach (var evt in snap2.AudioEvents) _audio.PlayEvent(evt);
+
+        _topStatus.Text = $"TETRIS 2P  |  J1: {snap1.Score:N0} pts · ATK {snap1.AttackSent} · PPS {snap1.PiecesPerSecond:0.00}  ||  J2: {snap2.Score:N0} pts · ATK {snap2.AttackSent} · PPS {snap2.PiecesPerSecond:0.00}";
+
+        if ((snap1.Phase != GamePhase.Playing || snap2.Phase != GamePhase.Playing) && !_summaryShown)
+        {
+            _summaryShown = true;
+            _overlays.ShowVersusSummary(
+                _session.GetSummary(),
+                _session2.GetSummary(),
+                () => StartGame(TetrisMode.Versus2P, _lastStartLevel),
+                ShowMainMenu);
+        }
+    }
+
+    private static void UpdateDasArr(
+        double delta,
+        int desiredDir,
+        ref int heldDir,
+        ref double dasTimer,
+        ref double arrTimer,
+        ref bool repeatLeft,
+        ref bool repeatRight)
+    {
+        if (desiredDir != heldDir)
+        {
+            heldDir = desiredDir;
+            dasTimer = 0.0;
+            arrTimer = 0.0;
+        }
+        else if (desiredDir != 0)
+        {
+            dasTimer += delta;
+            if (dasTimer >= DasSeconds)
+            {
+                arrTimer += delta;
+                if (arrTimer >= ArrSeconds)
+                {
+                    arrTimer -= ArrSeconds;
+                    if (desiredDir < 0) repeatLeft = true;
+                    else repeatRight = true;
+                }
+            }
         }
     }
 
@@ -277,6 +392,81 @@ public partial class Main : Control
             return;
         }
 
+        if (key.Keycode == Key.R)
+        {
+            StartGame(_lastMode, _lastStartLevel);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
+        if (_lastMode == TetrisMode.Versus2P && _session2 != null)
+        {
+            switch (key.Keycode)
+            {
+                // P1: A/D/S/W + Espacio + Q/E/C
+                case Key.A:
+                    _pendingLeft = true;
+                    GetViewport().SetInputAsHandled();
+                    break;
+                case Key.D:
+                    _pendingRight = true;
+                    GetViewport().SetInputAsHandled();
+                    break;
+                case Key.W:
+                    _pendingRotateCw = true;
+                    GetViewport().SetInputAsHandled();
+                    break;
+                case Key.Q:
+                    _pendingRotateCcw = true;
+                    GetViewport().SetInputAsHandled();
+                    break;
+                case Key.E:
+                    _pendingRotate180 = true;
+                    GetViewport().SetInputAsHandled();
+                    break;
+                case Key.Space:
+                    _pendingHardDrop = true;
+                    GetViewport().SetInputAsHandled();
+                    break;
+                case Key.C:
+                    _pendingHold = true;
+                    GetViewport().SetInputAsHandled();
+                    break;
+
+                // P2: ←/→/↓/↑ + Enter + K/L/Shift
+                case Key.Left:
+                    _p2PendingLeft = true;
+                    GetViewport().SetInputAsHandled();
+                    break;
+                case Key.Right:
+                    _p2PendingRight = true;
+                    GetViewport().SetInputAsHandled();
+                    break;
+                case Key.Up:
+                    _p2PendingRotateCw = true;
+                    GetViewport().SetInputAsHandled();
+                    break;
+                case Key.K:
+                    _p2PendingRotateCcw = true;
+                    GetViewport().SetInputAsHandled();
+                    break;
+                case Key.L:
+                    _p2PendingRotate180 = true;
+                    GetViewport().SetInputAsHandled();
+                    break;
+                case Key.Enter:
+                case Key.KpEnter:
+                    _p2PendingHardDrop = true;
+                    GetViewport().SetInputAsHandled();
+                    break;
+                case Key.Shift:
+                    _p2PendingHold = true;
+                    GetViewport().SetInputAsHandled();
+                    break;
+            }
+            return;
+        }
+
         switch (key.Keycode)
         {
             case Key.Left:
@@ -300,6 +490,10 @@ public partial class Main : Control
                 _pendingRotateCcw = true;
                 GetViewport().SetInputAsHandled();
                 break;
+            case Key.E:
+                _pendingRotate180 = true;
+                GetViewport().SetInputAsHandled();
+                break;
             case Key.Space:
                 _pendingHardDrop = true;
                 GetViewport().SetInputAsHandled();
@@ -318,13 +512,11 @@ public partial class Main : Control
         _lastStartLevel = Math.Clamp(startLevel, 1, 15);
         _summaryShown = false;
         _paused = false;
-        _pendingLeft = false;
-        _pendingRight = false;
-        _pendingHardDrop = false;
-        _pendingRotateCw = false;
-        _pendingRotateCcw = false;
-        _pendingHold = false;
+        _pendingLeft = _pendingRight = _pendingHardDrop = _pendingRotateCw = _pendingRotateCcw = _pendingRotate180 = _pendingHold = false;
+        _p2PendingLeft = _p2PendingRight = _p2PendingHardDrop = _p2PendingRotateCw = _p2PendingRotateCcw = _p2PendingRotate180 = _p2PendingHold = false;
         _heldMoveDir = 0;
+        _p2HeldMoveDir = 0;
+        _dasTimer = _arrTimer = _p2DasTimer = _p2ArrTimer = 0.0;
 
         int seed = (int)(Time.GetTicksMsec() & 0x7FFFFFFF);
         _session = new TetrisSession(new TetrisConfig
@@ -334,15 +526,37 @@ public partial class Main : Control
             Seed = seed
         }, highScore: _settings.GetHighScore(mode));
 
+        if (mode == TetrisMode.Versus2P)
+        {
+            _session2 = new TetrisSession(new TetrisConfig
+            {
+                Mode = mode,
+                StartLevel = _lastStartLevel,
+                Seed = seed
+            }, highScore: 0);
+        }
+        else
+        {
+            _session2 = null;
+        }
+
         _overlays.ClearAll();
         _board.SetDisplayOptions(_settings.ShowGhost, _settings.ShowPatterns, _settings.ReducedMotion, _settings.UiScale, _settings.BestSprintSeconds);
-        _board.UpdateSnapshot(_session.GetSnapshot());
+        if (_session2 != null)
+        {
+            _board.UpdateVersusSnapshots(_session.GetSnapshot(), _session2.GetSnapshot());
+        }
+        else
+        {
+            _board.UpdateSnapshot(_session.GetSnapshot());
+        }
     }
 
     private void ShowMainMenu()
     {
         _paused = false;
         _session = null;
+        _session2 = null;
         _overlays.ShowMainMenu(
             _lastMode,
             _lastStartLevel,

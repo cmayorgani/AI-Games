@@ -16,6 +16,7 @@ public sealed class BubbleShotSession
     public const double FallingGravity = 980.0;
     public const double SpecialChargePopPerBubble = 4.5;
     public const double SpecialChargeBankBonus = 18.0;
+    public const int AttackRowThreshold = 7;
 
     private static readonly BubbleColor[] AllColors = Enum.GetValues<BubbleColor>();
     private static readonly BubbleKind[] SpecialRotation =
@@ -40,6 +41,7 @@ public sealed class BubbleShotSession
     private double _laserFlashTimer;
     private Vec2 _lastBlastPosition;
     private double _blastFlashTimer;
+    private int _outgoingAttackBubbles;
 
     public BubbleShotMode Mode { get; private set; }
     public AimGuideMode AimGuide { get; private set; }
@@ -64,6 +66,8 @@ public sealed class BubbleShotSession
     public int MaxAvalanche { get; private set; }
     public int BankShotsLanded { get; private set; }
     public int InfiniteColorCount { get; private set; } = 4;
+    public int PendingAttackBubbles { get; private set; }
+    public int AttackSent { get; private set; }
 
     public HexGrid Grid => _grid;
 
@@ -95,6 +99,9 @@ public sealed class BubbleShotSession
         MaxAvalanche = 0;
         BankShotsLanded = 0;
         SpecialMeter = 0.0;
+        PendingAttackBubbles = 0;
+        AttackSent = 0;
+        _outgoingAttackBubbles = 0;
         AimAngleDegrees = 0.0;
         Projectile = null;
         _projectileDistAccumulator = 0.0;
@@ -111,8 +118,8 @@ public sealed class BubbleShotSession
         else
         {
             LevelNumber = 1;
-            LevelName = "Duelo Infinito";
-            LevelChapter = "Modo Arcade Continuo";
+            LevelName = Mode == BubbleShotMode.Versus2P ? "Versus 2P Local" : "Duelo Infinito";
+            LevelChapter = Mode == BubbleShotMode.Versus2P ? "Multijugador Local" : "Modo Arcade Continuo";
             DropInterval = Math.Clamp(config.InfiniteDropShots, 4, 12);
             ShotsUntilDrop = DropInterval;
             InfiniteColorCount = 4;
@@ -187,15 +194,94 @@ public sealed class BubbleShotSession
         }
     }
 
-    public void SwapBubbles()
+    public bool SwapCurrentAndNextBubble()
     {
         if (Phase != GamePhase.Playing || Projectile.HasValue)
         {
-            return;
+            return false;
         }
 
         (CurrentBubble, NextBubble) = (NextBubble, CurrentBubble);
         _audioEvents.Add(BubbleShotAudioEvent.Swap);
+        return true;
+    }
+
+    public void SwapBubbles() => SwapCurrentAndNextBubble();
+
+    public static int CalculateVersusAttack(int poppedCount, int droppedCount)
+    {
+        int attack = 0;
+        if (poppedCount >= 5)
+        {
+            attack += poppedCount - 3;
+        }
+        if (droppedCount >= 3)
+        {
+            attack += droppedCount - 1;
+        }
+        return Math.Clamp(attack, 0, 16);
+    }
+
+    public void QueueAttackBubbles(int count)
+    {
+        if (count <= 0 || Phase != GamePhase.Playing)
+        {
+            return;
+        }
+        PendingAttackBubbles += count;
+    }
+
+    public int ConsumeOutgoingAttackBubbles()
+    {
+        int amount = _outgoingAttackBubbles;
+        _outgoingAttackBubbles = 0;
+        return amount;
+    }
+
+    public int ApplyPendingAttackRows(int maxRows = int.MaxValue)
+    {
+        int rowsAvailable = PendingAttackBubbles / AttackRowThreshold;
+        int rowsToApply = Math.Min(rowsAvailable, Math.Max(0, maxRows));
+        if (rowsToApply <= 0)
+        {
+            return 0;
+        }
+        PendingAttackBubbles -= rowsToApply * AttackRowThreshold;
+        return ApplyAttackRows(rowsToApply);
+    }
+
+    public int ApplyAttackRows(int rows)
+    {
+        if (rows <= 0 || Phase != GamePhase.Playing)
+        {
+            return 0;
+        }
+
+        int colors = Math.Clamp(InfiniteColorCount, 3, AllColors.Length);
+        for (int i = 0; i < rows; i++)
+        {
+            _grid.PrependRow(_ => new BubbleCell(AllColors[_rng.Next(colors)], BubbleKind.Normal));
+        }
+
+        _audioEvents.Add(BubbleShotAudioEvent.CeilingDrop);
+        _cachedAimDirty = true;
+
+        if (_grid.HasAnyBubbleCrossingDangerLine())
+        {
+            Phase = GamePhase.GameOver;
+            _audioEvents.Add(BubbleShotAudioEvent.GameOver);
+        }
+
+        return rows;
+    }
+
+    public void DeclareVersusVictory()
+    {
+        if (Phase == GamePhase.Playing)
+        {
+            Phase = GamePhase.Victory;
+            _audioEvents.Add(BubbleShotAudioEvent.Victory);
+        }
     }
 
     public bool TryFire()
@@ -275,7 +361,7 @@ public sealed class BubbleShotSession
 
         if (input.SwapPressed)
         {
-            SwapBubbles();
+            SwapCurrentAndNextBubble();
         }
 
         if (input.FirePressed)
@@ -380,7 +466,9 @@ public sealed class BubbleShotSession
             LastLaserRowY: _lastLaserRowY,
             LaserFlashTimer: _laserFlashTimer,
             LastBlastPosition: _lastBlastPosition,
-            BlastFlashTimer: _blastFlashTimer);
+            BlastFlashTimer: _blastFlashTimer,
+            PendingAttackBubbles: PendingAttackBubbles,
+            AttackSent: AttackSent);
 
         _popEvents.Clear();
         _audioEvents.Clear();
@@ -597,12 +685,32 @@ public sealed class BubbleShotSession
             {
                 InfiniteColorCount = Math.Min(AllColors.Length, 4 + (BubblesPopped / 40));
             }
+
+            if (Mode == BubbleShotMode.Versus2P)
+            {
+                int attack = CalculateVersusAttack(removedCount, droppedCount);
+                if (attack > 0)
+                {
+                    AttackSent += attack;
+                    int cancel = Math.Min(PendingAttackBubbles, attack);
+                    PendingAttackBubbles -= cancel;
+                    int outgoing = attack - cancel;
+                    if (outgoing > 0)
+                    {
+                        _outgoingAttackBubbles += outgoing;
+                    }
+                }
+            }
         }
         else
         {
             Streak = 0;
+            if (Mode == BubbleShotMode.Versus2P && PendingAttackBubbles >= AttackRowThreshold)
+            {
+                ApplyPendingAttackRows(maxRows: 2);
+            }
             ShotsUntilDrop--;
-            if (ShotsUntilDrop <= 0)
+            if (ShotsUntilDrop <= 0 && Phase == GamePhase.Playing)
             {
                 TriggerCeilingPressure();
                 ShotsUntilDrop = DropInterval;

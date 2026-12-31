@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <rect width="256" height="256" rx="40" fill="#050914"/>
+  <circle cx="128" cy="128" r="106" fill="none" stroke="#1E3A5F" stroke-width="5"/>
+  <circle cx="128" cy="128" r="82" fill="none" stroke="#22D3EE" stroke-opacity="0.45" stroke-width="3" stroke-dasharray="14 10"/>
+  <!-- Estrellas -->
+  <circle cx="54" cy="64" r="3" fill="#E6F7FF" fill-opacity="0.9"/>
+  <circle cx="198" cy="58" r="2.5" fill="#67E8F9" fill-opacity="0.8"/>
+  <circle cx="204" cy="186" r="3" fill="#E6F7FF" fill-opacity="0.8"/>
+  <circle cx="66" cy="196" r="2" fill="#7EA3C4" fill-opacity="0.8"/>
+  <!-- Asteroides vectoriales -->
+  <polygon points="62,92 84,82 96,98 88,118 66,116 56,104" fill="#1F2937" stroke="#94A3B8" stroke-width="3" stroke-linejoin="round"/>
+  <polygon points="168,144 194,138 206,162 192,184 166,180 158,160" fill="#451A03" stroke="#FB923C" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="182" cy="162" r="8" fill="#EF4444"/>
+  <polygon points="164,66 182,58 190,74 176,84 160,78" fill="#164E63" stroke="#67E8F9" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- Llama de propulsión 0G -->
+  <polygon points="116,154 128,186 140,154" fill="#FB923C"/>
+  <!-- Nave vectorial -->
+  <polygon points="128,84 158,158 128,142 98,158" fill="#0F2744" stroke="#38BDF8" stroke-width="5" stroke-linejoin="round"/>
+  <circle cx="128" cy="122" r="6" fill="#22D3EE"/>
+</svg>

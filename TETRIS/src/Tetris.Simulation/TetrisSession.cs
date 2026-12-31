@@ -13,9 +13,18 @@ public sealed class TetrisSession
     public const double UltraDurationSeconds = 120.0;
     public const int PreviewCount = 5;
 
+    private static readonly GridPos[] Kicks180 =
+    {
+        new(0, 0),
+        new(0, -1),
+        new(1, 0),
+        new(-1, 0)
+    };
+
     private readonly TetrisConfig _config;
     private readonly Random _rng;
     private readonly TetrominoType?[,] _board = new TetrominoType?[Columns, TotalRows];
+    private readonly bool[,] _garbageMask = new bool[Columns, TotalRows];
     private readonly Queue<TetrominoType> _bagQueue = new();
     private readonly List<int> _clearingRows = new();
     private readonly List<TetrisAudioEvent> _audioEvents = new();
@@ -35,6 +44,10 @@ public sealed class TetrisSession
     private int _tetrises;
     private int _tSpins;
     private int _perfectClears;
+    private int _piecesPlaced;
+    private int _attackSent;
+    private int _pendingGarbage;
+    private int _outgoingAttackQueue;
     private double _elapsedSeconds;
     private double _remainingSeconds;
     private double _gravityTimer;
@@ -75,6 +88,147 @@ public sealed class TetrisSession
     public int Tetrises => _tetrises;
     public int TSpins => _tSpins;
     public int PerfectClears => _perfectClears;
+    public int PiecesPlaced => _piecesPlaced;
+    public int AttackSent => _attackSent;
+    public int PendingGarbage => _pendingGarbage;
+    public double PiecesPerSecond => _piecesPlaced / Math.Max(0.5, _elapsedSeconds);
+    public double AttackPerMinute => (_attackSent * 60.0) / Math.Max(1.0, _elapsedSeconds);
+
+    public int ConsumeOutgoingAttack()
+    {
+        int value = _outgoingAttackQueue;
+        _outgoingAttackQueue = 0;
+        return value;
+    }
+
+    public void QueueGarbage(int lines)
+    {
+        if (lines <= 0 || _phase != GamePhase.Playing)
+        {
+            return;
+        }
+        _pendingGarbage += lines;
+    }
+
+    public void AddGarbageLines(int count)
+    {
+        if (count <= 0 || _phase != GamePhase.Playing)
+        {
+            return;
+        }
+
+        int clamped = Math.Min(count, TotalRows);
+        bool overflow = false;
+        for (int r = 0; r < clamped && !overflow; r++)
+        {
+            for (int c = 0; c < Columns; c++)
+            {
+                if (_board[c, r].HasValue)
+                {
+                    overflow = true;
+                    break;
+                }
+            }
+        }
+
+        // Desplazar filas existentes hacia arriba
+        for (int r = 0; r < TotalRows - clamped; r++)
+        {
+            for (int c = 0; c < Columns; c++)
+            {
+                _board[c, r] = _board[c, r + clamped];
+                _garbageMask[c, r] = _garbageMask[c, r + clamped];
+            }
+        }
+
+        // Rellenar filas inferiores de basura con un hueco aleatorio determinista por fila
+        for (int r = TotalRows - clamped; r < TotalRows; r++)
+        {
+            int holeCol = _rng.Next(Columns);
+            for (int c = 0; c < Columns; c++)
+            {
+                if (c == holeCol)
+                {
+                    _board[c, r] = null;
+                    _garbageMask[c, r] = false;
+                }
+                else
+                {
+                    _board[c, r] = TetrominoType.J;
+                    _garbageMask[c, r] = true;
+                }
+            }
+        }
+
+        if (_active != null)
+        {
+            while (!CanPlace(_active.Type, _active.Rotation, _active.Col, _active.Row))
+            {
+                _active = _active with { Row = _active.Row - 1 };
+                if (_active.Row < -HiddenRows - 2)
+                {
+                    overflow = true;
+                    break;
+                }
+            }
+        }
+
+        if (overflow)
+        {
+            TriggerGameOver("Basura alcanzó el techo");
+        }
+    }
+
+    public void DeclareVersusVictory(string reason = "¡Victoria! Tu rival ha colapsado")
+    {
+        if (_phase == GamePhase.Playing)
+        {
+            CompleteVictory(reason);
+        }
+    }
+
+    public static int CalculateAttack(int cleared, bool isTSpin, bool wasBackToBack, int combo)
+    {
+        if (cleared <= 0)
+        {
+            return 0;
+        }
+
+        int baseAttack = isTSpin
+            ? cleared switch
+            {
+                1 => 2,
+                2 => 4,
+                3 => 6,
+                _ => 0
+            }
+            : cleared switch
+            {
+                2 => 1,
+                3 => 2,
+                4 => 4,
+                _ => 0
+            };
+
+        bool difficult = isTSpin || cleared == 4;
+        int attack = baseAttack;
+        if (difficult && wasBackToBack)
+        {
+            attack += 1;
+        }
+
+        if (combo >= 1)
+        {
+            attack += combo switch
+            {
+                1 or 2 => 1,
+                3 or 4 => 2,
+                _ => 3
+            };
+        }
+
+        return attack;
+    }
 
     public static double GetGravityIntervalSeconds(int level)
     {
@@ -142,6 +296,10 @@ public sealed class TetrisSession
         if (input.RotateCw)
         {
             TryRotate(1);
+        }
+        if (input.Rotate180)
+        {
+            TryRotate180();
         }
         if (input.MoveLeft)
         {
@@ -260,6 +418,38 @@ public sealed class TetrisSession
         return false;
     }
 
+    public bool TryRotate180()
+    {
+        if (_active == null || _phase != GamePhase.Playing || _lineClearTimer > 0.0)
+        {
+            return false;
+        }
+
+        int toRot = (_active.Rotation + 2) % 4;
+        foreach (var kick in Kicks180)
+        {
+            int nextCol = _active.Col + kick.Col;
+            int nextRow = _active.Row + kick.Row;
+            if (CanPlace(_active.Type, toRot, nextCol, nextRow))
+            {
+                bool wasOnGround = !CanPlace(_active.Type, _active.Rotation, _active.Col, _active.Row + 1);
+                _active = _active with { Rotation = toRot, Col = nextCol, Row = nextRow };
+                _lastActionWasRotation = true;
+
+                if (wasOnGround && _lockResets < MaxLockResets)
+                {
+                    _lockTimer = 0.0;
+                    _lockResets++;
+                }
+
+                EmitAudio(TetrisAudioEvent.Rotate);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public bool TryHold()
     {
         if (_active == null || !_canHold || _phase != GamePhase.Playing || _lineClearTimer > 0.0)
@@ -346,12 +536,15 @@ public sealed class TetrisSession
     public TetrisSnapshot GetSnapshot()
     {
         var visible = new TetrominoType?[Columns * VisibleRows];
+        var visibleGarbage = new bool[Columns * VisibleRows];
         for (int r = 0; r < VisibleRows; r++)
         {
             int boardRow = r + HiddenRows;
             for (int c = 0; c < Columns; c++)
             {
-                visible[(r * Columns) + c] = _board[c, boardRow];
+                int idx = (r * Columns) + c;
+                visible[idx] = _board[c, boardRow];
+                visibleGarbage[idx] = _garbageMask[c, boardRow];
             }
         }
 
@@ -399,7 +592,13 @@ public sealed class TetrisSession
             ClearingRows: clearingVisible,
             CalloutText: _calloutText,
             CalloutTimer: _calloutTimer,
-            AudioEvents: audioCopy);
+            AudioEvents: audioCopy,
+            PiecesPlaced: _piecesPlaced,
+            AttackSent: _attackSent,
+            PiecesPerSecond: PiecesPerSecond,
+            AttackPerMinute: AttackPerMinute,
+            PendingGarbage: _pendingGarbage,
+            VisibleGarbage: visibleGarbage);
     }
 
     public TetrisSummary GetSummary() => new(
@@ -413,7 +612,11 @@ public sealed class TetrisSession
         TSpins: _tSpins,
         MaxCombo: _maxCombo,
         PerfectClears: _perfectClears,
-        EndReason: string.IsNullOrEmpty(_endReason) ? "Partida en curso" : _endReason);
+        EndReason: string.IsNullOrEmpty(_endReason) ? "Partida en curso" : _endReason,
+        PiecesPlaced: _piecesPlaced,
+        AttackSent: _attackSent,
+        PiecesPerSecond: PiecesPerSecond,
+        AttackPerMinute: AttackPerMinute);
 
     private void LockActivePiece()
     {
@@ -435,9 +638,11 @@ public sealed class TetrisSession
             if (c >= 0 && c < Columns && r >= 0 && r < TotalRows)
             {
                 _board[c, r] = _active.Type;
+                _garbageMask[c, r] = false;
             }
         }
 
+        _piecesPlaced++;
         _active = null;
         _canHold = true;
         _lockTimer = 0.0;
@@ -486,6 +691,17 @@ public sealed class TetrisSession
                 EmitAudio(TetrisAudioEvent.Lock);
             }
 
+            if (_pendingGarbage > 0)
+            {
+                int incoming = _pendingGarbage;
+                _pendingGarbage = 0;
+                AddGarbageLines(incoming);
+                if (_phase != GamePhase.Playing)
+                {
+                    return;
+                }
+            }
+
             SpawnNextPiece();
             return;
         }
@@ -517,6 +733,7 @@ public sealed class TetrisSession
                 for (int c = 0; c < Columns; c++)
                 {
                     _board[c, writeRow] = _board[c, readRow];
+                    _garbageMask[c, writeRow] = _garbageMask[c, readRow];
                 }
             }
             writeRow--;
@@ -527,6 +744,7 @@ public sealed class TetrisSession
             for (int c = 0; c < Columns; c++)
             {
                 _board[c, r] = null;
+                _garbageMask[c, r] = false;
             }
         }
 
@@ -610,8 +828,9 @@ public sealed class TetrisSession
             }
         }
 
+        bool wasBackToBack = _backToBack;
         int points = basePoints * _level;
-        if (difficult && _backToBack)
+        if (difficult && wasBackToBack)
         {
             points = (int)Math.Round(points * 1.5);
             label = "B2B " + label;
@@ -627,6 +846,19 @@ public sealed class TetrisSession
                 _maxCombo = _combo;
             }
             label += $" · COMBO x{_combo + 1}";
+        }
+
+        int attack = CalculateAttack(cleared, isTSpin, wasBackToBack, _combo);
+        if (attack > 0)
+        {
+            _attackSent += attack;
+            int cancel = Math.Min(_pendingGarbage, attack);
+            _pendingGarbage -= cancel;
+            int outgoing = attack - cancel;
+            if (outgoing > 0)
+            {
+                _outgoingAttackQueue += outgoing;
+            }
         }
 
         AddScore(points);
@@ -749,6 +981,7 @@ public sealed class TetrisSession
     internal void DebugClearBoard()
     {
         Array.Clear(_board, 0, _board.Length);
+        Array.Clear(_garbageMask, 0, _garbageMask.Length);
         _clearingRows.Clear();
         _lineClearTimer = 0.0;
         _combo = -1;
@@ -764,7 +997,18 @@ public sealed class TetrisSession
         if (col >= 0 && col < Columns && r >= 0 && r < TotalRows)
         {
             _board[col, r] = type;
+            _garbageMask[col, r] = false;
         }
+    }
+
+    internal bool DebugIsGarbageCell(int col, int visibleRow)
+    {
+        int r = visibleRow + HiddenRows;
+        if (col >= 0 && col < Columns && r >= 0 && r < TotalRows)
+        {
+            return _garbageMask[col, r];
+        }
+        return false;
     }
 
     internal void DebugSpawnPiece(TetrominoType type, int col, int visibleRow, int rotation = 0)

@@ -10,11 +10,13 @@ public partial class Main : Control
 {
     private readonly IReadOnlyList<CircuitDefinition> _circuits = CircuitCatalog.All;
     private UserSettings _settings = new();
+    private ChampionshipState _championship = new();
     private F1Session? _session;
     private F1PaletteId _paletteId = F1PaletteId.BroadcastTv;
     private F1Palette _palette = GameTheme.BroadcastTv;
     private float _uiScale = 1.0f;
     private bool _summaryShown;
+    private bool _qualyModalShown;
     private int _lastLightsCount = -1;
     private bool _lastLightsOut;
     private bool _lastDrsActive;
@@ -39,10 +41,13 @@ public partial class Main : Control
     private WeatherState _lastWeather = WeatherState.Seco;
     private TireCompound _lastStartTire = TireCompound.Soft;
     private string _lastDriverCode = "HAM";
+    private bool _lastLocal2P;
+    private bool _lastStartWithQualy;
 
     public override void _Ready()
     {
         _settings = UserSettings.Load();
+        _championship = _settings.LoadChampionship();
         _paletteId = _settings.PaletteId;
         _palette = GameTheme.Get(_paletteId);
         _uiScale = _settings.UiScale;
@@ -106,7 +111,7 @@ public partial class Main : Control
         _cameraToggleBtn = new Button
         {
             Text = "Vista: Arcade 3D (V)",
-            TooltipText = "Alternar vista: Arcade 3D / Arcade 2D / Mapa Circuito (V)"
+            TooltipText = "Alternar vista: Arcade 3D / 2D Racing / Arcade 2D / Mapa Circuito (V)"
         };
         _cameraToggleBtn.Pressed += CycleCameraMode;
         topBar.AddChild(_cameraToggleBtn);
@@ -118,6 +123,10 @@ public partial class Main : Control
         var pauseBtn = new Button { Text = "Pausa" };
         pauseBtn.Pressed += OpenPauseSettings;
         topBar.AddChild(pauseBtn);
+
+        var champBtn = new Button { Text = "Campeonato" };
+        champBtn.Pressed += OpenChampionshipStandings;
+        topBar.AddChild(champBtn);
 
         var instrBtn = new Button { Text = "Instrucciones (?)" };
         instrBtn.Pressed += OpenInstructions;
@@ -198,8 +207,16 @@ public partial class Main : Control
         }
 
         double dt = Math.Min(delta, 0.05);
-        var input = ReadPlayerInput();
-        _session.Step(dt, input);
+        var p1Input = ReadPlayerInput();
+        if (_session.Local2PEnabled)
+        {
+            var p2Input = ReadPlayer2Input();
+            _session.Step(dt, p1Input, p2Input);
+        }
+        else
+        {
+            _session.Step(dt, p1Input);
+        }
 
         // Eventos sonoros procedurales
         var player = _session.PlayerCar;
@@ -234,25 +251,70 @@ public partial class Main : Control
 
         UpdateTopStatus();
 
-        if (_session.RaceFinished && !_summaryShown)
+        if (_session.IsQualifyingSession && _session.QualifyingFinished && !_qualyModalShown)
+        {
+            _qualyModalShown = true;
+            _session.SetPaused(true);
+            _hoverPopup.HidePopup();
+            _overlays.ShowQualifyingGrid(
+                _session.QualifyingResults,
+                _session.Circuit.Name,
+                onStartRace: () =>
+                {
+                    _summaryShown = false;
+                    _session.ApplyQualifyingGridAndStartRace();
+                    _session.SetPaused(false);
+                    _lastLightsCount = _session.RedLightsCount;
+                    _lastLightsOut = _session.LightsOut;
+                    _audio.PlaySelect();
+                },
+                onMainMenu: ShowMainMenu);
+            return;
+        }
+
+        if (_session.RaceFinished && !_summaryShown && !_session.IsQualifyingSession)
         {
             _summaryShown = true;
             _audio.PlayCheckeredFanfare();
             _hoverPopup.HidePopup();
-            _overlays.ShowSummary(_session.BuildSummary(), RestartSession, ShowMainMenu);
+            var summary = _session.BuildSummary();
+            if (_session.Mode == RaceMode.Campeonato)
+            {
+                _championship.RecordRaceResult(summary);
+                _championship.AdvanceRound();
+                _settings.SaveChampionship(_championship);
+            }
+            _overlays.ShowSummary(
+                summary,
+                RestartSession,
+                ShowMainMenu,
+                onShowChampionship: _session.Mode == RaceMode.Campeonato ? OpenChampionshipStandings : null);
         }
     }
 
     private DriverInput ReadPlayerInput()
     {
-        double throttle = Input.IsKeyPressed(Key.Up) || Input.IsKeyPressed(Key.W) ? 1.0 : 0.0;
-        double brake = Input.IsKeyPressed(Key.Down) || Input.IsKeyPressed(Key.S) ? 1.0 : 0.0;
+        bool allowArrows = _session == null || !_session.Local2PEnabled;
+        double throttle = Input.IsKeyPressed(Key.W) || (allowArrows && Input.IsKeyPressed(Key.Up)) ? 1.0 : 0.0;
+        double brake = Input.IsKeyPressed(Key.S) || (allowArrows && Input.IsKeyPressed(Key.Down)) ? 1.0 : 0.0;
         double steer = 0.0;
-        if (Input.IsKeyPressed(Key.Left) || Input.IsKeyPressed(Key.A)) steer -= 1.0;
-        if (Input.IsKeyPressed(Key.Right) || Input.IsKeyPressed(Key.D)) steer += 1.0;
+        if (Input.IsKeyPressed(Key.A) || (allowArrows && Input.IsKeyPressed(Key.Left))) steer -= 1.0;
+        if (Input.IsKeyPressed(Key.D) || (allowArrows && Input.IsKeyPressed(Key.Right))) steer += 1.0;
         bool ersHold = Input.IsKeyPressed(Key.Space) || Input.IsKeyPressed(Key.E);
 
         return new DriverInput(throttle, brake, steer, RequestDrs: _session?.PlayerCar.DrsRequested ?? false, ErsOvertakeHold: ersHold);
+    }
+
+    private DriverInput ReadPlayer2Input()
+    {
+        double throttle = Input.IsKeyPressed(Key.Up) ? 1.0 : 0.0;
+        double brake = Input.IsKeyPressed(Key.Down) ? 1.0 : 0.0;
+        double steer = 0.0;
+        if (Input.IsKeyPressed(Key.Left)) steer -= 1.0;
+        if (Input.IsKeyPressed(Key.Right)) steer += 1.0;
+        bool ersHold = Input.IsKeyPressed(Key.Enter) || Input.IsKeyPressed(Key.KpEnter);
+
+        return new DriverInput(throttle, brake, steer, RequestDrs: _session?.Player2Car?.DrsRequested ?? false, ErsOvertakeHold: ersHold);
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -349,6 +411,27 @@ public partial class Main : Control
                 _session.RecoverPlayerToTrack();
                 _audio.PlaySelect();
                 break;
+            case Key.M:
+                if (_session.Local2PEnabled)
+                {
+                    _session.TogglePlayer2PitRequest();
+                    _audio.PlaySelect();
+                }
+                break;
+            case Key.Slash:
+                if (_session.Local2PEnabled)
+                {
+                    _session.TogglePlayer2Drs();
+                    _audio.PlaySelect();
+                }
+                break;
+            case Key.Backspace:
+                if (_session.Local2PEnabled)
+                {
+                    _session.RecoverPlayer2ToTrack();
+                    _audio.PlaySelect();
+                }
+                break;
             case Key.Key1:
                 _session.SetPlayerPitCompound(TireCompound.Soft);
                 _audio.PlaySelect();
@@ -379,7 +462,9 @@ public partial class Main : Control
         WeatherState weather,
         TireCompound startTire,
         string driverCode,
-        bool showRacingLine)
+        bool showRacingLine,
+        bool local2P = false,
+        bool startWithQualy = false)
     {
         _lastCircuit = circuit;
         _lastMode = mode;
@@ -387,10 +472,23 @@ public partial class Main : Control
         _lastWeather = weather;
         _lastStartTire = startTire;
         _lastDriverCode = driverCode;
+        _lastLocal2P = local2P;
+        _lastStartWithQualy = startWithQualy;
+        _settings.PreferredWeather = WeatherHelper.ToWeatherCondition(weather);
+        _settings.Save();
 
         SetRacingLine(showRacingLine);
         _summaryShown = false;
-        _session = new F1Session(circuit, mode, length, weather, startTire, driverCode, seed: 2026);
+        _qualyModalShown = false;
+        _session = new F1Session(circuit, mode, length, weather, startTire, driverCode, seed: 2026, local2P: local2P);
+        if (startWithQualy && mode is RaceMode.GranPremio or RaceMode.Campeonato)
+        {
+            _session.StartQualifying();
+        }
+        if (local2P && _trackCanvas.CameraMode == CameraViewMode.Arcade3D)
+        {
+            SetCameraMode(CameraViewMode.TopDown2DRacing);
+        }
         _lastLightsCount = _session.RedLightsCount;
         _lastLightsOut = _session.LightsOut;
         _lastDrsActive = false;
@@ -408,7 +506,7 @@ public partial class Main : Control
 
     private void RestartSession()
     {
-        StartSession(_lastCircuit, _lastMode, _lastLength, _lastWeather, _lastStartTire, _lastDriverCode, _trackCanvas.ShowRacingLine);
+        StartSession(_lastCircuit, _lastMode, _lastLength, _lastWeather, _lastStartTire, _lastDriverCode, _trackCanvas.ShowRacingLine, _lastLocal2P, _lastStartWithQualy);
     }
 
     private void UpdateTopStatus()
@@ -428,17 +526,25 @@ public partial class Main : Control
             RaceFlag.Checkered => "CUADROS",
             _ => "VERDE"
         };
+        string p2Tag = _session.Local2PEnabled && _session.Player2Car != null
+            ? $" · P2:{_session.Player2Car.Code}(P{_session.Player2Car.PositionOrder})"
+            : "";
+        string wingTag = _session.PlayerCar.FrontWingHealth < 0.99
+            ? $" · Alerón {_session.PlayerCar.FrontWingHealth * 100:0}%"
+            : "";
+        string wakeTag = _session.PlayerCar.SlipstreamActive ? " · REBUFO" : "";
         _topStatus.Text =
             $"{_session.Circuit.Name} · V{_session.PlayerCar.Lap}/{_session.TotalLaps} · " +
-            $"P{_session.PlayerCar.PositionOrder}/20 · Bandera: {flag} · {F1Session.FormatWeather(_session.Weather)} · " +
-            $"Alt {_session.Circuit.AltitudeM:0}m · DRS(F)";
+            $"P{_session.PlayerCar.PositionOrder}/{_session.Cars.Count}{p2Tag} · {flag} · {F1Session.FormatWeather(_session.Weather)}" +
+            $"{wingTag}{wakeTag} · DRS(F)";
     }
 
     private void CycleCameraMode()
     {
         var next = _trackCanvas.CameraMode switch
         {
-            CameraViewMode.Arcade3D => CameraViewMode.Arcade2D,
+            CameraViewMode.Arcade3D => CameraViewMode.TopDown2DRacing,
+            CameraViewMode.TopDown2DRacing => CameraViewMode.Arcade2D,
             CameraViewMode.Arcade2D => CameraViewMode.MapaCircuito,
             _ => CameraViewMode.Arcade3D
         };
@@ -468,6 +574,7 @@ public partial class Main : Control
             _cameraToggleBtn.Text = _settings.CameraMode switch
             {
                 CameraViewMode.Arcade3D => "Vista: Arcade 3D (V)",
+                CameraViewMode.TopDown2DRacing => "Vista: 2D Racing (V)",
                 CameraViewMode.Arcade2D => "Vista: Arcade 2D (V)",
                 _ => "Vista: Mapa (V)"
             };
@@ -486,17 +593,42 @@ public partial class Main : Control
         _overlays.ShowInstructions();
     }
 
+    private void OpenChampionshipStandings()
+    {
+        _hoverPopup?.HidePopup();
+        _session?.SetPaused(true);
+        _overlays.ShowChampionshipStandings(
+            _championship,
+            onStartNextRound: () => StartSession(
+                _championship.CurrentCircuit,
+                RaceMode.Campeonato,
+                _lastLength,
+                WeatherHelper.ToWeatherState(_settings.PreferredWeather),
+                _lastStartTire,
+                _lastDriverCode,
+                _settings.ShowRacingLine),
+            onResetChampionship: () =>
+            {
+                _championship.Reset();
+                _settings.SaveChampionship(_championship);
+                OpenChampionshipStandings();
+            });
+    }
+
     private void ShowMainMenu()
     {
         _hoverPopup?.HidePopup();
         _session?.SetPaused(true);
         _overlays.ShowMainMenu(
             _circuits,
+            _championship,
+            _settings.PreferredWeather,
             _uiScale,
             _settings.ShowRacingLine,
             scale => ApplyUiScale(scale),
             SetRacingLine,
             StartSession,
+            OpenChampionshipStandings,
             () => _overlays.ShowInstructions(),
             () => _overlays.ShowCredits());
     }
@@ -531,6 +663,7 @@ public partial class Main : Control
             },
             () => _session?.SetPaused(false),
             RestartSession,
+            OpenChampionshipStandings,
             () => _overlays.ShowInstructions(),
             () => _overlays.ShowCredits(),
             ShowMainMenu);

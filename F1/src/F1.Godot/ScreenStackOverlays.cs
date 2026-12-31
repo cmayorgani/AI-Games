@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using F1.Simulation;
 using Godot;
 using GodotVec2 = Godot.Vector2;
@@ -67,11 +68,14 @@ public partial class ScreenStackOverlays : Control
 
     public void ShowMainMenu(
         IReadOnlyList<CircuitDefinition> circuits,
+        ChampionshipState championship,
+        WeatherCondition preferredWeather,
         float currentUiScale,
         bool currentRacingLine,
         Action<float> onUiScaleChanged,
         Action<bool> onRacingLineChanged,
-        Action<CircuitDefinition, RaceMode, RaceLengthPreset, WeatherState, TireCompound, string, bool> onStart,
+        Action<CircuitDefinition, RaceMode, RaceLengthPreset, WeatherState, TireCompound, string, bool, bool, bool> onStart,
+        Action onShowChampionship,
         Action onShowInstructions,
         Action onShowCredits)
     {
@@ -119,6 +123,7 @@ public partial class ScreenStackOverlays : Control
         modeSelect.AddItem("Gran Premio (20 coches · salida 5 luces)");
         modeSelect.AddItem("Clasificación (DRS libre · 3 vueltas)");
         modeSelect.AddItem("Campeonato (puntuación progresiva)");
+        modeSelect.AddItem("Contrarreloj (coche fantasma · Ghost Lap)");
         card.AddChild(new Label { Text = "Modo de juego:" });
         card.AddChild(modeSelect);
 
@@ -133,11 +138,20 @@ public partial class ScreenStackOverlays : Control
 
         var weatherSelect = new OptionButton();
         weatherSelect.AddItem("Seco");
-        weatherSelect.AddItem("Nublado");
-        weatherSelect.AddItem("Lluvia ligera");
+        weatherSelect.AddItem("Lluvia (Intermedio)");
         weatherSelect.AddItem("Lluvia intensa");
-        card.AddChild(new Label { Text = "Clima inicial:" });
+        weatherSelect.AddItem("Nublado");
+        weatherSelect.Select(preferredWeather == WeatherCondition.Rain ? 1 : 0);
+        card.AddChild(new Label { Text = "Clima inicial (Seco / Lluvia):" });
         card.AddChild(weatherSelect);
+
+        var weatherOptions = new[]
+        {
+            WeatherState.Seco,
+            WeatherState.LluviaLigera,
+            WeatherState.LluviaIntensa,
+            WeatherState.Nublado
+        };
 
         var tireSelect = new OptionButton();
         foreach (var t in TireCatalog.All)
@@ -169,19 +183,45 @@ public partial class ScreenStackOverlays : Control
         lineCheck.Toggled += pressed => onRacingLineChanged(pressed);
         card.AddChild(lineCheck);
 
+        var local2PCheck = new CheckBox
+        {
+            Text = "2 Jugadores Local (P1: WASD · P2: Flechas)",
+            ButtonPressed = false
+        };
+        card.AddChild(local2PCheck);
+
+        var qualyCheck = new CheckBox
+        {
+            Text = "Clasificación previa a 1 vuelta (Qualy -> Parrilla)",
+            ButtonPressed = false
+        };
+        card.AddChild(qualyCheck);
+
+        var champStatusText = championship.SeasonCompleted
+            ? $"Campeonato 24/24 GP completado"
+            : $"Campeonato: Ronda {championship.CurrentRound}/{ChampionshipState.TotalRounds} ({championship.CurrentCircuit.Name})";
+        var champHint = new Label { Text = champStatusText, HorizontalAlignment = HorizontalAlignment.Center };
+        champHint.AddThemeFontSizeOverride("font_size", 11);
+        champHint.AddThemeColorOverride("font_color", _palette.TextMuted);
+        card.AddChild(champHint);
+
         var startBtn = new Button { Text = "INICIAR GRAN PREMIO", CustomMinimumSize = new GodotVec2(0, 42) };
         startBtn.Pressed += () =>
         {
             if (filtered.Count == 0) return;
             var circuit = filtered[Math.Clamp(circuitSelect.Selected, 0, filtered.Count - 1)];
-            var mode = (RaceMode)Math.Clamp(modeSelect.Selected, 0, 2);
+            var mode = (RaceMode)Math.Clamp(modeSelect.Selected, 0, 3);
             var len = (RaceLengthPreset)Math.Clamp(lengthSelect.Selected, 0, 3);
-            var weather = (WeatherState)Math.Clamp(weatherSelect.Selected, 0, 3);
+            var weather = weatherOptions[Math.Clamp(weatherSelect.Selected, 0, weatherOptions.Length - 1)];
             var tire = (TireCompound)Math.Clamp(tireSelect.Selected, 0, 4);
             string driverCode = TeamCatalog.Drivers[Math.Clamp(driverSelect.Selected, 0, TeamCatalog.Drivers.Count - 1)].Code;
-            onStart(circuit, mode, len, weather, tire, driverCode, lineCheck.ButtonPressed);
+            onStart(circuit, mode, len, weather, tire, driverCode, lineCheck.ButtonPressed, local2PCheck.ButtonPressed, qualyCheck.ButtonPressed);
         };
         card.AddChild(startBtn);
+
+        var champBtn = new Button { Text = "Clasificación del Campeonato (24 GP)" };
+        champBtn.Pressed += onShowChampionship;
+        card.AddChild(champBtn);
 
         var btnRow = new HBoxContainer();
         btnRow.AddThemeConstantOverride("separation", 8);
@@ -211,6 +251,7 @@ public partial class ScreenStackOverlays : Control
         Action<bool> onMutedChanged,
         Action onResume,
         Action onRestart,
+        Action onShowChampionship,
         Action onShowInstructions,
         Action onShowCredits,
         Action onMainMenu)
@@ -236,6 +277,7 @@ public partial class ScreenStackOverlays : Control
         camSelect.AddItem("Arcade 3D (Vista trasera tipo OutRun / Monaco GP)");
         camSelect.AddItem("Arcade 2D (Cenital cercana con monoplazas grandes)");
         camSelect.AddItem("Mapa del Circuito (Panorámica completa)");
+        camSelect.AddItem("2D Racing (Cenital Ultimate Racing 2D / GeneRally)");
         camSelect.Select((int)cameraMode);
         camSelect.ItemSelected += idx => onCameraModeChanged((CameraViewMode)(int)idx);
         card.AddChild(new Label { Text = "Vista de cámara (V):" });
@@ -258,6 +300,10 @@ public partial class ScreenStackOverlays : Control
         var restartBtn = new Button { Text = "Reiniciar Gran Premio" };
         restartBtn.Pressed += () => { ClearAll(); onRestart(); };
         card.AddChild(restartBtn);
+
+        var champBtn = new Button { Text = "Clasificación del Campeonato (24 GP)" };
+        champBtn.Pressed += onShowChampionship;
+        card.AddChild(champBtn);
 
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 8);
@@ -283,15 +329,19 @@ public partial class ScreenStackOverlays : Control
         {
             AutowrapMode = TextServer.AutowrapMode.Word,
             Text =
-                "• Conducción: ↑↓←→ o WASD (acelerar, frenar y girar).\n" +
+                "• Conducción (1P): ↑↓←→ o WASD (acelerar, frenar y girar).\n" +
+                "• Modo 2 Jugadores Local: P1 con WASD (E/Espacio ERS, F DRS, B BOX, R reincorporar) y P2 con Flechas (Shift Der./Enter ERS, / o Ctrl Der. DRS, M BOX, Retroceso reincorporar). La cámara 2D Racing ajusta zoom y centro automáticamente para encuadrar a ambos.\n" +
                 "• ERS Overtake: Mantener Espacio o E para potencia máxima MGU-K.\n" +
                 "• Mapa ERS: Q cambia entre BUILD (recarga), BALANCED y OVERTAKE.\n" +
-                "• DRS: F activa/desactiva el alerón trasero en zonas verdes DRS (< 1.0 s del coche de delante o libre en Clasificación).\n" +
-                "• Parada en boxes: B solicita/cancela BOX en la vuelta actual. Teclas 1–5 eligen el compuesto (1=Blando, 2=Medio, 3=Duro, 4=Intermedio, 5=Lluvia).\n" +
-                "• Cámara: V cicla entre Arcade 3D (vista trasera tipo Super Monaco GP), Arcade 2D (cenital cercana) y Mapa del Circuito. Rueda del ratón hace zoom en vistas 2D, doble clic restablece.\n" +
-                "• Reincorporación: R devuelve el monoplaza al centro de la trazada si te sales o atascas.\n" +
-                "• Accesibilidad: Ctrl++ / Ctrl+- / Ctrl+0 ajustan el zoom global de interfaz (100%–200%). Pasa el ratón por la torre de tiempos para ver la tarjeta ampliada al 200%.\n" +
-                "• F1 abre o cierra estas instrucciones. P o Esc abren Pausa y Ajustes.\n\n" +
+                "• DRS y Rebufo: F activa/desactiva el DRS en zonas verdes (< 1.0 s). Ir detrás de otro coche (< 35 m, < 22°) activa rebufo aerodinámico (estela cian, menor drag y más velocidad punta).\n" +
+                "• Alerón delantero y Boxes: Los golpes fuertes contra muros u otros monoplazas dañan el alerón delantero (leve subviraje). Pulsa B para pedir BOXES (~2.6 s): cambia el compuesto, restaura desgaste al 0% y repara el alerón al 100%. Teclas 1–5 eligen compuesto (1=Blando, 2=Medio, 3=Duro, 4=Intermedio, 5=Lluvia).\n" +
+                "• Contrarreloj (Ghost Lap): Corre en solitario; tu mejor vuelta se graba y se reproduce como coche fantasma translúcido.\n" +
+                "• Clasificación a 1 vuelta (Qualy): Calcula la parrilla inicial de 20 coches según tu vuelta y tiempos simulados de la IA.\n" +
+                "• Neumáticos y lluvia: Blando (S) agarra más en seco pero desgasta más rápido; Medio (M) equilibra; Duro (H) dura más. En lluvia monta Intermedio (4) o Lluvia (5).\n" +
+                "• Campeonato (24 GP): Puntuación oficial F1 (25, 18, 15, 12, 10, 8, 6, 4, 2, 1) para Pilotos (20) y Constructores (10). El progreso se guarda automáticamente.\n" +
+                "• Cámara: V cicla entre Arcade 3D, 2D Racing (cenital estilo UR2D/GeneRally con look-ahead y marcas de neumático), Arcade 2D y Mapa del Circuito. Rueda del ratón hace zoom en vistas 2D, doble clic restablece.\n" +
+                "• Reincorporación: R devuelve el monoplaza al centro de la trazada.\n" +
+                "• Accesibilidad: Ctrl++ / Ctrl+- / Ctrl+0 ajustan el zoom global de interfaz (100%–200%). F1 abre o cierra estas instrucciones. P o Esc abren Pausa.\n\n" +
                 "Consejo táctico: En Ciudad de México (2240 m) la menor densidad del aire aumenta la velocidad punta pero reduce carga aerodinámica en curvas."
         };
         text.AddThemeFontSizeOverride("font_size", 13);
@@ -328,18 +378,133 @@ public partial class ScreenStackOverlays : Control
         Push(backdrop, closeBtn);
     }
 
-    public void ShowSummary(RaceSummary summary, Action onRestart, Action onMainMenu)
+    public void ShowChampionshipStandings(
+        ChampionshipState championship,
+        Action? onStartNextRound = null,
+        Action? onResetChampionship = null)
+    {
+        var drivers = championship.GetDriverStandings();
+        var constructors = championship.GetConstructorStandings();
+        string title = championship.SeasonCompleted
+            ? "CAMPEONATO F1 — TEMPORADA COMPLETA (24/24)"
+            : $"CLASIFICACIÓN DEL CAMPEONATO — RONDA {championship.CurrentRound}/{ChampionshipState.TotalRounds}";
+        string subtitle = championship.SeasonCompleted
+            ? $"Campeón Pilotos: {drivers[0].Name} ({drivers[0].Points} pts) · Constructores: {constructors[0].TeamName} ({constructors[0].Points} pts)"
+            : $"Siguiente GP: {championship.CurrentCircuit.Name} ({championship.CurrentCircuit.City}) · Puntuación oficial: 25-18-15-12-10-8-6-4-2-1";
+
+        var (backdrop, card) = CreateModal(title, subtitle);
+
+        var driversTitle = new Label { Text = "CAMPEONATO DE PILOTOS (20)" };
+        driversTitle.AddThemeFontSizeOverride("font_size", 12);
+        driversTitle.AddThemeColorOverride("font_color", _palette.PrimaryAccent);
+        card.AddChild(driversTitle);
+
+        var driverLines = new List<string>(drivers.Count);
+        foreach (var d in drivers)
+        {
+            driverLines.Add($"P{d.Position:00}  {d.Code} #{d.Number,-2}  {d.Name,-18}  {d.Points,4} pts  ({d.Wins}V / {d.Podiums}P)");
+        }
+        var driverTable = new Label
+        {
+            Text = string.Join("\n", driverLines),
+            AutowrapMode = TextServer.AutowrapMode.Off
+        };
+        driverTable.AddThemeFontSizeOverride("font_size", 11);
+        card.AddChild(driverTable);
+
+        card.AddChild(new HSeparator());
+
+        var teamsTitle = new Label { Text = "CAMPEONATO DE CONSTRUCTORES (10)" };
+        teamsTitle.AddThemeFontSizeOverride("font_size", 12);
+        teamsTitle.AddThemeColorOverride("font_color", _palette.SecondaryAccent);
+        card.AddChild(teamsTitle);
+
+        var teamLines = new List<string>(constructors.Count);
+        foreach (var t in constructors)
+        {
+            teamLines.Add($"P{t.Position:00}  {t.TeamName,-28}  {t.Points,4} pts  ({t.Wins}V)");
+        }
+        var teamTable = new Label
+        {
+            Text = string.Join("\n", teamLines),
+            AutowrapMode = TextServer.AutowrapMode.Off
+        };
+        teamTable.AddThemeFontSizeOverride("font_size", 11);
+        card.AddChild(teamTable);
+
+        card.AddChild(new HSeparator());
+
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 8);
+        if (!championship.SeasonCompleted && onStartNextRound != null)
+        {
+            var nextBtn = new Button { Text = $"Correr Ronda {championship.CurrentRound}: {championship.CurrentCircuit.City}", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            nextBtn.Pressed += () => { ClearAll(); onStartNextRound(); };
+            row.AddChild(nextBtn);
+        }
+        if (onResetChampionship != null)
+        {
+            var resetBtn = new Button { Text = "Reiniciar temporada", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            resetBtn.Pressed += () => { Pop(); onResetChampionship(); };
+            row.AddChild(resetBtn);
+        }
+        card.AddChild(row);
+
+        var closeBtn = new Button { Text = "Cerrar (Esc)" };
+        closeBtn.Pressed += Pop;
+        card.AddChild(closeBtn);
+        Push(backdrop, closeBtn);
+    }
+
+    public void ShowQualifyingGrid(IReadOnlyList<QualifyingResult> results, string circuitName, Action onStartRace, Action onMainMenu)
+    {
+        var playerRes = results.FirstOrDefault(r => r.IsPlayer);
+        string title = playerRes != null
+            ? $"PARRILLA DE SALIDA — CLASIFICAS P{playerRes.GridPosition}"
+            : "PARRILLA DE SALIDA — CLASIFICACIÓN";
+        var (backdrop, card) = CreateModal(title, $"{circuitName} · Resultados de Clasificación a 1 vuelta");
+
+        var lines = new List<string>(results.Count);
+        foreach (var r in results)
+        {
+            string tag = r.IsPlayer ? "  ◀ TÚ" : "";
+            lines.Add($"P{r.GridPosition:00}  {r.Code}  {r.DriverName,-18}  {F1Session.FormatLapTime(r.LapTimeSec)}{tag}");
+        }
+        var table = new Label
+        {
+            Text = string.Join("\n", lines),
+            AutowrapMode = TextServer.AutowrapMode.Off
+        };
+        table.AddThemeFontSizeOverride("font_size", 12);
+        card.AddChild(table);
+
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 8);
+        var goBtn = new Button { Text = "Largar Gran Premio (5 luces)", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        goBtn.Pressed += () => { ClearAll(); onStartRace(); };
+        var menuBtn = new Button { Text = "Menú principal", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        menuBtn.Pressed += onMainMenu;
+        row.AddChild(goBtn);
+        row.AddChild(menuBtn);
+        card.AddChild(row);
+
+        Push(backdrop, goBtn);
+    }
+
+    public void ShowSummary(RaceSummary summary, Action onRestart, Action onMainMenu, Action? onShowChampionship = null)
     {
         var (backdrop, card) = CreateModal(
             $"BANDERA A CUADROS — P{summary.PlayerPosition}",
             $"{summary.CircuitName} · {summary.TotalLaps} vueltas · Mejor Vuelta: {summary.FastestLapCode} ({F1Session.FormatLapTime(summary.FastestLapTime)})");
 
+        int earnedPts = ChampionshipState.PointsForPosition(summary.PlayerPosition);
+        string champBonus = summary.Mode == RaceMode.Campeonato ? $"  ·  Puntos GP: +{earnedPts}" : "";
         var stats = new Label
         {
             AutowrapMode = TextServer.AutowrapMode.Word,
             Text =
                 $"Tu mejor vuelta: {F1Session.FormatLapTime(summary.PlayerBestLap)}\n" +
-                $"Tiempo total: {F1Session.FormatLapTime(summary.PlayerTotalTime)}  ·  Paradas en boxes: {summary.PlayerPitStops}"
+                $"Tiempo total: {F1Session.FormatLapTime(summary.PlayerTotalTime)}  ·  Paradas en boxes: {summary.PlayerPitStops}{champBonus}"
         };
         stats.AddThemeFontSizeOverride("font_size", 14);
         card.AddChild(stats);
@@ -366,6 +531,13 @@ public partial class ScreenStackOverlays : Control
         };
         table.AddThemeFontSizeOverride("font_size", 12);
         card.AddChild(table);
+
+        if (onShowChampionship != null)
+        {
+            var champBtn = new Button { Text = "Ver Clasificación del Campeonato (24 GP)" };
+            champBtn.Pressed += onShowChampionship;
+            card.AddChild(champBtn);
+        }
 
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 8);

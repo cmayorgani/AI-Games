@@ -187,6 +187,16 @@ public partial class Main : Control
         else if (key.Keycode == Key.Key1) { _map.CurrentView = StationView.CicMap; GetViewport().SetInputAsHandled(); }
         else if (key.Keycode == Key.Key2) { _map.CurrentView = StationView.Waterfall; GetViewport().SetInputAsHandled(); }
         else if (key.Keycode == Key.Key3) { _map.CurrentView = StationView.Periscope; GetViewport().SetInputAsHandled(); }
+        else if (_map.CurrentView == StationView.Periscope && key.Keycode == Key.Left)
+        {
+            _session.SetPeriscopeBearing(_session.Player.PeriscopeBearingDeg - 5.0);
+            GetViewport().SetInputAsHandled();
+        }
+        else if (_map.CurrentView == StationView.Periscope && key.Keycode == Key.Right)
+        {
+            _session.SetPeriscopeBearing(_session.Player.PeriscopeBearingDeg + 5.0);
+            GetViewport().SetInputAsHandled();
+        }
         else if (key.Keycode == Key.M)
         {
             _settings.Muted = !_settings.Muted;

@@ -305,4 +305,99 @@ public class AtcCommandParserTests
         Assert.Contains("WARP", res.Message);
         Assert.Contains("F1", res.Message);
     }
+
+    [Fact]
+    public void GetAutocompleteSuggestions_MatchesCallsignsCommandsFixesAndRunways()
+    {
+        var (session, flight) = CreateSession("mnmg");
+        string prefix = flight.Callsign[..2];
+
+        var callsignHits = AtcCommandParser.GetAutocompleteSuggestions(prefix, session);
+        Assert.Contains(flight.Callsign, callsignHits);
+
+        var cmdHits = AtcCommandParser.GetAutocompleteSuggestions("HAN", session);
+        Assert.Contains("HANDOFF", cmdHits);
+
+        var fixHits = AtcCommandParser.GetAutocompleteSuggestions("DCT ", session);
+        Assert.NotEmpty(fixHits);
+        Assert.All(fixHits, id => Assert.NotNull(session.Airport.FindFix(id)));
+
+        var firstFix = session.Airport.Fixes.First();
+        var fixPrefixHits = AtcCommandParser.GetAutocompleteSuggestions($"DCT {firstFix.Id[..2]}", session);
+        Assert.Contains(firstFix.Id, fixPrefixHits);
+
+        var rwyHits = AtcCommandParser.GetAutocompleteSuggestions("ILS ", session);
+        Assert.NotEmpty(rwyHits);
+        Assert.Contains(session.UnlockedArrivalRunways[0], rwyHits);
+
+        var depRwyHits = AtcCommandParser.GetAutocompleteSuggestions("DESP ", session);
+        Assert.Contains(session.UnlockedDepartureRunways[0], depRwyHits);
+    }
+
+    [Fact]
+    public void Parse_AndExecute_ContactAndHandoffCommands()
+    {
+        var (session, _) = CreateSession("mnmg", TrafficFlowMode.Both, seed: 77);
+        var arrival = session.Flights.First(f => f.Role == FlightRole.Arrival);
+        Assert.True(arrival.NeedsContact);
+
+        int scoreBefore = session.Score;
+        var conRes = session.ExecuteTextCommand($"{arrival.Callsign} CONTACT", selectedFlight: null);
+        Assert.True(conRes.Accepted);
+        Assert.False(arrival.NeedsContact);
+        Assert.Equal(scoreBefore + 50, session.Score);
+
+        var conDup = session.ExecuteTextCommand($"{arrival.Callsign} CON", selectedFlight: null);
+        Assert.False(conDup.Accepted);
+
+        var dep = session.Flights.First(f => f.Role == FlightRole.Departure);
+        Assert.False(dep.NeedsHandoff);
+        var prematureHo = session.ExecuteTextCommand($"{dep.Callsign} HO", selectedFlight: null);
+        Assert.False(prematureHo.Accepted);
+
+        // Despegar y subir sobre FL160 para activar NeedsHandoff
+        var rwy = session.Airport.FindRunway(session.UnlockedDepartureRunways[0])!;
+        Assert.True(session.IssueCommand(dep, new TakeoffCommand(rwy.Id, rwy.HeadingMag, 18000)).Accepted);
+        dep.ApplyPendingCommand();
+        for (int i = 0; i < 6000 && !dep.NeedsHandoff && dep.IsActive; i++)
+        {
+            session.Step(0.1);
+        }
+
+        Assert.True(dep.NeedsHandoff);
+        int scoreBeforeHo = session.Score;
+        int depsBeforeHo = session.DeparturesCompleted;
+        var hoRes = session.ExecuteTextCommand($"{dep.Callsign} HANDOFF", selectedFlight: null);
+        Assert.True(hoRes.Accepted);
+        Assert.False(dep.NeedsHandoff);
+        Assert.False(dep.IsActive);
+        Assert.Equal(scoreBeforeHo + 100, session.Score);
+        Assert.Equal(depsBeforeHo + 1, session.DeparturesCompleted);
+    }
+
+    [Fact]
+    public void GetIlsWeatherAdvisories_DetectsCellOnFinalCorridorAndIgnoresFarCell()
+    {
+        var (session, _) = CreateSession("mnmg", TrafficFlowMode.ArrivalsOnly, seed: 12);
+        Assert.Empty(session.GetIlsWeatherAdvisories());
+
+        string rwyId = session.UnlockedArrivalRunways[0];
+        var rwy = session.Airport.FindRunway(rwyId)!;
+        var threshold = session.Projection.ToLocalNm(rwy.ThresholdCoordinate);
+        double trueFinal = Vector2.NormalizeDegrees(rwy.HeadingMag + session.Projection.MagneticVariation);
+        var reciprocal = Vector2.FromHeading(Vector2.NormalizeDegrees(trueFinal + 180.0));
+
+        // Célula lejana fuera del corredor
+        session.AddWeatherCellForTest(new WeatherCell("WXFAR", threshold + Vector2.FromHeading(trueFinal, 15.0), 2.0, WeatherIntensity.Moderada, Vector2.Zero));
+        Assert.Empty(session.GetIlsWeatherAdvisories());
+
+        // Célula a 5 NM sobre el corredor final ILS
+        var cellOnFinal = threshold + reciprocal * 5.0;
+        session.AddWeatherCellForTest(new WeatherCell("WXILS", cellOnFinal, 2.5, WeatherIntensity.Severa, Vector2.Zero));
+        var advisories = session.GetIlsWeatherAdvisories();
+        Assert.Single(advisories);
+        Assert.Contains(rwyId, advisories[0]);
+        Assert.Contains("WXILS", advisories[0]);
+        Assert.Contains("SEVERA", advisories[0]);
+    }
 }

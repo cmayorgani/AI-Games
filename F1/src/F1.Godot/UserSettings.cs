@@ -1,4 +1,5 @@
 using System;
+using F1.Simulation;
 using Godot;
 
 namespace F1.GodotUi;
@@ -7,7 +8,8 @@ public enum CameraViewMode
 {
     Arcade3D = 0,
     Arcade2D = 1,
-    MapaCircuito = 2
+    MapaCircuito = 2,
+    TopDown2DRacing = 3
 }
 
 public sealed class UserSettings
@@ -21,6 +23,8 @@ public sealed class UserSettings
     public bool Muted { get; set; }
     public bool ShowRacingLine { get; set; } = true;
     public CameraViewMode CameraMode { get; set; } = CameraViewMode.Arcade3D;
+    public WeatherCondition PreferredWeather { get; set; } = WeatherCondition.Dry;
+    public string ChampionshipJson { get; set; } = "";
 
     public static UserSettings Load()
     {
@@ -43,7 +47,13 @@ public sealed class UserSettings
                 }
                 settings.ReducedMotion = (bool)cfg.GetValue("display", "reduced_motion", false);
                 settings.ShowRacingLine = (bool)cfg.GetValue("display", "show_racing_line", true);
+                int weather = (int)cfg.GetValue("display", "preferred_weather", (int)WeatherCondition.Dry);
+                if (Enum.IsDefined(typeof(WeatherCondition), weather))
+                {
+                    settings.PreferredWeather = (WeatherCondition)weather;
+                }
                 settings.Muted = (bool)cfg.GetValue("audio", "muted", false);
+                settings.ChampionshipJson = (string)cfg.GetValue("championship", "state_json", "");
             }
         }
         catch
@@ -52,6 +62,14 @@ public sealed class UserSettings
         }
 
         return settings;
+    }
+
+    public ChampionshipState LoadChampionship() => ChampionshipState.Deserialize(ChampionshipJson);
+
+    public void SaveChampionship(ChampionshipState state)
+    {
+        ChampionshipJson = state.Serialize();
+        Save();
     }
 
     public void Save()
@@ -64,7 +82,9 @@ public sealed class UserSettings
             cfg.SetValue("display", "camera_mode", (int)CameraMode);
             cfg.SetValue("display", "reduced_motion", ReducedMotion);
             cfg.SetValue("display", "show_racing_line", ShowRacingLine);
+            cfg.SetValue("display", "preferred_weather", (int)PreferredWeather);
             cfg.SetValue("audio", "muted", Muted);
+            cfg.SetValue("championship", "state_json", ChampionshipJson ?? "");
             cfg.Save(SettingsPath);
         }
         catch

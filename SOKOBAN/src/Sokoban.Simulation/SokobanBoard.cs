@@ -9,6 +9,7 @@ public sealed class SokobanBoard
     public int Width { get; }
     public int Height { get; }
     public GridPos Player { get; set; }
+    public int PlayerCount { get; private set; }
     public Direction Facing { get; set; } = Direction.Right;
 
     public IReadOnlyCollection<GridPos> Goals => _goals;
@@ -40,7 +41,7 @@ public sealed class SokobanBoard
 
         var tiles = new TileKind[width, height];
         var board = new SokobanBoard(tiles, width, height);
-        bool playerFound = false;
+        int playerCount = 0;
 
         for (int y = 0; y < height; y++)
         {
@@ -70,13 +71,13 @@ public sealed class SokobanBoard
                     case '@':
                         tiles[x, y] = TileKind.Floor;
                         board.Player = pos;
-                        playerFound = true;
+                        playerCount++;
                         break;
                     case '+':
                         tiles[x, y] = TileKind.Goal;
                         board._goals.Add(pos);
                         board.Player = pos;
-                        playerFound = true;
+                        playerCount++;
                         break;
                     case ' ':
                     case '-':
@@ -89,11 +90,12 @@ public sealed class SokobanBoard
             }
         }
 
-        if (!playerFound)
+        if (playerCount == 0)
         {
             throw new FormatException("Sokoban level must contain a player ('@' or '+').");
         }
 
+        board.PlayerCount = playerCount;
         MarkExteriorVoid(board);
         return board;
     }

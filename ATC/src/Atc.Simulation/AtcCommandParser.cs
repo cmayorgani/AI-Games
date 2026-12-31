@@ -8,7 +8,9 @@ public sealed record AtcCommandParseResult(
     IReadOnlyList<FlightCommand> Commands,
     bool CorrectReadback,
     int? SwitchConfigIndex,
-    string Message);
+    string Message,
+    bool AcknowledgeContact = false,
+    bool PerformHandoff = false);
 
 public sealed record TextCommandExecutionResult(
     bool Accepted,
@@ -36,8 +38,117 @@ public static class AtcCommandParser
         "ID", "IDENT",
         "CANCEL", "CXL",
         "FIX", "CORREGIR", "READBACK",
+        "CFG", "CONFIG",
+        "CON", "CONTACT",
+        "HO", "HANDOFF"
+    };
+
+    private static readonly string[] CanonicalAutocompleteCommands =
+    {
+        "A", "ALT", "FL", "CLIMB", "DESC",
+        "H", "HDG", "L", "R", "IZQ", "DER",
+        "S", "SPD", "VEL",
+        "DCT", "DIR", "HOLD",
+        "ILS", "APP",
+        "TO", "DESP", "DEP",
+        "GA", "GOAROUND",
+        "SQ", "SQUAWK", "ID", "IDENT",
+        "CANCEL", "CXL",
+        "FIX", "CORREGIR", "READBACK",
+        "CON", "CONTACT",
+        "HO", "HANDOFF",
         "CFG", "CONFIG"
     };
+
+    public static IReadOnlyList<string> GetAutocompleteSuggestions(string rawInput, AtcSession session)
+    {
+        string input = rawInput ?? "";
+        bool endsWithSpace = input.Length > 0 && char.IsWhiteSpace(input[^1]);
+        string[] tokens = input
+            .Split(new[] { ' ', '\t', ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        string prefix = endsWithSpace || tokens.Length == 0 ? "" : tokens[^1];
+        string? prevToken = endsWithSpace
+            ? (tokens.Length > 0 ? tokens[^1].ToUpperInvariant() : null)
+            : (tokens.Length > 1 ? tokens[^2].ToUpperInvariant() : null);
+
+        var candidates = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void AddIfMatch(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return;
+            }
+            if ((string.IsNullOrEmpty(prefix) || value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                && seen.Add(value))
+            {
+                candidates.Add(value);
+            }
+        }
+
+        if (prevToken is "DCT" or "D" or "DIR" or "HOLD")
+        {
+            foreach (var fix in session.Airport.Fixes
+                .OrderByDescending(f => f.IsVor ? 1 : 0)
+                .ThenBy(f => f.Id, StringComparer.OrdinalIgnoreCase))
+            {
+                AddIfMatch(fix.Id);
+            }
+            return candidates;
+        }
+
+        if (prevToken is "ILS" or "APP" or "TO" or "DESP" or "DEP")
+        {
+            bool forArrival = prevToken is "ILS" or "APP";
+            var preferred = forArrival ? session.UnlockedArrivalRunways : session.UnlockedDepartureRunways;
+            foreach (var rwyId in preferred)
+            {
+                AddIfMatch(rwyId);
+            }
+            foreach (var rwy in session.Airport.Runways.OrderBy(r => r.Id, StringComparer.OrdinalIgnoreCase))
+            {
+                AddIfMatch(rwy.Id);
+            }
+            return candidates;
+        }
+
+        bool isFirstToken = prevToken == null;
+        if (isFirstToken)
+        {
+            foreach (var flight in session.Flights.Where(f => f.IsActive).OrderBy(f => f.Callsign, StringComparer.OrdinalIgnoreCase))
+            {
+                AddIfMatch(flight.Callsign);
+            }
+            foreach (var cmd in CanonicalAutocompleteCommands)
+            {
+                AddIfMatch(cmd);
+            }
+            return candidates;
+        }
+
+        foreach (var cmd in CanonicalAutocompleteCommands)
+        {
+            AddIfMatch(cmd);
+        }
+
+        if (!string.IsNullOrEmpty(prefix))
+        {
+            foreach (var fix in session.Airport.Fixes
+                .OrderByDescending(f => f.IsVor ? 1 : 0)
+                .ThenBy(f => f.Id, StringComparer.OrdinalIgnoreCase))
+            {
+                AddIfMatch(fix.Id);
+            }
+            foreach (var rwy in session.Airport.Runways.OrderBy(r => r.Id, StringComparer.OrdinalIgnoreCase))
+            {
+                AddIfMatch(rwy.Id);
+            }
+        }
+
+        return candidates;
+    }
 
     public static AtcCommandParseResult Parse(string rawInput, AtcSession session, Flight? selectedFlight)
     {
@@ -129,6 +240,8 @@ public static class AtcCommandParser
         var commands = new List<FlightCommand>();
         var summaryParts = new List<string>();
         bool correctReadback = false;
+        bool acknowledgeContact = false;
+        bool performHandoff = false;
         double currentTargetHeading = target.TargetHeadingDegrees;
 
         while (index < tokens.Length)
@@ -398,13 +511,25 @@ public static class AtcCommandParser
                     summaryParts.Add("FIX");
                     break;
 
+                case "CON":
+                case "CONTACT":
+                    acknowledgeContact = true;
+                    summaryParts.Add("CON");
+                    break;
+
+                case "HO":
+                case "HANDOFF":
+                    performHandoff = true;
+                    summaryParts.Add("HO");
+                    break;
+
                 default:
                     return Fail(target, $"Comando no reconocido: '{rawCmd}'. Pulsa F1 para ver la guía de comandos.");
             }
         }
 
         string msg = $"{target.Callsign}: {string.Join(" · ", summaryParts)}";
-        return new AtcCommandParseResult(true, target, commands, correctReadback, SwitchConfigIndex: null, msg);
+        return new AtcCommandParseResult(true, target, commands, correctReadback, SwitchConfigIndex: null, msg, acknowledgeContact, performHandoff);
     }
 
     private static bool IsCommandToken(string upper)

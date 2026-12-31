@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="72%">
+      <stop offset="0%" stop-color="#141826"/>
+      <stop offset="100%" stop-color="#07090F"/>
+    </radialGradient>
+    <radialGradient id="ballGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="45%" stop-color="#00F5D4" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#00F5D4" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="44" fill="url(#bg)" stroke="#00F5D4" stroke-width="8"/>
+  <!-- Dashed center line -->
+  <g stroke="#334155" stroke-width="6" stroke-linecap="round" stroke-dasharray="12 16">
+    <line x1="128" y1="36" x2="128" y2="220"/>
+  </g>
+  <!-- Retro scoreboard hints -->
+  <rect x="70" y="34" width="26" height="8" rx="2" fill="#00F5D4" opacity="0.85"/>
+  <rect x="70" y="34" width="8" height="32" rx="2" fill="#00F5D4" opacity="0.85"/>
+  <rect x="88" y="34" width="8" height="32" rx="2" fill="#00F5D4" opacity="0.85"/>
+  <rect x="70" y="58" width="26" height="8" rx="2" fill="#00F5D4" opacity="0.85"/>
+  <rect x="160" y="34" width="26" height="8" rx="2" fill="#FF2A85" opacity="0.85"/>
+  <rect x="178" y="34" width="8" height="32" rx="2" fill="#FF2A85" opacity="0.85"/>
+  <rect x="160" y="58" width="26" height="8" rx="2" fill="#FF2A85" opacity="0.85"/>
+  <!-- Curved trail showing English spin -->
+  <path d="M 56 146 Q 112 114 156 124" fill="none" stroke="#00F5D4" stroke-width="7" stroke-linecap="round" opacity="0.45"/>
+  <path d="M 86 132 Q 124 118 156 124" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
+  <!-- Ball -->
+  <circle cx="158" cy="124" r="34" fill="url(#ballGlow)"/>
+  <circle cx="158" cy="124" r="14" fill="#FFFFFF"/>
+  <!-- Paddles -->
+  <rect x="34" y="106" width="16" height="82" rx="6" fill="#00F5D4"/>
+  <rect x="206" y="74" width="16" height="82" rx="6" fill="#FF2A85"/>
+</svg>

@@ -406,4 +406,127 @@ public sealed class TetrisSimulationTests
         Assert.Equal(s1.Active?.Col, s2.Active?.Col);
         Assert.Equal(s1.Active?.Row, s2.Active?.Row);
     }
+
+    [Fact]
+    public void Rotate180_TurnsHalfRotationAndUsesBasicKicks()
+    {
+        var session = new TetrisSession(new TetrisConfig { Seed = 301 });
+        session.DebugClearBoard();
+        session.DebugSpawnPiece(TetrominoType.T, col: 3, visibleRow: 5, rotation: 0);
+
+        Assert.True(session.TryRotate180());
+        Assert.Equal(2, session.Active!.Rotation);
+
+        // Via input struct
+        session.Step(0.016, new TetrisActionInput(Rotate180: true));
+        Assert.Equal(0, session.Active!.Rotation);
+
+        // Floor kick (0, -1): T at bottom row rotation 1 -> rotating 180 or blocked cleanly
+        session.DebugClearBoard();
+        session.DebugSpawnPiece(TetrominoType.T, col: 3, visibleRow: 17, rotation: 0);
+        session.DebugSetCell(4, 19, TetrominoType.J);
+        Assert.True(session.TryRotate180());
+        Assert.Equal(2, session.Active!.Rotation);
+    }
+
+    [Fact]
+    public void GarbageLines_HaveExactlyOneHolePerRowAndOffsetWithAttack()
+    {
+        var session = new TetrisSession(new TetrisConfig { Mode = TetrisMode.Versus2P, Seed = 401 });
+        session.DebugClearBoard();
+        session.AddGarbageLines(3);
+
+        for (int r = 17; r <= 19; r++)
+        {
+            int holes = 0;
+            for (int c = 0; c < TetrisSession.Columns; c++)
+            {
+                if (!session.DebugGetCell(c, r).HasValue)
+                {
+                    holes++;
+                }
+                else
+                {
+                    Assert.True(session.DebugIsGarbageCell(c, r));
+                }
+            }
+            Assert.Equal(1, holes);
+        }
+
+        // Queue 3 garbage, clear a Tetris (attack = 4): cancels 3 and sends 1
+        session.DebugClearBoard();
+        session.QueueGarbage(3);
+        Assert.Equal(3, session.PendingGarbage);
+
+        for (int r = 16; r <= 19; r++) FillRow(session, r, skipCol: 4);
+        session.DebugSpawnPiece(TetrominoType.I, col: 2, visibleRow: 16, rotation: 1);
+        session.PerformHardDrop();
+        ClearAnim(session);
+
+        Assert.Equal(0, session.PendingGarbage);
+        Assert.Equal(4, session.AttackSent);
+        Assert.Equal(1, session.ConsumeOutgoingAttack());
+        Assert.Equal(0, session.ConsumeOutgoingAttack());
+    }
+
+    [Fact]
+    public void AttackCalculation_MatchesDoubleTripleTetrisTSpinB2BCombo()
+    {
+        Assert.Equal(0, TetrisSession.CalculateAttack(1, isTSpin: false, wasBackToBack: false, combo: 0));
+        Assert.Equal(1, TetrisSession.CalculateAttack(2, isTSpin: false, wasBackToBack: false, combo: 0));
+        Assert.Equal(2, TetrisSession.CalculateAttack(3, isTSpin: false, wasBackToBack: false, combo: 0));
+        Assert.Equal(4, TetrisSession.CalculateAttack(4, isTSpin: false, wasBackToBack: false, combo: 0));
+        Assert.Equal(5, TetrisSession.CalculateAttack(4, isTSpin: false, wasBackToBack: true, combo: 0));
+        Assert.Equal(2, TetrisSession.CalculateAttack(1, isTSpin: true, wasBackToBack: false, combo: 0));
+        Assert.Equal(4, TetrisSession.CalculateAttack(2, isTSpin: true, wasBackToBack: false, combo: 0));
+        Assert.Equal(6, TetrisSession.CalculateAttack(3, isTSpin: true, wasBackToBack: false, combo: 0));
+        Assert.Equal(7, TetrisSession.CalculateAttack(3, isTSpin: true, wasBackToBack: true, combo: 0));
+        Assert.Equal(2, TetrisSession.CalculateAttack(2, isTSpin: false, wasBackToBack: false, combo: 1));
+    }
+
+    [Fact]
+    public void PpsAndApm_ExposeAccurateMetricsInSnapshot()
+    {
+        var session = new TetrisSession(new TetrisConfig { Seed = 501 });
+        session.DebugClearBoard();
+        session.Step(4.0);
+
+        for (int r = 16; r <= 19; r++) FillRow(session, r, skipCol: 4);
+        session.DebugSpawnPiece(TetrominoType.I, col: 2, visibleRow: 16, rotation: 1);
+        session.PerformHardDrop();
+        ClearAnim(session);
+
+        session.DebugSpawnPiece(TetrominoType.O, col: 0, visibleRow: 0);
+        session.PerformHardDrop();
+
+        var snap = session.GetSnapshot();
+        Assert.Equal(2, snap.PiecesPlaced);
+        Assert.Equal(4, snap.AttackSent);
+        Assert.Equal(2.0 / Math.Max(0.5, snap.ElapsedSeconds), snap.PiecesPerSecond, precision: 4);
+        Assert.Equal(4.0 * 60.0 / Math.Max(1.0, snap.ElapsedSeconds), snap.AttackPerMinute, precision: 4);
+    }
+
+    [Fact]
+    public void Versus2P_DeclaresVictoryWhenOpponentCollapses()
+    {
+        var p1 = new TetrisSession(new TetrisConfig { Mode = TetrisMode.Versus2P, Seed = 601 });
+        var p2 = new TetrisSession(new TetrisConfig { Mode = TetrisMode.Versus2P, Seed = 601 });
+        p1.DebugClearBoard();
+        p2.DebugClearBoard();
+
+        // P2 fills near top and receives garbage overflow
+        for (int r = 0; r < 10; r++) FillRow(p2, r, skipCol: 0);
+        p2.QueueGarbage(12);
+        p2.PerformHardDrop(); // locks with 0 clears, applies queued garbage -> overflow
+
+        if (p2.Phase == GamePhase.GameOver && p1.Phase == GamePhase.Playing)
+        {
+            p1.DeclareVersusVictory("¡Gana J1! J2 ha colapsado");
+        }
+
+        Assert.Equal(GamePhase.GameOver, p2.Phase);
+        Assert.Equal(GamePhase.Victory, p1.Phase);
+        Assert.True(p1.GetSummary().IsVictory);
+        Assert.False(p2.GetSummary().IsVictory);
+    }
 }

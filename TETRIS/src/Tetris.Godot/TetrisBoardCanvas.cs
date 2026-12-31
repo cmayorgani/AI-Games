@@ -11,6 +11,8 @@ public partial class TetrisBoardCanvas : Control
 {
     private TetrisPalette _palette = GameTheme.NeonArcade;
     private TetrisSnapshot? _snapshot;
+    private TetrisSnapshot? _snapshot2;
+    private bool _isVersus;
     private bool _showGhost = true;
     private bool _showPatterns = true;
     private bool _reducedMotion;
@@ -41,13 +43,29 @@ public partial class TetrisBoardCanvas : Control
 
     public void UpdateSnapshot(TetrisSnapshot snapshot)
     {
+        _isVersus = false;
         _snapshot = snapshot;
+        _snapshot2 = null;
+        QueueRedraw();
+    }
+
+    public void UpdateVersusSnapshots(TetrisSnapshot p1, TetrisSnapshot p2)
+    {
+        _isVersus = true;
+        _snapshot = p1;
+        _snapshot2 = p2;
         QueueRedraw();
     }
 
     public override void _Draw()
     {
         DrawRect(new Rect2(GodotVec2.Zero, Size), _palette.Bg, filled: true);
+
+        if (_isVersus && _snapshot != null && _snapshot2 != null)
+        {
+            DrawVersusLayout(_snapshot, _snapshot2);
+            return;
+        }
 
         const int cols = TetrisSession.Columns;
         const int rows = TetrisSession.VisibleRows;
@@ -74,11 +92,167 @@ public partial class TetrisBoardCanvas : Control
         var rightRect = new Rect2(boardRect.End.X + gap, originY, sideW, boardH);
 
         DrawSidePanelLeft(leftRect, cell);
-        DrawBoard(boardRect, cell, cols, rows);
+        if (_snapshot != null)
+        {
+            DrawGarbageBar(new Rect2(boardRect.Position.X - Math.Max(8f, cell * 0.42f) - 4f, boardRect.Position.Y, Math.Max(8f, cell * 0.42f), boardH), _snapshot.PendingGarbage, rows);
+        }
+        DrawBoard(boardRect, cell, cols, rows, _snapshot);
         DrawSidePanelRight(rightRect, cell);
     }
 
-    private void DrawBoard(Rect2 boardRect, float cell, int cols, int rows)
+    private void DrawVersusLayout(TetrisSnapshot p1, TetrisSnapshot p2)
+    {
+        const int cols = TetrisSession.Columns;
+        const int rows = TetrisSession.VisibleRows;
+        float margin = 14f;
+        float headerUnits = 1.15f;
+        float sideUnits = 4.1f;
+        float barUnits = 0.5f;
+        float innerGapUnits = 0.35f;
+        float playerWidthUnits = sideUnits + innerGapUnits + barUnits + innerGapUnits + cols;
+        float centerGapUnits = 1.4f;
+        float totalWidthUnits = (playerWidthUnits * 2f) + centerGapUnits;
+        float totalHeightUnits = rows + headerUnits;
+
+        float maxCellH = Math.Max(10f, (Size.Y - (margin * 2f)) / totalHeightUnits);
+        float maxCellW = Math.Max(10f, (Size.X - (margin * 2f)) / totalWidthUnits);
+        float cell = Math.Min(maxCellH, maxCellW);
+
+        float boardW = cell * cols;
+        float boardH = cell * rows;
+        float sideW = cell * sideUnits;
+        float barW = Math.Max(8f, cell * barUnits);
+        float innerGap = cell * innerGapUnits;
+        float centerGap = cell * centerGapUnits;
+        float headerH = cell * headerUnits;
+        float totalPlayerW = sideW + innerGap + barW + innerGap + boardW;
+        float totalW = (totalPlayerW * 2f) + centerGap;
+
+        float originX = (Size.X - totalW) * 0.5f;
+        float boardY = ((Size.Y - (boardH + headerH)) * 0.5f) + headerH;
+
+        // P1: Side | Bar | Board
+        float p1SideX = originX;
+        float p1BarX = p1SideX + sideW + innerGap;
+        float p1BoardX = p1BarX + barW + innerGap;
+        DrawVersusPlayerHeader(new Rect2(p1SideX, boardY - headerH, totalPlayerW, headerH - 4f), "J1 · A/D/S/W · Esp · Q/E/C", p1, cell);
+        DrawVersusSidePanel(new Rect2(p1SideX, boardY, sideW, boardH), p1, cell);
+        DrawGarbageBar(new Rect2(p1BarX, boardY, barW, boardH), p1.PendingGarbage, rows);
+        DrawBoard(new Rect2(p1BoardX, boardY, boardW, boardH), cell, cols, rows, p1);
+
+        // Separador central
+        float divX = originX + totalPlayerW + (centerGap * 0.5f);
+        DrawLine(new GodotVec2(divX, boardY - headerH + 6f), new GodotVec2(divX, boardY + boardH), _palette.Border, 1.5f);
+
+        // P2: Board | Bar | Side
+        float p2BoardX = originX + totalPlayerW + centerGap;
+        float p2BarX = p2BoardX + boardW + innerGap;
+        float p2SideX = p2BarX + barW + innerGap;
+        DrawVersusPlayerHeader(new Rect2(p2BoardX, boardY - headerH, totalPlayerW, headerH - 4f), "J2 · ←/→/↓/↑ · Enter · K/L/Shift", p2, cell);
+        DrawBoard(new Rect2(p2BoardX, boardY, boardW, boardH), cell, cols, rows, p2);
+        DrawGarbageBar(new Rect2(p2BarX, boardY, barW, boardH), p2.PendingGarbage, rows);
+        DrawVersusSidePanel(new Rect2(p2SideX, boardY, sideW, boardH), p2, cell);
+    }
+
+    private void DrawVersusPlayerHeader(Rect2 rect, string label, TetrisSnapshot snap, float cell)
+    {
+        Font? font = ThemeDB.FallbackFont;
+        if (font == null)
+        {
+            return;
+        }
+        int fs = (int)Mathf.Clamp(cell * 0.50f, 11f, 20f);
+        Color col = snap.Phase == GamePhase.Victory
+            ? _palette.Success
+            : snap.Phase == GamePhase.GameOver
+                ? _palette.Danger
+                : _palette.Accent;
+        string stateTag = snap.Phase switch
+        {
+            GamePhase.Victory => " · ¡GANADOR!",
+            GamePhase.GameOver => " · COLAPSO",
+            _ => ""
+        };
+        DrawString(font, new GodotVec2(rect.Position.X, rect.End.Y - 4f), label + stateTag, HorizontalAlignment.Center, rect.Size.X, fs, col);
+    }
+
+    private void DrawVersusSidePanel(Rect2 rect, TetrisSnapshot snap, float cell)
+    {
+        Font? font = ThemeDB.FallbackFont;
+        int titleSize = (int)Mathf.Clamp(cell * 0.42f, 10f, 16f);
+        int valueSize = (int)Mathf.Clamp(cell * 0.54f, 11f, 20f);
+
+        float holdH = cell * 3.4f;
+        var holdBox = new Rect2(rect.Position.X, rect.Position.Y, rect.Size.X, holdH);
+        DrawRect(holdBox, _palette.Surface, filled: true);
+        DrawRect(holdBox, _palette.Border, filled: false, width: 1.5f);
+        if (font != null)
+        {
+            DrawString(font, new GodotVec2(holdBox.Position.X, holdBox.Position.Y + titleSize + 5f), "HOLD", HorizontalAlignment.Center, holdBox.Size.X, titleSize, _palette.Accent);
+        }
+        if (snap.HoldPiece is TetrominoType held)
+        {
+            float alpha = snap.CanHold ? 1f : 0.42f;
+            DrawMiniPiece(new Rect2(holdBox.Position.X + 4f, holdBox.Position.Y + titleSize + 8f, holdBox.Size.X - 8f, holdBox.Size.Y - titleSize - 12f), held, cell * 0.58f, alpha);
+        }
+
+        float nextTop = holdBox.End.Y + (cell * 0.35f);
+        float nextH = cell * 7.2f;
+        var nextBox = new Rect2(rect.Position.X, nextTop, rect.Size.X, nextH);
+        DrawRect(nextBox, _palette.Surface, filled: true);
+        DrawRect(nextBox, _palette.Border, filled: false, width: 1.5f);
+        if (font != null)
+        {
+            DrawString(font, new GodotVec2(nextBox.Position.X, nextBox.Position.Y + titleSize + 5f), "NEXT", HorizontalAlignment.Center, nextBox.Size.X, titleSize, _palette.Accent);
+        }
+        float slotTop = nextBox.Position.Y + titleSize + 10f;
+        int showCount = Math.Min(3, snap.NextQueue.Count);
+        float slotH = (nextBox.Size.Y - titleSize - 14f) / 3f;
+        for (int i = 0; i < showCount; i++)
+        {
+            var slot = new Rect2(nextBox.Position.X + 4f, slotTop + (i * slotH), nextBox.Size.X - 8f, slotH);
+            DrawMiniPiece(slot, snap.NextQueue[i], Math.Min(cell * 0.54f, slotH * 0.34f), 1f);
+        }
+
+        float statsTop = nextBox.End.Y + (cell * 0.35f);
+        var statsBox = new Rect2(rect.Position.X, statsTop, rect.Size.X, rect.End.Y - statsTop);
+        DrawRect(statsBox, _palette.Surface, filled: true);
+        DrawRect(statsBox, _palette.Border, filled: false, width: 1.5f);
+        if (font != null)
+        {
+            float y = statsBox.Position.Y + titleSize + 6f;
+            float step = (titleSize + valueSize) * 0.96f;
+            DrawStat(font, statsBox, ref y, step, titleSize, valueSize, "PTS", $"{snap.Score:N0}", _palette.Accent);
+            DrawStat(font, statsBox, ref y, step, titleSize, valueSize, "LÍN / ATK", $"{snap.Lines} / {snap.AttackSent}", _palette.Text);
+            DrawStat(font, statsBox, ref y, step, titleSize, valueSize, "PPS", $"{snap.PiecesPerSecond:0.00}", _palette.Success);
+            DrawStat(font, statsBox, ref y, step, titleSize, valueSize, "APM", $"{snap.AttackPerMinute:0.0}", _palette.Danger);
+        }
+    }
+
+    private void DrawGarbageBar(Rect2 barRect, int pendingGarbage, int maxRows)
+    {
+        DrawRect(barRect, _palette.Surface, filled: true);
+        DrawRect(barRect, _palette.Border, filled: false, width: 1.2f);
+        if (pendingGarbage <= 0)
+        {
+            return;
+        }
+
+        float ratio = Mathf.Clamp((float)pendingGarbage / Math.Max(1, maxRows), 0f, 1f);
+        float fillH = barRect.Size.Y * ratio;
+        var fillRect = new Rect2(barRect.Position.X + 1.5f, barRect.End.Y - fillH + 1.5f, Math.Max(1f, barRect.Size.X - 3f), Math.Max(2f, fillH - 3f));
+        Color barCol = pendingGarbage >= 8 ? _palette.Danger.Lightened(0.15f) : _palette.Danger;
+        DrawRect(fillRect, barCol, filled: true);
+
+        Font? font = ThemeDB.FallbackFont;
+        if (font != null && barRect.Size.X >= 10f)
+        {
+            int fs = (int)Mathf.Clamp(barRect.Size.X * 0.72f, 9f, 14f);
+            DrawString(font, new GodotVec2(barRect.Position.X - 2f, barRect.Position.Y - 4f), $"+{pendingGarbage}", HorizontalAlignment.Center, barRect.Size.X + 4f, fs, _palette.Danger);
+        }
+    }
+
+    private void DrawBoard(Rect2 boardRect, float cell, int cols, int rows, TetrisSnapshot? snapshot)
     {
         DrawRect(boardRect, _palette.Surface, filled: true);
 
@@ -94,9 +268,9 @@ public partial class TetrisBoardCanvas : Control
             DrawLine(new GodotVec2(boardRect.Position.X, y), new GodotVec2(boardRect.End.X, y), _palette.GridLine, 1f);
         }
 
-        if (_snapshot != null)
+        if (snapshot != null)
         {
-            var clearingSet = _snapshot.ClearingRows.Count > 0 ? _snapshot.ClearingRows.ToHashSet() : null;
+            var clearingSet = snapshot.ClearingRows.Count > 0 ? snapshot.ClearingRows.ToHashSet() : null;
 
             // Bloques fijados
             for (int r = 0; r < rows; r++)
@@ -104,17 +278,23 @@ public partial class TetrisBoardCanvas : Control
                 bool isClearing = clearingSet != null && clearingSet.Contains(r);
                 for (int c = 0; c < cols; c++)
                 {
-                    var piece = _snapshot.VisibleBoard[(r * cols) + c];
+                    int idx = (r * cols) + c;
+                    var piece = snapshot.VisibleBoard[idx];
                     if (!piece.HasValue)
                     {
                         continue;
                     }
 
+                    bool isGarbage = snapshot.VisibleGarbage != null && idx < snapshot.VisibleGarbage.Length && snapshot.VisibleGarbage[idx];
                     var rect = new Rect2(boardRect.Position.X + (c * cell), boardRect.Position.Y + (r * cell), cell, cell);
                     if (isClearing)
                     {
                         Color flash = _reducedMotion ? _palette.Accent : Colors.White;
                         DrawRect(rect.Grow(-1f), flash, filled: true);
+                    }
+                    else if (isGarbage)
+                    {
+                        DrawGarbageBlock(rect, cell);
                     }
                     else
                     {
@@ -124,12 +304,12 @@ public partial class TetrisBoardCanvas : Control
             }
 
             // Ghost piece
-            if (_showGhost && _snapshot.Active != null && _snapshot.Phase == GamePhase.Playing)
+            if (_showGhost && snapshot.Active != null && snapshot.Phase == GamePhase.Playing)
             {
-                Color ghostCol = _palette.GetPieceColor(_snapshot.Active.Type);
+                Color ghostCol = _palette.GetPieceColor(snapshot.Active.Type);
                 ghostCol = new Color(ghostCol.R, ghostCol.G, ghostCol.B, 0.22f);
                 Color ghostBorder = new Color(_palette.GhostColor.R, _palette.GhostColor.G, _palette.GhostColor.B, 0.65f);
-                foreach (var cellPos in _snapshot.GhostCells)
+                foreach (var cellPos in snapshot.GhostCells)
                 {
                     if (cellPos.Row < 0 || cellPos.Row >= rows)
                     {
@@ -142,26 +322,26 @@ public partial class TetrisBoardCanvas : Control
             }
 
             // Pieza activa
-            if (_snapshot.Active != null)
+            if (snapshot.Active != null)
             {
-                foreach (var cellPos in _snapshot.ActiveCells)
+                foreach (var cellPos in snapshot.ActiveCells)
                 {
                     if (cellPos.Row < 0 || cellPos.Row >= rows)
                     {
                         continue;
                     }
                     var rect = new Rect2(boardRect.Position.X + (cellPos.Col * cell), boardRect.Position.Y + (cellPos.Row * cell), cell, cell);
-                    DrawBlock(rect, _snapshot.Active.Type, cell, alpha: 1f);
+                    DrawBlock(rect, snapshot.Active.Type, cell, alpha: 1f);
                 }
             }
 
             // Cartel flotante (TETRIS!, T-SPIN!, COMBO, PERFECT CLEAR!)
-            if (!string.IsNullOrEmpty(_snapshot.CalloutText) && _snapshot.CalloutTimer > 0.0)
+            if (!string.IsNullOrEmpty(snapshot.CalloutText) && snapshot.CalloutTimer > 0.0)
             {
                 Font? font = ThemeDB.FallbackFont;
                 if (font != null)
                 {
-                    float alpha = _reducedMotion ? 1f : Mathf.Clamp((float)(_snapshot.CalloutTimer / 0.6), 0f, 1f);
+                    float alpha = _reducedMotion ? 1f : Mathf.Clamp((float)(snapshot.CalloutTimer / 0.6), 0f, 1f);
                     int fSize = (int)Mathf.Clamp(cell * 0.72f, 14f, 34f);
                     float bannerY = boardRect.Position.Y + (boardRect.Size.Y * 0.36f);
                     var bgRect = new Rect2(boardRect.Position.X + 8f, bannerY - fSize - 8f, boardRect.Size.X - 16f, fSize + 22f);
@@ -170,7 +350,7 @@ public partial class TetrisBoardCanvas : Control
                     DrawString(
                         font,
                         new GodotVec2(bgRect.Position.X, bannerY + 4f),
-                        _snapshot.CalloutText,
+                        snapshot.CalloutText,
                         HorizontalAlignment.Center,
                         bgRect.Size.X,
                         fSize,
@@ -180,6 +360,25 @@ public partial class TetrisBoardCanvas : Control
         }
 
         DrawRect(boardRect, _palette.Border, filled: false, width: 2.5f);
+    }
+
+    private void DrawGarbageBlock(Rect2 rect, float cell)
+    {
+        Color baseColor = _palette.Id == TetrisPaletteId.AltoContraste ? new Color("#777777") : new Color("#64748B");
+        var inner = rect.Grow(-1f);
+        DrawRect(inner, baseColor, filled: true);
+        Color hi = new Color(1f, 1f, 1f, 0.22f);
+        Color lo = new Color(0f, 0f, 0f, 0.45f);
+        float bev = Math.Max(1.2f, cell * 0.1f);
+        DrawLine(inner.Position, new GodotVec2(inner.End.X, inner.Position.Y), hi, bev);
+        DrawLine(inner.Position, new GodotVec2(inner.Position.X, inner.End.Y), hi, bev);
+        DrawLine(new GodotVec2(inner.Position.X, inner.End.Y), inner.End, lo, bev);
+        DrawLine(new GodotVec2(inner.End.X, inner.Position.Y), inner.End, lo, bev);
+        if (_showPatterns && cell >= 12f)
+        {
+            DrawLine(inner.Position + new GodotVec2(3f, 3f), inner.End - new GodotVec2(3f, 3f), lo, 1.5f);
+            DrawLine(new GodotVec2(inner.End.X - 3f, inner.Position.Y + 3f), new GodotVec2(inner.Position.X + 3f, inner.End.Y - 3f), lo, 1.5f);
+        }
     }
 
     private void DrawSidePanelLeft(Rect2 rect, float cell)
@@ -232,6 +431,7 @@ public partial class TetrisBoardCanvas : Control
             ? _palette.Danger
             : _palette.Text;
         DrawStat(font, statsBox, ref y, step, titleSize, valueSize, _snapshot.Mode == TetrisMode.Ultra2Min ? "RESTANTE" : "TIEMPO", timeVal, timeCol);
+        DrawStat(font, statsBox, ref y, step, titleSize, valueSize, "PPS / APM", $"{_snapshot.PiecesPerSecond:0.00} / {_snapshot.AttackPerMinute:0.0}", _palette.Success);
 
         if (_snapshot.Combo > 0)
         {

@@ -50,6 +50,19 @@ while IFS= read -r -d '' project_dir; do
     fi
 done < <(find "$ROOT_DIR" -mindepth 1 -maxdepth 1 -type d -print0 | sort -z)
 
+# Priorizar AI-GAMES-HUB como primera opción si existe
+for i in "${!APP_LABELS[@]}"; do
+    if [[ "${APP_LABELS[$i]}" == AI-GAMES-HUB* && "$i" -gt 0 ]]; then
+        lbl="${APP_LABELS[$i]}"; knd="${APP_KINDS[$i]}"; pth="${APP_PATHS[$i]}"; dr="${APP_DIRS[$i]}"
+        unset 'APP_LABELS[$i]' 'APP_KINDS[$i]' 'APP_PATHS[$i]' 'APP_DIRS[$i]'
+        APP_LABELS=("$lbl" "${APP_LABELS[@]}")
+        APP_KINDS=("$knd" "${APP_KINDS[@]}")
+        APP_PATHS=("$pth" "${APP_PATHS[@]}")
+        APP_DIRS=("$dr" "${APP_DIRS[@]}")
+        break
+    fi
+done
+
 if ((${#APP_LABELS[@]} == 0)); then
     printf 'No se encontraron aplicaciones Linux en las subcarpetas de %s.\n' "$ROOT_DIR"
     exit 1

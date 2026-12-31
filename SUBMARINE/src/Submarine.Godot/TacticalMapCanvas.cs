@@ -371,6 +371,37 @@ public partial class TacticalMapCanvas : Control
             float alpha = (float)Math.Clamp(tr.Strength * (1.0 - (age / 140.0)), 0.15, 1.0);
             DrawCircle(new GodotVec2(x, y), tr.IsTorpedoOrPing ? 4.2f : 2.8f, new Color(col.R, col.G, col.B, alpha));
         }
+
+        // Clasificador LOFAR / DEMON sobre contactos detectados
+        if (font != null)
+        {
+            var detected = snap.Contacts
+                .Where(x => x.Alive && (x.DetectedPassive || x.DetectedVisual) && x.Allegiance != ContactAllegiance.Peligro)
+                .OrderBy(x => x.LastBearingDeg)
+                .ToArray();
+            int row = 0;
+            foreach (var c in detected)
+            {
+                var sig = SubmarineSession.GetAcousticSignature(c);
+                float x = padL + (w * ((float)c.LastBearingDeg / 360f));
+                Color col = c.Allegiance == ContactAllegiance.Neutral ? _palette.Neutral : _palette.Warning;
+                DrawLine(new GodotVec2(x, padT), new GodotVec2(x, padT + 14f), col, 2f);
+                string label = $"{c.Designator} {sig.BladeCount}P/{sig.EstimatedRpm:0}rpm ({sig.ClassHint})";
+                float tx = Math.Clamp(x - 42f, padL + 2f, area.End.X - 180f);
+                float ty = padT + 26f + ((row++ % 3) * 14f);
+                DrawString(font, new GodotVec2(tx, ty), label, HorizontalAlignment.Left, -1, 10, col);
+            }
+
+            if (detected.Length > 0)
+            {
+                var summaryParts = detected.Take(4).Select(c =>
+                {
+                    var sig = SubmarineSession.GetAcousticSignature(c);
+                    return $"{c.Designator}: {sig.BladeCount}P·{sig.EstimatedRpm:0}RPM ({sig.ClassHint})";
+                });
+                DrawString(font, new GodotVec2(padL, area.End.Y + 29f), "LOFAR/DEMON · " + string.Join("  |  ", summaryParts), HorizontalAlignment.Left, -1, 10, _palette.Secondary);
+            }
+        }
     }
 
     private void DrawPeriscope(SubmarineSnapshot snap)
@@ -405,14 +436,33 @@ public partial class TacticalMapCanvas : Control
             DrawLine(new GodotVec2(tx, c.Y - 8f), new GodotVec2(tx, c.Y + 8f), ret, 1.2f);
         }
 
-        // Siluetas de buques visibles dentro del arco frontal ±45°
+        // Siluetas de buques visibles dentro del arco de periscopio ±45°
+        ContactState? reticleContact = null;
+        double reticleBestAbsRel = double.MaxValue;
+        double reticleDist = 0.0;
+        string reticleAob = "";
+
         foreach (var contact in snap.Contacts.Where(x => x.Alive && x.DepthMeters < 15.0))
         {
             double dist = snap.Player.Position.DistanceTo(contact.Position);
             if (dist > 7500.0) continue;
             double brg = snap.Player.Position.BearingDegreesTo(contact.Position);
-            double rel = SimVec2.AngleDeltaDegrees(snap.Player.HeadingDeg, brg);
+            double rel = SimVec2.AngleDeltaDegrees(snap.Player.PeriscopeBearingDeg, brg);
             if (Math.Abs(rel) > 45.0) continue;
+
+            double brgFromTarget = contact.Position.BearingDegreesTo(snap.Player.Position);
+            double aob = SimVec2.AngleDeltaDegrees(contact.HeadingDeg, brgFromTarget);
+            string aobText = Math.Abs(aob) < 6.0 ? "PROA"
+                : Math.Abs(aob) > 174.0 ? "POPA"
+                : aob > 0.0 ? $"EST {Math.Abs(aob):0}°" : $"BAB {Math.Abs(aob):0}°";
+
+            if (Math.Abs(rel) < reticleBestAbsRel)
+            {
+                reticleBestAbsRel = Math.Abs(rel);
+                reticleContact = contact;
+                reticleDist = dist;
+                reticleAob = aobText;
+            }
 
             float sx = c.X + ((float)(rel / 45.0) * r * 0.85f);
             float scale = (float)Math.Clamp(2200.0 / Math.Max(400.0, dist), 0.35, 2.0);
@@ -423,14 +473,18 @@ public partial class TacticalMapCanvas : Control
             DrawRect(new Rect2(sx - hullW * 0.16f, c.Y - hullH * 2.1f, hullW * 0.32f, hullH * 1.1f), col, filled: true);
             if (font != null)
             {
-                DrawString(font, new GodotVec2(sx - 28f, c.Y + 18f), $"{contact.Designator} {dist / 1000.0:0.1}km", HorizontalAlignment.Left, -1, 10, col);
+                DrawString(font, new GodotVec2(sx - 44f, c.Y + 18f), $"{contact.Designator} {dist / 1000.0:0.1}km · {aobText}", HorizontalAlignment.Left, -1, 10, col);
             }
         }
 
         DrawArc(c, r, 0f, Mathf.Tau, 64, _palette.Border, 4f);
         if (font != null)
         {
-            DrawString(font, new GodotVec2(0, c.Y - r + 24f), $"PERISCOPIO · HDG {snap.Player.HeadingDeg:000}° · PROF {snap.Player.DepthMeters:0} m", HorizontalAlignment.Center, Size.X, 12, _palette.Primary);
+            DrawString(font, new GodotVec2(0, c.Y - r + 24f), $"PERISCOPIO · BRG {snap.Player.PeriscopeBearingDeg:000}° · HDG {snap.Player.HeadingDeg:000}° · PROF {snap.Player.DepthMeters:0} m", HorizontalAlignment.Center, Size.X, 12, _palette.Primary);
+            string stadia = reticleContact != null
+                ? $"ESTADÍMETRO · {reticleContact.Designator}  DIST {reticleDist:0} m ({reticleDist / 1000.0:0.2} km)  ·  AOB {reticleAob}"
+                : "ESTADÍMETRO · Sin blanco en arco (←/→ o VER <deg|+d|-d> para girar)";
+            DrawString(font, new GodotVec2(0, c.Y + r - 18f), stadia, HorizontalAlignment.Center, Size.X, 11, _palette.Secondary);
         }
     }
 }

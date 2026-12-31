@@ -19,8 +19,11 @@ public partial class ArenaCanvas : Control
     }
 
     private BubbleShotSnapshot? _snapshot;
+    private BubbleShotSnapshot? _snapshot2;
+    private bool _isVersus;
     private BubblePalette _palette = GameTheme.NeonCristal;
     private readonly List<Particle> _particles = new();
+    private readonly List<Particle> _particles2 = new();
     private readonly Random _rng = new(9001);
     private float _pulseTime;
     private float _uiScale = 1.0f;
@@ -52,6 +55,7 @@ public partial class ArenaCanvas : Control
         if (reduced)
         {
             _particles.Clear();
+            _particles2.Clear();
         }
         QueueRedraw();
     }
@@ -88,9 +92,27 @@ public partial class ArenaCanvas : Control
 
     public void UpdateSnapshot(BubbleShotSnapshot snapshot, double dt)
     {
+        _isVersus = false;
         _snapshot = snapshot;
+        _snapshot2 = null;
         _pulseTime += (float)dt;
+        SpawnAndStepParticles(snapshot, _particles, dt);
+        QueueRedraw();
+    }
 
+    public void UpdateVersusSnapshots(BubbleShotSnapshot p1, BubbleShotSnapshot p2, double dt)
+    {
+        _isVersus = true;
+        _snapshot = p1;
+        _snapshot2 = p2;
+        _pulseTime += (float)dt;
+        SpawnAndStepParticles(p1, _particles, dt);
+        SpawnAndStepParticles(p2, _particles2, dt);
+        QueueRedraw();
+    }
+
+    private void SpawnAndStepParticles(BubbleShotSnapshot snapshot, List<Particle> particles, double dt)
+    {
         if (!_reducedMotion && snapshot.PopEvents.Count > 0)
         {
             foreach (PopParticleEvent evt in snapshot.PopEvents)
@@ -104,7 +126,7 @@ public partial class ArenaCanvas : Control
                     float angle = (float)(_rng.NextDouble() * Math.PI * 2.0);
                     float speed = (float)(60.0 + (_rng.NextDouble() * (evt.IsBlast ? 240.0 : 160.0)));
                     float life = (float)(0.28 + (_rng.NextDouble() * 0.30));
-                    _particles.Add(new Particle
+                    particles.Add(new Particle
                     {
                         Pos = new GodotVec2((float)evt.Position.X, (float)evt.Position.Y),
                         Vel = new GodotVec2(MathF.Cos(angle) * speed, MathF.Sin(angle) * speed - 35f),
@@ -117,13 +139,13 @@ public partial class ArenaCanvas : Control
             }
         }
 
-        for (int i = _particles.Count - 1; i >= 0; i--)
+        for (int i = particles.Count - 1; i >= 0; i--)
         {
-            Particle p = _particles[i];
+            Particle p = particles[i];
             p.Life -= (float)dt;
             if (p.Life <= 0f)
             {
-                _particles.RemoveAt(i);
+                particles.RemoveAt(i);
             }
             else
             {
@@ -131,8 +153,6 @@ public partial class ArenaCanvas : Control
                 p.Pos += p.Vel * (float)dt;
             }
         }
-
-        QueueRedraw();
     }
 
     public override void _Draw()
@@ -142,6 +162,12 @@ public partial class ArenaCanvas : Control
 
         if (Size.X < 64 || Size.Y < 64)
         {
+            return;
+        }
+
+        if (_isVersus && _snapshot != null && _snapshot2 != null)
+        {
+            DrawVersusArena(_snapshot, _snapshot2);
             return;
         }
 
@@ -164,14 +190,117 @@ public partial class ArenaCanvas : Control
 
         _boardRect = new Rect2(startX, startY, drawW, drawH);
 
-        // Outer frame & board background
-        var frameRect = _boardRect.Grow(5f);
-        DrawRect(frameRect, _palette.Surface);
-        DrawRect(_boardRect, _palette.BoardBg);
+        DrawSingleBoard(_boardRect, _scale, _snapshot, _particles);
 
-        if (_snapshot == null)
+        // Side tactical HUD panel
+        if (wide && _snapshot != null)
         {
-            DrawRect(_boardRect, _palette.BoardWall, filled: false, width: 3f);
+            float radius = (float)HexGrid.BubbleRadius * _scale;
+            var panelRect = new Rect2(_boardRect.End.X + pad, _boardRect.Position.Y, sidePanelReserve, drawH);
+            DrawSideHud(panelRect, _snapshot, radius);
+        }
+    }
+
+    private void DrawVersusArena(BubbleShotSnapshot p1, BubbleShotSnapshot p2)
+    {
+        float pad = 14f;
+        float headerH = 44f;
+        float barW = 18f;
+        float centerGap = 36f;
+        float innerGap = 8f;
+        float boardW = (float)HexGrid.BoardWidth;
+        float boardH = (float)HexGrid.BoardHeight;
+
+        float availW = Math.Max(300f, Size.X - (pad * 2f) - (barW * 2f) - (innerGap * 2f) - centerGap);
+        float availH = Math.Max(220f, Size.Y - (pad * 2f) - headerH);
+        float scale = Math.Min((availW * 0.5f) / boardW, availH / boardH);
+
+        float drawW = boardW * scale;
+        float drawH = boardH * scale;
+        float totalW = (drawW * 2f) + (barW * 2f) + (innerGap * 2f) + centerGap;
+        float originX = (Size.X - totalW) * 0.5f;
+        float boardY = ((Size.Y - (drawH + headerH)) * 0.5f) + headerH;
+
+        var p1Rect = new Rect2(originX, boardY, drawW, drawH);
+        var p1BarRect = new Rect2(p1Rect.End.X + innerGap, boardY, barW, drawH);
+        var p2BarRect = new Rect2(p1BarRect.End.X + centerGap, boardY, barW, drawH);
+        var p2Rect = new Rect2(p2BarRect.End.X + innerGap, boardY, drawW, drawH);
+
+        _boardRect = p1Rect;
+        _scale = scale;
+
+        DrawVersusHeader(new Rect2(p1Rect.Position.X, boardY - headerH, drawW, headerH - 4f), "J1 · A/D · W/Esp · C", p1);
+        DrawSingleBoard(p1Rect, scale, p1, _particles);
+        DrawAttackBar(p1BarRect, p1.PendingAttackBubbles);
+
+        float divX = p1BarRect.End.X + (centerGap * 0.5f);
+        DrawLine(new GodotVec2(divX, boardY - headerH + 8f), new GodotVec2(divX, boardY + drawH), _palette.Border, 1.5f);
+
+        DrawAttackBar(p2BarRect, p2.PendingAttackBubbles);
+        DrawVersusHeader(new Rect2(p2Rect.Position.X, boardY - headerH, drawW, headerH - 4f), "J2 · ←/→ · ↑/Enter · Shift", p2);
+        DrawSingleBoard(p2Rect, scale, p2, _particles2);
+    }
+
+    private void DrawVersusHeader(Rect2 rect, string label, BubbleShotSnapshot snap)
+    {
+        Font font = ThemeDB.FallbackFont;
+        Color titleCol = snap.Phase == GamePhase.Victory
+            ? _palette.AccentAlt
+            : snap.Phase == GamePhase.GameOver
+                ? _palette.DangerLine
+                : _palette.Accent;
+        string stateTag = snap.Phase switch
+        {
+            GamePhase.Victory => " · ¡GANADOR!",
+            GamePhase.GameOver => " · FIN",
+            _ => ""
+        };
+        DrawString(font, new GodotVec2(rect.Position.X, rect.Position.Y + 15f), label + stateTag,
+            HorizontalAlignment.Center, rect.Size.X, 13, titleCol);
+        DrawString(font, new GodotVec2(rect.Position.X, rect.Position.Y + 34f),
+            $"PTS: {snap.Score:N0} · ATK: {snap.AttackSent} · Racha x{Math.Max(1, snap.Streak)}",
+            HorizontalAlignment.Center, rect.Size.X, 12, _palette.Text);
+    }
+
+    private void DrawAttackBar(Rect2 barRect, int pendingBubbles)
+    {
+        DrawRect(barRect, _palette.Surface, filled: true);
+        DrawRect(barRect, _palette.Border, filled: false, width: 1.5f);
+        if (pendingBubbles <= 0)
+        {
+            return;
+        }
+
+        float ratio = Math.Clamp(pendingBubbles / (float)(BubbleShotSession.AttackRowThreshold * 2), 0f, 1f);
+        float fillH = barRect.Size.Y * ratio;
+        var fill = new Rect2(barRect.Position.X + 2f, barRect.End.Y - fillH + 2f, Math.Max(1f, barRect.Size.X - 4f), Math.Max(2f, fillH - 4f));
+        Color col = pendingBubbles >= BubbleShotSession.AttackRowThreshold ? _palette.DangerLine : _palette.BubbleAmber;
+        DrawRect(fill, col, filled: true);
+
+        Font font = ThemeDB.FallbackFont;
+        DrawString(font, new GodotVec2(barRect.Position.X - 6f, barRect.Position.Y - 6f), $"{pendingBubbles}",
+            HorizontalAlignment.Center, barRect.Size.X + 12f, 11, col);
+    }
+
+    private void DrawSingleBoard(Rect2 boardRect, float scale, BubbleShotSnapshot? snapshot, List<Particle> particles)
+    {
+        var oldRect = _boardRect;
+        var oldScale = _scale;
+        _boardRect = boardRect;
+        _scale = scale;
+
+        float drawW = boardRect.Size.X;
+
+        // Outer frame & board background
+        var frameRect = boardRect.Grow(5f);
+        DrawRect(frameRect, _palette.Surface);
+        DrawRect(boardRect, _palette.BoardBg);
+
+        if (snapshot == null)
+        {
+            DrawRect(boardRect, _palette.BoardWall, filled: false, width: 3f);
+            _boardRect = oldRect;
+            _scale = oldScale;
             return;
         }
 
@@ -179,116 +308,112 @@ public partial class ArenaCanvas : Control
         for (int c = 1; c < HexGrid.EvenRowColumns; c++)
         {
             float gx = ToScreenX(c * HexGrid.BubbleDiameter);
-            DrawLine(new GodotVec2(gx, _boardRect.Position.Y), new GodotVec2(gx, _boardRect.End.Y),
+            DrawLine(new GodotVec2(gx, boardRect.Position.Y), new GodotVec2(gx, boardRect.End.Y),
                 new Color(_palette.Border, 0.20f), 1f);
         }
 
         // Ceiling press block (in Puzzle mode or ceiling offset > 0)
-        float ceilingY = ToScreenY(_snapshot.CeilingOffsetY);
-        if (ceilingY > _boardRect.Position.Y + 1f)
+        float ceilingY = ToScreenY(snapshot.CeilingOffsetY);
+        if (ceilingY > boardRect.Position.Y + 1f)
         {
-            var ceilRect = new Rect2(_boardRect.Position.X, _boardRect.Position.Y, drawW, ceilingY - _boardRect.Position.Y);
+            var ceilRect = new Rect2(boardRect.Position.X, boardRect.Position.Y, drawW, ceilingY - boardRect.Position.Y);
             DrawRect(ceilRect, _palette.CeilingBg);
-            float stripeW = 22f * _scale;
-            for (float sx = _boardRect.Position.X; sx < _boardRect.End.X; sx += stripeW * 2f)
+            float stripeW = 22f * scale;
+            for (float sx = boardRect.Position.X; sx < boardRect.End.X; sx += stripeW * 2f)
             {
-                float w = Math.Min(stripeW, _boardRect.End.X - sx);
-                DrawRect(new Rect2(sx, ceilRect.End.Y - (8f * _scale), w, 8f * _scale), _palette.CeilingStripe);
+                float w = Math.Min(stripeW, boardRect.End.X - sx);
+                DrawRect(new Rect2(sx, ceilRect.End.Y - (8f * scale), w, 8f * scale), _palette.CeilingStripe);
             }
-            DrawLine(new GodotVec2(_boardRect.Position.X, ceilingY), new GodotVec2(_boardRect.End.X, ceilingY),
+            DrawLine(new GodotVec2(boardRect.Position.X, ceilingY), new GodotVec2(boardRect.End.X, ceilingY),
                 _palette.CeilingStripe, 3f);
         }
 
         // Danger line
-        float dangerY = ToScreenY(_snapshot.DangerLineY);
-        float dangerAlpha = _snapshot.DangerWarning && !_reducedMotion
+        float dangerY = ToScreenY(snapshot.DangerLineY);
+        float dangerAlpha = snapshot.DangerWarning && !_reducedMotion
             ? 0.55f + (0.45f * MathF.Sin(_pulseTime * 9f))
-            : (_snapshot.DangerWarning ? 0.95f : 0.45f);
+            : (snapshot.DangerWarning ? 0.95f : 0.45f);
         Color dangerColor = new Color(_palette.DangerLine, dangerAlpha);
-        float dashLen = 12f * _scale;
-        for (float dx = _boardRect.Position.X + 4f; dx < _boardRect.End.X - 4f; dx += dashLen * 1.8f)
+        float dashLen = 12f * scale;
+        for (float dx = boardRect.Position.X + 4f; dx < boardRect.End.X - 4f; dx += dashLen * 1.8f)
         {
             DrawLine(new GodotVec2(dx, dangerY),
-                new GodotVec2(Math.Min(dx + dashLen, _boardRect.End.X - 4f), dangerY),
-                dangerColor, _snapshot.DangerWarning ? 3f : 2f);
+                new GodotVec2(Math.Min(dx + dashLen, boardRect.End.X - 4f), dangerY),
+                dangerColor, snapshot.DangerWarning ? 3f : 2f);
         }
 
         // Aim guide trajectory + ghost landing bubble
-        if (_snapshot.Phase == GamePhase.Playing && !_snapshot.Projectile.HasValue)
+        if (snapshot.Phase == GamePhase.Playing && !snapshot.Projectile.HasValue)
         {
-            DrawAimGuide(_snapshot.AimPreview);
+            DrawAimGuide(snapshot.AimPreview);
         }
 
         // Static grid bubbles
-        float radius = (float)HexGrid.BubbleRadius * _scale;
-        foreach (var kv in _snapshot.Grid)
+        float radius = (float)HexGrid.BubbleRadius * scale;
+        foreach (var kv in snapshot.Grid)
         {
-            Vec2 center = GetGridCenter(_snapshot.TopRowParity, _snapshot.CeilingOffsetY, kv.Key);
+            Vec2 center = GetGridCenter(snapshot.TopRowParity, snapshot.CeilingOffsetY, kv.Key);
             DrawBubble(ToScreen(center), radius, kv.Value, alpha: 1.0f);
         }
 
         // Falling avalanche bubbles
-        foreach (FallingBubble fb in _snapshot.FallingBubbles)
+        foreach (FallingBubble fb in snapshot.FallingBubbles)
         {
             GodotVec2 sp = ToScreen(fb.Position);
-            if (sp.Y > _boardRect.Position.Y - radius && sp.Y < _boardRect.End.Y + (radius * 2.5f))
+            if (sp.Y > boardRect.Position.Y - radius && sp.Y < boardRect.End.Y + (radius * 2.5f))
             {
                 DrawBubble(sp, radius, fb.Bubble, alpha: 0.92f);
             }
         }
 
         // Laser row flash
-        if (_snapshot.LaserFlashTimer > 0.0)
+        if (snapshot.LaserFlashTimer > 0.0)
         {
-            float ly = ToScreenY(_snapshot.LastLaserRowY);
-            float t = (float)Math.Clamp(_snapshot.LaserFlashTimer / 0.32, 0.0, 1.0);
-            DrawLine(new GodotVec2(_boardRect.Position.X, ly), new GodotVec2(_boardRect.End.X, ly),
-                new Color(_palette.AccentAlt, t), 16f * _scale * t);
-            DrawLine(new GodotVec2(_boardRect.Position.X, ly), new GodotVec2(_boardRect.End.X, ly),
-                new Color(Colors.White, t), 6f * _scale * t);
+            float ly = ToScreenY(snapshot.LastLaserRowY);
+            float t = (float)Math.Clamp(snapshot.LaserFlashTimer / 0.32, 0.0, 1.0);
+            DrawLine(new GodotVec2(boardRect.Position.X, ly), new GodotVec2(boardRect.End.X, ly),
+                new Color(_palette.AccentAlt, t), 16f * scale * t);
+            DrawLine(new GodotVec2(boardRect.Position.X, ly), new GodotVec2(boardRect.End.X, ly),
+                new Color(Colors.White, t), 6f * scale * t);
         }
 
         // Bomb blast flash
-        if (_snapshot.BlastFlashTimer > 0.0)
+        if (snapshot.BlastFlashTimer > 0.0)
         {
-            float t = (float)Math.Clamp(_snapshot.BlastFlashTimer / 0.35, 0.0, 1.0);
-            float blastR = (float)BubbleShotSession.BombBlastRadius * _scale * (1.15f - (0.35f * t));
-            DrawCircle(ToScreen(_snapshot.LastBlastPosition), blastR, new Color(_palette.BubbleAmber, 0.35f * t));
-            DrawArc(ToScreen(_snapshot.LastBlastPosition), blastR, 0f, MathF.Tau, 32,
+            float t = (float)Math.Clamp(snapshot.BlastFlashTimer / 0.35, 0.0, 1.0);
+            float blastR = (float)BubbleShotSession.BombBlastRadius * scale * (1.15f - (0.35f * t));
+            DrawCircle(ToScreen(snapshot.LastBlastPosition), blastR, new Color(_palette.BubbleAmber, 0.35f * t));
+            DrawArc(ToScreen(snapshot.LastBlastPosition), blastR, 0f, MathF.Tau, 32,
                 new Color(Colors.White, 0.85f * t), 4f);
         }
 
         // Active projectile
-        if (_snapshot.Projectile.HasValue)
+        if (snapshot.Projectile.HasValue)
         {
-            DrawBubble(ToScreen(_snapshot.Projectile.Value.Position), radius, _snapshot.Projectile.Value.Bubble, 1.0f);
+            DrawBubble(ToScreen(snapshot.Projectile.Value.Position), radius, snapshot.Projectile.Value.Bubble, 1.0f);
         }
 
         // Particles
-        foreach (Particle p in _particles)
+        foreach (Particle p in particles)
         {
             float alpha = Math.Clamp(p.Life / p.MaxLife, 0f, 1f);
             DrawCircle(new GodotVec2(ToScreenX(p.Pos.X), ToScreenY(p.Pos.Y)),
-                p.Size * _scale * (0.4f + (0.6f * alpha)), new Color(p.Color, alpha));
+                p.Size * scale * (0.4f + (0.6f * alpha)), new Color(p.Color, alpha));
         }
 
         // Cannon turret and current/next bubbles
-        DrawCannon(_snapshot, radius);
+        DrawCannon(snapshot, radius);
 
         // Crisp side walls
-        DrawLine(new GodotVec2(_boardRect.Position.X, _boardRect.Position.Y),
-            new GodotVec2(_boardRect.Position.X, _boardRect.End.Y), _palette.BoardWall, 4f);
-        DrawLine(new GodotVec2(_boardRect.End.X, _boardRect.Position.Y),
-            new GodotVec2(_boardRect.End.X, _boardRect.End.Y), _palette.BoardWall, 4f);
-        DrawLine(new GodotVec2(_boardRect.Position.X, _boardRect.End.Y),
-            new GodotVec2(_boardRect.End.X, _boardRect.End.Y), _palette.Border, 3f);
+        DrawLine(new GodotVec2(boardRect.Position.X, boardRect.Position.Y),
+            new GodotVec2(boardRect.Position.X, boardRect.End.Y), _palette.BoardWall, 4f);
+        DrawLine(new GodotVec2(boardRect.End.X, boardRect.Position.Y),
+            new GodotVec2(boardRect.End.X, boardRect.End.Y), _palette.BoardWall, 4f);
+        DrawLine(new GodotVec2(boardRect.Position.X, boardRect.End.Y),
+            new GodotVec2(boardRect.End.X, boardRect.End.Y), _palette.Border, 3f);
 
-        // Side tactical HUD panel
-        if (wide)
-        {
-            var panelRect = new Rect2(_boardRect.End.X + pad, _boardRect.Position.Y, sidePanelReserve, drawH);
-            DrawSideHud(panelRect, _snapshot, radius);
-        }
+        _boardRect = oldRect;
+        _scale = oldScale;
     }
 
     private void DrawAimGuide(AimPreview preview)
@@ -513,7 +638,7 @@ public partial class ArenaCanvas : Control
         string[] tips =
         {
             "Ratón: Apuntar / Clic izq. disparar",
-            "Clic der. / C / Shift: Cambiar",
+            "Clic der. / C / Tab: Cambiar",
             "←/→ o A/D: Girar cañón",
             "Espacio / W / ↑: Disparar",
             "F1: Instrucciones · P/Esc: Pausa"

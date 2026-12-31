@@ -24,6 +24,27 @@ public enum WeatherState
     LluviaIntensa = 3
 }
 
+public enum WeatherCondition
+{
+    Dry = 0,
+    Rain = 1
+}
+
+public static class WeatherHelper
+{
+    public static WeatherState ToWeatherState(WeatherCondition condition) => condition switch
+    {
+        WeatherCondition.Rain => WeatherState.LluviaLigera,
+        _ => WeatherState.Seco
+    };
+
+    public static WeatherCondition ToWeatherCondition(WeatherState state) => state switch
+    {
+        WeatherState.LluviaLigera or WeatherState.LluviaIntensa => WeatherCondition.Rain,
+        _ => WeatherCondition.Dry
+    };
+}
+
 public enum RaceFlag
 {
     Green = 0,
@@ -38,8 +59,24 @@ public enum RaceMode
 {
     GranPremio = 0,
     Clasificacion = 1,
-    Campeonato = 2
+    Campeonato = 2,
+    Contrarreloj = 3
 }
+
+public readonly record struct GhostFrame(
+    double LapTimeSec,
+    Vec2 Position,
+    double HeadingRad,
+    double SpeedKmh,
+    bool DrsActive);
+
+public sealed record QualifyingResult(
+    int GridPosition,
+    string Code,
+    string DriverName,
+    string TeamId,
+    double LapTimeSec,
+    bool IsPlayer);
 
 public enum RaceLengthPreset
 {
@@ -237,6 +274,7 @@ public sealed class CarState
     public string AccentHex { get; init; } = "#FFFFFF";
     public int Number { get; init; }
     public bool IsPlayer { get; init; }
+    public bool IsPlayer2 { get; init; }
     public DriverProfile Profile { get; init; } = TeamCatalog.Drivers[0];
     public TeamInfo Team { get; init; } = TeamCatalog.Teams[0];
 
@@ -252,12 +290,30 @@ public sealed class CarState
     public double Rpm { get; set; } = 4200.0;
 
     public TireCompound Compound { get; set; } = TireCompound.Medium;
+    public TireCompound TireCompound
+    {
+        get => Compound;
+        set => Compound = value;
+    }
     public WheelState FL { get; } = new();
     public WheelState FR { get; } = new();
     public WheelState RL { get; } = new();
     public WheelState RR { get; } = new();
 
     public double AverageWear => (FL.Wear + FR.Wear + RL.Wear + RR.Wear) * 0.25;
+    /// <summary>Desgaste normalizado de neumáticos (0.0 = nuevo, 1.0 = agotado).</summary>
+    public double TireWear
+    {
+        get => Math.Clamp(AverageWear / 100.0, 0.0, 1.0);
+        set
+        {
+            double w = Math.Clamp(value, 0.0, 1.0) * 100.0;
+            FL.Wear = w;
+            FR.Wear = w;
+            RL.Wear = w;
+            RR.Wear = w;
+        }
+    }
     public double AverageTempC => (FL.TempC + FR.TempC + RL.TempC + RR.TempC) * 0.25;
 
     public double FuelKg { get; set; } = 30.0;
@@ -268,13 +324,31 @@ public sealed class CarState
     public bool DrsActive { get; set; }
     public bool DrsRequested { get; set; }
     public bool InSlipstream { get; set; }
+    /// <summary>Alias semántico para el estado de rebufo aerodinámico activo (&lt; 35 m, &lt; 22°).</summary>
+    public bool SlipstreamActive
+    {
+        get => InSlipstream;
+        set => InSlipstream = value;
+    }
+    /// <summary>Integridad del alerón delantero (0.0 = dañado, 1.0 = intacto). Se repara en boxes.</summary>
+    public double FrontWingHealth { get; set; } = 1.0;
 
     public bool InPitLane { get; set; }
     public bool PitRequested { get; set; }
     public TireCompound PitCompound { get; set; } = TireCompound.Medium;
     public double PitTimer { get; set; }
+    public double PitStopTimer
+    {
+        get => PitTimer;
+        set => PitTimer = value;
+    }
     public double PitTargetDuration { get; set; }
     public int PitStops { get; set; }
+    public int PitStopsCompleted
+    {
+        get => PitStops;
+        set => PitStops = value;
+    }
 
     public int Lap { get; set; } = 1;
     public double NormalizedT { get; set; }

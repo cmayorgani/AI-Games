@@ -10,10 +10,12 @@ public sealed class SokobanSession
     private readonly Dictionary<string, LevelProgress> _progress = new(StringComparer.Ordinal);
     private readonly StringBuilder _moveHistory = new();
     private HashSet<GridPos> _staticDeadlocks = new();
+    private LevelDefinition? _customLevel;
 
     public IReadOnlyList<LevelDefinition> Levels => _levels;
     public int CurrentLevelIndex { get; private set; }
-    public LevelDefinition CurrentLevel => _levels[CurrentLevelIndex];
+    public bool IsCustomLevel => _customLevel != null;
+    public LevelDefinition CurrentLevel => _customLevel ?? _levels[CurrentLevelIndex];
     public SokobanBoard Board { get; private set; } = null!;
     public IReadOnlySet<GridPos> StaticDeadlockSquares => _staticDeadlocks;
     public IReadOnlyList<DeadlockInfo> ActiveDeadlocks { get; private set; } = Array.Empty<DeadlockInfo>();
@@ -24,6 +26,7 @@ public sealed class SokobanSession
     public bool CanUndo => _undoStack.Count > 0;
     public bool CanRedo => _redoStack.Count > 0;
     public string MoveHistory => _moveHistory.ToString();
+    public string LastSolutionMoves { get; private set; } = "";
     public LevelSummary? LastSummary { get; private set; }
 
     public SokobanSession(IReadOnlyList<LevelDefinition>? levels = null, IDictionary<string, LevelProgress>? initialProgress = null)
@@ -67,6 +70,7 @@ public sealed class SokobanSession
             throw new ArgumentOutOfRangeException(nameof(index));
         }
 
+        _customLevel = null;
         CurrentLevelIndex = index;
         Board = SokobanBoard.Parse(CurrentLevel.AsciiLines);
         _staticDeadlocks = DeadlockAnalyzer.ComputeStaticDeadlockSquares(Board);
@@ -76,6 +80,24 @@ public sealed class SokobanSession
         Moves = 0;
         Pushes = 0;
         ElapsedSeconds = 0;
+        LastSolutionMoves = "";
+        LastSummary = null;
+        ActiveDeadlocks = DeadlockAnalyzer.AnalyzeBoard(Board, _staticDeadlocks);
+    }
+
+    public void LoadCustomLevel(LevelDefinition customLevel)
+    {
+        ArgumentNullException.ThrowIfNull(customLevel);
+        _customLevel = customLevel;
+        Board = SokobanBoard.Parse(customLevel.AsciiLines);
+        _staticDeadlocks = DeadlockAnalyzer.ComputeStaticDeadlockSquares(Board);
+        _undoStack.Clear();
+        _redoStack.Clear();
+        _moveHistory.Clear();
+        Moves = 0;
+        Pushes = 0;
+        ElapsedSeconds = 0;
+        LastSolutionMoves = "";
         LastSummary = null;
         ActiveDeadlocks = DeadlockAnalyzer.AnalyzeBoard(Board, _staticDeadlocks);
     }
@@ -294,20 +316,26 @@ public sealed class SokobanSession
 
     private LevelSummary RecordVictory()
     {
+        LastSolutionMoves = _moveHistory.ToString().ToLowerInvariant();
         int stars = ComputeStars(Moves, Pushes);
-        var prev = GetProgress(CurrentLevel.Id);
-        bool isNewRecord = !prev.Completed ||
-                           stars > prev.BestStars ||
-                           (stars == prev.BestStars && Pushes < prev.BestPushes) ||
-                           (stars == prev.BestStars && Pushes == prev.BestPushes && Moves < prev.BestMoves);
+        bool isNewRecord = false;
 
-        if (isNewRecord)
+        if (!IsCustomLevel)
         {
-            _progress[CurrentLevel.Id] = new LevelProgress(
-                Completed: true,
-                BestMoves: prev.Completed ? Math.Min(prev.BestMoves, Moves) : Moves,
-                BestPushes: prev.Completed ? Math.Min(prev.BestPushes, Pushes) : Pushes,
-                BestStars: Math.Max(prev.BestStars, stars));
+            var prev = GetProgress(CurrentLevel.Id);
+            isNewRecord = !prev.Completed ||
+                          stars > prev.BestStars ||
+                          (stars == prev.BestStars && Pushes < prev.BestPushes) ||
+                          (stars == prev.BestStars && Pushes == prev.BestPushes && Moves < prev.BestMoves);
+
+            if (isNewRecord)
+            {
+                _progress[CurrentLevel.Id] = new LevelProgress(
+                    Completed: true,
+                    BestMoves: prev.Completed ? Math.Min(prev.BestMoves, Moves) : Moves,
+                    BestPushes: prev.Completed ? Math.Min(prev.BestPushes, Pushes) : Pushes,
+                    BestStars: Math.Max(prev.BestStars, stars));
+            }
         }
 
         return new LevelSummary(

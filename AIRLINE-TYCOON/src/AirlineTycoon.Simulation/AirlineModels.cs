@@ -1,0 +1,207 @@
+namespace AirlineTycoon.Simulation;
+
+public enum WorldRegion
+{
+    AmericaNorte,
+    AmericaLatina,
+    Europa,
+    MedioOriente,
+    AsiaPacifico,
+    AfricaOceania
+}
+
+public enum AircraftCategory
+{
+    Regional,
+    PasilloUnico,
+    DoblePasillo,
+    Carguero
+}
+
+public enum BusinessModel
+{
+    FullService,
+    LowCost,
+    CargaMixta
+}
+
+public enum AirlineGameMode
+{
+    StartupGlobal,
+    Escenarios,
+    Sandbox
+}
+
+public enum AirlineAudioEvent
+{
+    FlightCompleted,
+    RouteOpened,
+    AircraftBought,
+    EventAlert,
+    LoanWarning,
+    ScenarioWon,
+    ScenarioLost
+}
+
+public enum ScenarioOutcome
+{
+    EnCurso,
+    Victoria,
+    Derrota
+}
+
+public sealed record WorldAirport(
+    string Icao,
+    string Iata,
+    string Name,
+    string City,
+    string Country,
+    WorldRegion Region,
+    double LatDeg,
+    double LonDeg,
+    int RunwayMeters,
+    int TotalSlots,
+    int LandingFeeUsd,
+    double PaxDemandIndex,
+    double BusinessRatio,
+    double CargoDemandIndex,
+    bool IsMegaHub);
+
+public sealed record AircraftModelSpec(
+    string Code,
+    string Name,
+    AircraftCategory Category,
+    int PaxCapacity,
+    int CargoTons,
+    int RangeKm,
+    int CruiseKmh,
+    int MinRunwayMeters,
+    double FuelKgPerKm,
+    long PurchasePriceUsd,
+    long MonthlyLeaseUsd,
+    int MaintenanceMonthlyUsd);
+
+public sealed record FleetAircraft(
+    int Id,
+    string Registration,
+    string ModelCode,
+    bool IsLeased,
+    double ConditionPercent,
+    int HoursSinceCheckA,
+    int HoursSinceCheckC,
+    int? AssignedRouteId,
+    double FlightProgress,
+    bool Outbound);
+
+public sealed record AirlineRoute(
+    int Id,
+    string OriginIcao,
+    string DestIcao,
+    double DistanceKm,
+    double EconomyPriceUsd,
+    double BusinessPriceUsd,
+    double CargoRatePerTonUsd,
+    double LastLoadFactor,
+    long DailyRevenueUsd,
+    long DailyCostUsd,
+    long DailyProfitUsd,
+    bool Active);
+
+public sealed record RivalAirline(
+    string Code,
+    string Name,
+    string HubIcao,
+    double Aggressiveness,
+    double MarketShare,
+    long ValuationUsd,
+    List<string> RoutePairs);
+
+public sealed record WorldEvent(
+    int Id,
+    string Title,
+    string Description,
+    WorldRegion? AffectedRegion,
+    double FuelMultiplier,
+    double DemandMultiplier,
+    string? ClosedAirportIcao,
+    double DaysRemaining);
+
+public sealed record FuelHedgeContract(
+    double LockedPricePerTonUsd,
+    double DaysRemaining);
+
+public sealed record ScenarioSpec(
+    string Id,
+    string Title,
+    string Briefing,
+    string ObjectiveText,
+    string StartHubIcao,
+    long StartCashUsd,
+    long TargetValuationUsd,
+    long TargetDailyProfitUsd,
+    int TargetRoutes,
+    int TargetCargoPlanes,
+    double MaxDays,
+    double InitialFuelMultiplier);
+
+public sealed record ActionResult(bool Accepted, string Message);
+
+public sealed record AirlineSaveData(
+    string AirlineName,
+    string AirlineCode,
+    BusinessModel Model,
+    AirlineGameMode Mode,
+    string? ScenarioId,
+    int Seed,
+    double ElapsedDays,
+    long CashUsd,
+    long DebtUsd,
+    double Reputation,
+    double FuelPricePerTonUsd,
+    List<string> Hubs,
+    List<FleetAircraft> Fleet,
+    List<AirlineRoute> Routes,
+    List<RivalAirline> Rivals,
+    List<WorldEvent> Events,
+    FuelHedgeContract? ActiveHedge,
+    int NextId);
+
+public sealed record AirlineSnapshot(
+    string AirlineName,
+    string AirlineCode,
+    BusinessModel Model,
+    AirlineGameMode Mode,
+    ScenarioSpec? Scenario,
+    ScenarioOutcome Outcome,
+    double ElapsedDays,
+    double TimeScale,
+    bool Paused,
+    long CashUsd,
+    long DebtUsd,
+    long CompanyValuationUsd,
+    long DailyRevenueUsd,
+    long DailyCostUsd,
+    long DailyProfitUsd,
+    double Reputation,
+    double FuelPricePerTonUsd,
+    double EffectiveFuelPriceUsd,
+    FuelHedgeContract? ActiveHedge,
+    IReadOnlyList<string> Hubs,
+    IReadOnlyList<FleetAircraft> Fleet,
+    IReadOnlyList<AirlineRoute> Routes,
+    IReadOnlyList<RivalAirline> Rivals,
+    IReadOnlyList<WorldEvent> Events,
+    IReadOnlyList<string> Log,
+    IReadOnlyList<AirlineAudioEvent> AudioEvents,
+    string ObjectiveStatus);
+
+public sealed record AirlineSummary(
+    ScenarioOutcome Outcome,
+    string AirlineName,
+    string Reason,
+    double DaysElapsed,
+    long FinalCashUsd,
+    long FinalValuationUsd,
+    int TotalRoutes,
+    int FleetSize,
+    double FinalReputation);
