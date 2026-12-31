@@ -334,8 +334,8 @@ public partial class ScreenStackOverlays : Control
                 "OBJETIVO\n" +
                 "• Protege la torreta antiaérea fija girando el cañón entre -80° y +80°.\n" +
                 "• Helicópteros: +10 pts · Paracaidistas: +5 pts · Cazas (oleada 2+): +30 pts · Bombas: +15 pts.\n" +
-                "• Dispara al paracaídas para cortarlo: si el soldado cae desde suficiente altura (≥65 u), queda neutralizado al tocar tierra (+5 pts) y si cae sobre otro aterrizado también lo neutraliza (+5 pts extra).\n" +
-                "• REGLA DE LA PIRÁMIDE: si 4 paracaidistas aterrizan en un mismo lado (IZQ o DER), escalan en pirámide hacia la torreta.\n\n" +
+                "• Dispara al paracaídas para cortarlo: si el soldado cae desde suficiente altura (≥65 u), queda neutralizado al tocar tierra (+5 pts) y si cae sobre otro aterrizado también lo elimina (+5 pts extra).\n" +
+                "• REGLA DE LA PIRÁMIDE: los paracaidistas aterrizados permanecen inmóviles en su sitio. Al acumularse 4 en un mismo lado (IZQ o DER), avanzan juntos hacia el cañón, forman pirámide y lo hacen explotar.\n\n" +
                 "MODOS DE JUEGO\n" +
                 "• Clásico 1982: 1 vida, coste de -1 pt por disparo (piso mínimo 0), sin power-ups.\n" +
                 "• Táctico Moderno: 3 vidas, multiplicador de combo (hasta x5), sin penalización de munición y cápsulas flotantes (dispara para activarlas):\n" +

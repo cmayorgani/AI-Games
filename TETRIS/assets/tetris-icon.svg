@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <rect width="128" height="128" rx="18" fill="#0E1522"/>
+  <rect x="8" y="8" width="112" height="112" rx="12" fill="#162032" stroke="#38BDF8" stroke-width="3"/>
+  <!-- I piece cyan vertical left -->
+  <rect x="20" y="24" width="18" height="18" rx="3" fill="#22D3EE" stroke="#E0F2FE" stroke-width="1.5"/>
+  <rect x="20" y="44" width="18" height="18" rx="3" fill="#22D3EE" stroke="#E0F2FE" stroke-width="1.5"/>
+  <rect x="20" y="64" width="18" height="18" rx="3" fill="#22D3EE" stroke="#E0F2FE" stroke-width="1.5"/>
+  <rect x="20" y="84" width="18" height="18" rx="3" fill="#22D3EE" stroke="#E0F2FE" stroke-width="1.5"/>
+  <!-- T piece purple center -->
+  <rect x="60" y="34" width="18" height="18" rx="3" fill="#C084FC" stroke="#F3E8FF" stroke-width="1.5"/>
+  <rect x="40" y="54" width="18" height="18" rx="3" fill="#C084FC" stroke="#F3E8FF" stroke-width="1.5"/>
+  <rect x="60" y="54" width="18" height="18" rx="3" fill="#C084FC" stroke="#F3E8FF" stroke-width="1.5"/>
+  <rect x="80" y="54" width="18" height="18" rx="3" fill="#C084FC" stroke="#F3E8FF" stroke-width="1.5"/>
+  <!-- O piece yellow bottom center -->
+  <rect x="40" y="84" width="18" height="18" rx="3" fill="#FACC15" stroke="#FEF9C3" stroke-width="1.5"/>
+  <rect x="60" y="84" width="18" height="18" rx="3" fill="#FACC15" stroke="#FEF9C3" stroke-width="1.5"/>
+  <!-- L piece orange bottom right -->
+  <rect x="90" y="64" width="18" height="18" rx="3" fill="#FB923C" stroke="#FFEDD5" stroke-width="1.5"/>
+  <rect x="90" y="84" width="18" height="18" rx="3" fill="#FB923C" stroke="#FFEDD5" stroke-width="1.5"/>
+  <rect x="70" y="84" width="18" height="18" rx="3" fill="#FB923C" stroke="#FFEDD5" stroke-width="1.5"/>
+</svg>

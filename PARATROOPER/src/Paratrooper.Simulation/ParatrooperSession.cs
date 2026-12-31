@@ -29,11 +29,14 @@ public sealed class ParatrooperSession
     public const double HelicopterHalfHeight = 14.0;
     public const double JetHalfWidth = 26.0;
     public const double JetHalfHeight = 12.0;
-    public const double BombRadius = 9.0;
+    public const double BombRadius = 11.0;
+    public const double BombBaseSpeed = 88.0;
+    public const double BombWaveSpeedStep = 7.0;
+    public const double BombMaxSpeed = 135.0;
     public const double PowerUpRadius = 16.0;
-    public const double LandedCrushHalfWidth = 20.0;
+    public const double LandedCrushHalfWidth = 22.0;
     public const int PyramidThreshold = 4;
-    public const double PyramidDurationSeconds = 1.6;
+    public const double PyramidDurationSeconds = 2.6;
     public const double ComboWindowSeconds = 4.0;
     public const double FlakDurationSeconds = 10.0;
     public const double DoubleCannonDurationSeconds = 10.0;
@@ -83,6 +86,7 @@ public sealed class ParatrooperSession
     private PyramidPhase _pyramidState = PyramidPhase.None;
     private TurretSide? _pyramidSide;
     private double _pyramidProgress;
+    private readonly Dictionary<int, double> _pyramidStartX = new();
 
     private double _helicopterSpawnTimer = 0.8;
     private double _jetSpawnTimer = 8.0;
@@ -343,7 +347,7 @@ public sealed class ParatrooperSession
         int dir = _rng.Next(2) == 0 ? 1 : -1;
         double startX = dir > 0 ? -50.0 : ArenaWidth + 50.0;
         double y = 66.0 + (_rng.NextDouble() * 48.0);
-        double speed = 225.0 + ((_wave - 2) * 20.0) + (_rng.NextDouble() * 30.0);
+        double speed = Math.Min(255.0, 175.0 + ((_wave - 2) * 14.0) + (_rng.NextDouble() * 25.0));
         double dropX = dir > 0 ? 130.0 + (_rng.NextDouble() * 250.0) : 580.0 + (_rng.NextDouble() * 250.0);
 
         _jets.Add(new JetBomber(_nextId++, new Vec2(startX, y), speed * dir, dir, false, dropX));
@@ -448,6 +452,7 @@ public sealed class ParatrooperSession
                     AwardPoints(PointsCrushBonus * crushedCount, isAerialCombo: true);
                     _landedCrushed += crushedCount;
                     _paratroopersDefeated++;
+                    RegisterWaveKill();
                     _paratroopers.RemoveAt(i);
                     EmitAudio(ParatrooperAudioEvent.LandedCrushed);
                     _statusNote = $"¡Impacto en tierra! +{crushedCount} neutralizado(s)";
@@ -496,6 +501,7 @@ public sealed class ParatrooperSession
         {
             if (Math.Abs(_leftLanded[i].X - x) <= LandedCrushHalfWidth)
             {
+                _pyramidStartX.Remove(_leftLanded[i].Id);
                 _leftLanded.RemoveAt(i);
                 crushed++;
             }
@@ -504,27 +510,43 @@ public sealed class ParatrooperSession
         {
             if (Math.Abs(_rightLanded[i].X - x) <= LandedCrushHalfWidth)
             {
+                _pyramidStartX.Remove(_rightLanded[i].Id);
                 _rightLanded.RemoveAt(i);
                 crushed++;
             }
         }
         if (crushed > 0)
         {
-            CompactLandedPositions(TurretSide.Left);
-            CompactLandedPositions(TurretSide.Right);
-            // If a side drops below threshold before pyramid completes, cancel pyramid
+            // If a side drops below threshold before pyramid completes, cancel pyramid and keep survivors in place
             if (_pyramidState == PyramidPhase.Climbing)
             {
-                if ((_pyramidSide == TurretSide.Left && _leftLanded.Count < PyramidThreshold) ||
-                    (_pyramidSide == TurretSide.Right && _rightLanded.Count < PyramidThreshold))
+                if (_pyramidSide == TurretSide.Left && _leftLanded.Count < PyramidThreshold)
                 {
+                    ResetLandedToGround(_leftLanded);
                     _pyramidState = PyramidPhase.None;
                     _pyramidSide = null;
                     _pyramidProgress = 0.0;
+                    _pyramidStartX.Clear();
+                }
+                else if (_pyramidSide == TurretSide.Right && _rightLanded.Count < PyramidThreshold)
+                {
+                    ResetLandedToGround(_rightLanded);
+                    _pyramidState = PyramidPhase.None;
+                    _pyramidSide = null;
+                    _pyramidProgress = 0.0;
+                    _pyramidStartX.Clear();
                 }
             }
         }
         return crushed;
+    }
+
+    private static void ResetLandedToGround(List<LandedSoldier> list)
+    {
+        for (int i = 0; i < list.Count; i++)
+        {
+            list[i] = list[i] with { Y = GroundY - 12.0 };
+        }
     }
 
     private void AddLandedSoldier(double rawX)
@@ -534,16 +556,15 @@ public sealed class ParatrooperSession
             ? Math.Clamp(rawX, 34.0, TurretPivotX - TurretBaseHalfWidth - 18.0)
             : Math.Clamp(rawX, TurretPivotX + TurretBaseHalfWidth + 18.0, ArenaWidth - 34.0);
 
+        // Los paracaidistas aterrizados permanecen exactamente donde cayeron hasta que haya 4 en un mismo lado.
         var soldier = new LandedSoldier(_nextId++, side, clampedX, GroundY - 12.0);
         if (side == TurretSide.Left)
         {
             _leftLanded.Add(soldier);
-            CompactLandedPositions(TurretSide.Left);
         }
         else
         {
             _rightLanded.Add(soldier);
-            CompactLandedPositions(TurretSide.Right);
         }
 
         if (_pyramidState == PyramidPhase.None)
@@ -557,30 +578,27 @@ public sealed class ParatrooperSession
                 StartPyramid(TurretSide.Right);
             }
         }
-    }
-
-    private void CompactLandedPositions(TurretSide side)
-    {
-        List<LandedSoldier> list = side == TurretSide.Left ? _leftLanded : _rightLanded;
-        for (int i = 0; i < list.Count; i++)
+        else if (_pyramidSide == side)
         {
-            double x = side == TurretSide.Left
-                ? (TurretPivotX - TurretBaseHalfWidth - 26.0) - (i * 28.0)
-                : (TurretPivotX + TurretBaseHalfWidth + 26.0) + (i * 28.0);
-            x = Math.Clamp(x, 28.0, ArenaWidth - 28.0);
-            list[i] = list[i] with { X = x, Y = GroundY - 12.0 };
+            _pyramidStartX[soldier.Id] = soldier.X;
         }
     }
 
     private void StartPyramid(TurretSide side)
     {
+        List<LandedSoldier> list = side == TurretSide.Left ? _leftLanded : _rightLanded;
+        list.Sort((a, b) => Math.Abs(a.X - TurretPivotX).CompareTo(Math.Abs(b.X - TurretPivotX)));
+        _pyramidStartX.Clear();
+        foreach (var s in list)
+        {
+            _pyramidStartX[s.Id] = s.X;
+        }
+
         _pyramidState = PyramidPhase.Climbing;
         _pyramidSide = side;
         _pyramidProgress = 0.0;
         EmitAudio(ParatrooperAudioEvent.PyramidAlarm);
-        _statusNote = side == TurretSide.Left
-            ? "¡ALERTA! Pirámide izquierda (4/4)"
-            : "¡ALERTA! Pirámide derecha (4/4)";
+        _statusNote = "¡ALERTA! 4 paracaidistas se juntan hacia el cañón";
     }
 
     private void UpdatePyramid(double dt)
@@ -590,23 +608,79 @@ public sealed class ParatrooperSession
             return;
         }
 
-        _pyramidProgress += dt / PyramidDurationSeconds;
+        const double marchSplit = 0.55;
+        TurretSide side = _pyramidSide.Value;
+        List<LandedSoldier> list = side == TurretSide.Left ? _leftLanded : _rightLanded;
+        double dir = side == TurretSide.Left ? -1.0 : 1.0;
+        double wallX = TurretPivotX + (dir * (TurretBaseHalfWidth + 14.0));
+        double groundY = GroundY - 12.0;
+
+        _pyramidProgress = Math.Min(1.0, _pyramidProgress + (dt / PyramidDurationSeconds));
+
+        if (_pyramidProgress <= marchSplit)
+        {
+            double t = Math.Clamp(_pyramidProgress / marchSplit, 0.0, 1.0);
+            for (int i = 0; i < list.Count; i++)
+            {
+                var s = list[i];
+                double startX = _pyramidStartX.TryGetValue(s.Id, out double sx) ? sx : s.X;
+                double gatherX = i switch
+                {
+                    0 => wallX,
+                    1 => wallX + (dir * 24.0),
+                    2 => wallX + (dir * 12.0),
+                    3 => wallX + (dir * 24.0),
+                    _ => wallX + (dir * (36.0 + ((i - 4) * 18.0)))
+                };
+                list[i] = s with { X = startX + ((gatherX - startX) * t), Y = groundY };
+            }
+        }
+        else
+        {
+            double t = Math.Clamp((_pyramidProgress - marchSplit) / (1.0 - marchSplit), 0.0, 1.0);
+            _statusNote = "¡ALERTA! ¡Escalan el cañón!";
+            for (int i = 0; i < list.Count; i++)
+            {
+                var s = list[i];
+                if (i == 0)
+                {
+                    list[i] = s with { X = wallX, Y = groundY };
+                }
+                else if (i == 1)
+                {
+                    list[i] = s with { X = wallX + (dir * 24.0), Y = groundY };
+                }
+                else if (i == 2)
+                {
+                    list[i] = s with { X = wallX + (dir * 12.0), Y = groundY - (22.0 * t) };
+                }
+                else if (i == 3)
+                {
+                    double startClimbX = wallX + (dir * 24.0);
+                    double targetClimbX = TurretPivotX + (dir * 4.0);
+                    double targetClimbY = TurretPivotY - 24.0;
+                    list[i] = s with
+                    {
+                        X = startClimbX + ((targetClimbX - startClimbX) * t),
+                        Y = groundY + ((targetClimbY - groundY) * t)
+                    };
+                }
+                else
+                {
+                    list[i] = s with { X = wallX + (dir * (36.0 + ((i - 4) * 18.0))), Y = groundY };
+                }
+            }
+        }
+
         if (_pyramidProgress >= 1.0)
         {
-            _pyramidProgress = 1.0;
             _pyramidState = PyramidPhase.Completed;
-            TurretSide side = _pyramidSide.Value;
+            list.Clear();
+            _pyramidStartX.Clear();
 
-            if (side == TurretSide.Left)
-            {
-                _leftLanded.Clear();
-            }
-            else
-            {
-                _rightLanded.Clear();
-            }
-
-            AddExplosion(TurretPivot, 86.0, 0.70, "base");
+            AddExplosion(TurretPivot, 92.0, 0.80, "base");
+            AddExplosion(TurretPivot + new Vec2(0.0, -24.0), 60.0, 0.65, "base");
+            AddExplosion(TurretPivot + new Vec2(dir * 24.0, -4.0), 50.0, 0.58, "base");
             _lives--;
             EmitAudio(ParatrooperAudioEvent.BaseDestroyed);
 
@@ -614,9 +688,7 @@ public sealed class ParatrooperSession
             {
                 _lives = 0;
                 _phase = GamePhase.GameOver;
-                _endReason = side == TurretSide.Left
-                    ? "La pirámide del flanco izquierdo alcanzó la torreta"
-                    : "La pirámide del flanco derecho alcanzó la torreta";
+                _endReason = "4 paracaidistas se juntaron e hicieron explotar el cañón";
                 EmitAudio(ParatrooperAudioEvent.GameOver);
             }
             else
@@ -624,7 +696,7 @@ public sealed class ParatrooperSession
                 _pyramidState = PyramidPhase.None;
                 _pyramidSide = null;
                 _pyramidProgress = 0.0;
-                _statusNote = $"Base impactada por pirámide. Vidas: {_lives}";
+                _statusNote = $"¡El cañón recibió una explosión! Vidas: {_lives}";
             }
         }
     }
@@ -657,7 +729,7 @@ public sealed class ParatrooperSession
     private void ReleaseBombFrom(Vec2 origin)
     {
         Vec2 toTurret = TurretPivot - origin;
-        double speed = 175.0 + ((_wave - 1) * 14.0);
+        double speed = Math.Min(BombMaxSpeed, BombBaseSpeed + ((_wave - 1) * BombWaveSpeedStep));
         Vec2 velocity = toTurret.Normalized() * speed;
         _bombs.Add(new BombProjectile(_nextId++, origin + new Vec2(0.0, 12.0), velocity));
     }
@@ -1027,6 +1099,7 @@ public sealed class ParatrooperSession
         _bombs.Clear();
         _leftLanded.Clear();
         _rightLanded.Clear();
+        _pyramidStartX.Clear();
         _powerUps.Clear();
         _explosions.Clear();
         _helicopterSpawnTimer = 999.0;
@@ -1050,7 +1123,9 @@ public sealed class ParatrooperSession
     internal void DebugAddBomb(Vec2 pos, Vec2 velocity)
         => _bombs.Add(new BombProjectile(_nextId++, pos, velocity));
     internal void DebugAddLanded(TurretSide side, double? x = null)
-        => AddLandedSoldier(x ?? (side == TurretSide.Left ? 380.0 : 580.0));
+        => AddLandedSoldier(x ?? (side == TurretSide.Left
+            ? 380.0 - (_leftLanded.Count * 36.0)
+            : 580.0 + (_rightLanded.Count * 36.0)));
     internal void DebugAddPowerUp(PowerUpType type, Vec2 pos)
         => _powerUps.Add(new PowerUpDrop(_nextId++, type, pos, 0.0, 0.0));
     internal void DebugAddBullet(Vec2 pos, Vec2 vel, bool isFlak = false)

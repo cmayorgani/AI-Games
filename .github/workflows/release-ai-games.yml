@@ -44,6 +44,10 @@ jobs:
             slug: run-horse
           - dir: SOKOBAN
             slug: sokoban
+          - dir: SUBMARINE
+            slug: submarine
+          - dir: TETRIS
+            slug: tetris
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -144,6 +148,16 @@ jobs:
             bin: Sokoban
             slug: sokoban
             iss: sokoban-setup.iss
+          - dir: SUBMARINE
+            sln: Submarine.sln
+            bin: Submarine
+            slug: submarine
+            iss: submarine-setup.iss
+          - dir: TETRIS
+            sln: Tetris.sln
+            bin: Tetris
+            slug: tetris
+            iss: tetris-setup.iss
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4

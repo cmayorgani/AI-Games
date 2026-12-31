@@ -1,8 +1,8 @@
 # AI-Games — Serie v1.0.0
 
-Colección de **14 juegos de escritorio** estandarizados en versión **1.0.0** sobre **Godot 4.5 .NET**, **C# / .NET 8** y **xUnit**, con instaladores nativos para **Linux (`.deb`)** y **Windows 11 (`.zip` / Inno Setup `.exe`)**, accesibilidad para baja visión (zoom global `100%–200%`, 3 paletas incluyendo alto contraste), audio procedural y guía integrada (`F1`).
+Colección de **16 juegos de escritorio** estandarizados en versión **1.0.0** sobre **Godot 4.5 .NET**, **C# / .NET 8** y **xUnit**, con instaladores nativos para **Linux (`.deb`)** y **Windows 11 (`.zip` / Inno Setup `.exe`)**, accesibilidad para baja visión (zoom global `100%–200%`, 3 paletas incluyendo alto contraste), audio procedural y guía integrada (`F1`).
 
-## Juegos incluidos (14)
+## Juegos incluidos (16)
 
 | Juego | Versión | Contenido destacado | Compilar / Probar | Instaladores | Créditos |
 |---|---|---|---|---|---|
@@ -20,6 +20,8 @@ Colección de **14 juegos de escritorio** estandarizados en versión **1.0.0** s
 | **[ROBOTS-WARS](ROBOTS-WARS/README.md)** | `1.0.0` | 5 clases IA + jefes, línea de visión, barreras destructibles, modo Táctico/Clásico | `./ROBOTS-WARS/scripts/build.sh all` | `robots-wars_1.0.0_amd64.deb` · `RobotsWars-Windows-1.0.0-x64.zip` | [CREDITS](ROBOTS-WARS/CREDITS.md) |
 | **[Run Horse](RUN-HORSES/README.md)** | `1.0.0` | 12 caballos de pelajes distintos, `SorteoJusto` CSPRNG + `GrandPrixTactico`, Foto-Finish | `./RUN-HORSES/scripts/build.sh all` | `run-horse_1.0.0_amd64.deb` · `RunHorse-Windows-1.0.0-x64.zip` | [CREDITS](RUN-HORSES/CREDITS.md) |
 | **[Sokoban](SOKOBAN/README.md)** | `1.0.0` | 100 niveles verificados (4 capítulos), detección de deadlocks, Click-to-Move BFS | `./SOKOBAN/scripts/build.sh all` | `sokoban_1.0.0_amd64.deb` · `Sokoban-Windows-1.0.0-x64.zip` | [CREDITS](SOKOBAN/CREDITS.md) |
+| **[Submarine](SUBMARINE/README.md)** | `1.0.0` | 4 clases (WWII/Moderno), 5 teatros, termoclina, TMA, sonar, periscopio, consola texto | `./SUBMARINE/scripts/build.sh all` | `submarine_1.0.0_amd64.deb` · `Submarine-Windows-1.0.0-x64.zip` | [CREDITS](SUBMARINE/CREDITS.md) |
+| **[Tetris](TETRIS/README.md)** | `1.0.0` | SRS wall-kicks, 7-Bag, Hold, Ghost, T-Spin, Back-to-Back, Maratón/Sprint/Ultra | `./TETRIS/scripts/build.sh all` | `tetris_1.0.0_amd64.deb` · `Tetris-Windows-1.0.0-x64.zip` | [CREDITS](TETRIS/CREDITS.md) |
 
 ## Estándar común de accesibilidad e interfaz
 
@@ -30,7 +32,7 @@ Colección de **14 juegos de escritorio** estandarizados en versión **1.0.0** s
 
 ## Lanzador en Linux
 
-Desde la raíz del repositorio puedes iniciar cualquiera de los 14 juegos nativos con:
+Desde la raíz del repositorio puedes iniciar cualquiera de los 16 juegos nativos con:
 
 ```bash
 ./lanzar-linux.sh

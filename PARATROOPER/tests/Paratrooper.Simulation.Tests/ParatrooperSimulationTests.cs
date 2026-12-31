@@ -416,4 +416,106 @@ public sealed class ParatrooperSimulationTests
         Assert.Equal(10, summary.FinalScore);
         Assert.False(string.IsNullOrWhiteSpace(summary.EndReason));
     }
+
+    [Fact]
+    public void LandedSoldiers_StayAtTheirExactLandingPositions_UntilFourAccumulate()
+    {
+        var session = new ParatrooperSession(new ParatrooperConfig { Mode = ParatrooperMode.Clasico1982, Seed = 90 });
+        session.DebugClearAll();
+
+        session.DebugAddLanded(TurretSide.Left, x: 120.0);
+        session.DebugAddLanded(TurretSide.Left, x: 240.0);
+        session.DebugAddLanded(TurretSide.Left, x: 350.0);
+
+        StepFor(session, 2.0);
+        ParatrooperSnapshot snap = session.GetSnapshot();
+
+        Assert.Equal(PyramidPhase.None, snap.PyramidState);
+        Assert.Equal(3, snap.LeftLanded.Count);
+        Assert.Equal(120.0, snap.LeftLanded[0].X, 3);
+        Assert.Equal(240.0, snap.LeftLanded[1].X, 3);
+        Assert.Equal(350.0, snap.LeftLanded[2].X, 3);
+    }
+
+    [Fact]
+    public void CutParachuteAboveLanded_FallsStraightAndKillsBoth_WithoutMovingOthers()
+    {
+        var session = new ParatrooperSession(new ParatrooperConfig { Mode = ParatrooperMode.Clasico1982, Seed = 91 });
+        session.DebugClearAll();
+
+        session.DebugAddLanded(TurretSide.Left, x: 160.0);
+        session.DebugAddLanded(TurretSide.Left, x: 320.0);
+
+        // Paracaidista cayendo exactamente encima del de 160.0
+        session.DebugAddParatrooper(new Vec2(160.0, 280.0), hasParachute: true);
+        // Cortar el paracaídas (centro en Y = 256)
+        session.DebugAddBullet(new Vec2(160.0, 256.0), new Vec2(0.0, -620.0));
+
+        StepFor(session, 1.5);
+        ParatrooperSnapshot snap = session.GetSnapshot();
+
+        Assert.Empty(snap.Paratroopers);
+        Assert.Single(snap.LeftLanded);
+        Assert.Equal(320.0, snap.LeftLanded[0].X, 3);
+        Assert.Equal(5, snap.Score);
+        Assert.Contains(ParatrooperAudioEvent.LandedCrushed, snap.AudioEvents);
+    }
+
+    [Fact]
+    public void FourLanded_ConvergeFromLandingPositions_ThenClimbAndExplodeTurret()
+    {
+        var session = new ParatrooperSession(new ParatrooperConfig { Mode = ParatrooperMode.Clasico1982, Seed = 92 });
+        session.DebugClearAll();
+
+        session.DebugAddLanded(TurretSide.Left, x: 120.0);
+        session.DebugAddLanded(TurretSide.Left, x: 200.0);
+        session.DebugAddLanded(TurretSide.Left, x: 280.0);
+        session.DebugAddLanded(TurretSide.Left, x: 360.0);
+
+        Assert.Equal(PyramidPhase.Climbing, session.PyramidState);
+
+        // Etapa 1: convergencia hacia la torreta (~0.8s)
+        StepFor(session, 0.8);
+        ParatrooperSnapshot midMarch = session.GetSnapshot();
+        Assert.Equal(4, midMarch.LeftLanded.Count);
+        Assert.True(midMarch.LeftLanded[^1].X > 120.0, $"Expected farthest soldier to march right, actual X={midMarch.LeftLanded[^1].X}");
+
+        // Etapa 2: escalada en pirámide (~1.2s adicionales -> 2.0s total)
+        StepFor(session, 1.2);
+        ParatrooperSnapshot midClimb = session.GetSnapshot();
+        Assert.True(midClimb.LeftLanded[3].Y < ParatrooperSession.GroundY - 20.0,
+            $"Expected climber to rise toward turret, actual Y={midClimb.LeftLanded[3].Y}");
+
+        // Etapa 3: explosión del cañón y GameOver en modo clásico
+        StepFor(session, 0.8);
+        ParatrooperSnapshot endSnap = session.GetSnapshot();
+        Assert.Equal(GamePhase.GameOver, endSnap.Phase);
+        Assert.Equal(0, endSnap.Lives);
+        Assert.Contains(endSnap.Explosions, e => e.Kind == "base");
+        Assert.Contains(ParatrooperAudioEvent.BaseDestroyed, endSnap.AudioEvents);
+    }
+
+    [Fact]
+    public void JetBombs_MoveAtFairInterceptableSpeed()
+    {
+        var sWave2 = new ParatrooperSession(new ParatrooperConfig { Mode = ParatrooperMode.Clasico1982, Seed = 93 });
+        sWave2.DebugClearAll();
+        sWave2.DebugSetWave(2);
+        sWave2.DebugAddJet(new Vec2(200.0, 90.0), speedX: 200.0, dropX: 210.0);
+        StepFor(sWave2, 0.15);
+
+        BombProjectile bombW2 = Assert.Single(sWave2.GetSnapshot().Bombs);
+        double speedW2 = Math.Sqrt((bombW2.Velocity.X * bombW2.Velocity.X) + (bombW2.Velocity.Y * bombW2.Velocity.Y));
+        Assert.Equal(ParatrooperSession.BombBaseSpeed + ParatrooperSession.BombWaveSpeedStep, speedW2, 1);
+
+        var sWave10 = new ParatrooperSession(new ParatrooperConfig { Mode = ParatrooperMode.Clasico1982, Seed = 94 });
+        sWave10.DebugClearAll();
+        sWave10.DebugSetWave(10);
+        sWave10.DebugAddJet(new Vec2(200.0, 90.0), speedX: 200.0, dropX: 210.0);
+        StepFor(sWave10, 0.15);
+
+        BombProjectile bombW10 = Assert.Single(sWave10.GetSnapshot().Bombs);
+        double speedW10 = Math.Sqrt((bombW10.Velocity.X * bombW10.Velocity.X) + (bombW10.Velocity.Y * bombW10.Velocity.Y));
+        Assert.True(speedW10 <= ParatrooperSession.BombMaxSpeed + 0.01, $"Bomb speed too fast: {speedW10}");
+    }
 }

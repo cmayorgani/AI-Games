@@ -185,6 +185,26 @@ public partial class SkyCanvas : Control
     {
         GodotVec2 pivot = ToScreen(snap.TurretPivot.X, snap.TurretPivot.Y);
 
+        // Elevated turret base
+        GodotVec2 baseTL = ToScreen(snap.TurretPivot.X - ParatrooperSession.TurretBaseHalfWidth, snap.GroundY - 22.0);
+        float baseW = ScaleLen(ParatrooperSession.TurretBaseHalfWidth * 2.0);
+        float baseH = ScaleLen(22.0);
+
+        if (snap.Lives <= 0 || snap.Phase == GamePhase.GameOver)
+        {
+            // Torreta destruida tras explosión
+            DrawRect(new Rect2(baseTL, new GodotVec2(baseW, baseH)), _palette.Surface, filled: true);
+            DrawRect(new Rect2(baseTL, new GodotVec2(baseW, baseH)), _palette.Danger, filled: false, width: 2f);
+            DrawLine(baseTL + new GodotVec2(baseW * 0.25f, 0f), baseTL + new GodotVec2(baseW * 0.45f, baseH * 0.65f), _palette.Danger, 2.2f);
+            DrawLine(baseTL + new GodotVec2(baseW * 0.72f, 0f), baseTL + new GodotVec2(baseW * 0.56f, baseH * 0.75f), _palette.Danger, 2.2f);
+            // Cañón partido y caído
+            DrawLine(pivot + new GodotVec2(-ScaleLen(8.0), ScaleLen(2.0)), pivot + new GodotVec2(-ScaleLen(30.0), ScaleLen(12.0)), _palette.Danger, ScaleLen(6.0), true);
+            DrawLine(pivot + new GodotVec2(ScaleLen(6.0), ScaleLen(3.0)), pivot + new GodotVec2(ScaleLen(26.0), ScaleLen(13.0)), _palette.TextMuted, ScaleLen(5.0), true);
+            DrawCircle(pivot + new GodotVec2(0f, -ScaleLen(6.0)), ScaleLen(14.0), new Color(_palette.Danger.R, _palette.Danger.G, _palette.Danger.B, 0.35f));
+            DrawCircle(pivot + new GodotVec2(0f, -ScaleLen(18.0)), ScaleLen(10.0), new Color(_palette.TextMuted.R, _palette.TextMuted.G, _palette.TextMuted.B, 0.35f));
+            return;
+        }
+
         // Aim guide dashed ray
         Vec2 dir = Vec2.FromAngleDegrees(snap.BarrelAngleDegrees);
         GodotVec2 guideStart = ToScreen(snap.TurretPivot.X + (dir.X * 36.0), snap.TurretPivot.Y + (dir.Y * 36.0));
@@ -192,10 +212,6 @@ public partial class SkyCanvas : Control
         Color guideCol = new Color(_palette.Accent.R, _palette.Accent.G, _palette.Accent.B, _useMouseAim ? 0.35f : 0.25f);
         DrawDashedLine(guideStart, guideEnd, guideCol, 1.5f, 8f);
 
-        // Elevated turret base
-        GodotVec2 baseTL = ToScreen(snap.TurretPivot.X - ParatrooperSession.TurretBaseHalfWidth, snap.GroundY - 22.0);
-        float baseW = ScaleLen(ParatrooperSession.TurretBaseHalfWidth * 2.0);
-        float baseH = ScaleLen(22.0);
         DrawRect(new Rect2(baseTL, new GodotVec2(baseW, baseH)), _palette.SurfaceAlt, filled: true);
         DrawRect(new Rect2(baseTL, new GodotVec2(baseW, baseH)), _palette.TurretAccent, filled: false, width: 2f);
 
@@ -308,48 +324,23 @@ public partial class SkyCanvas : Control
         bool leftClimbing = snap.PyramidState == PyramidPhase.Climbing && snap.PyramidSide == TurretSide.Left;
         bool rightClimbing = snap.PyramidState == PyramidPhase.Climbing && snap.PyramidSide == TurretSide.Right;
 
-        if (!leftClimbing)
+        for (int i = 0; i < snap.LeftLanded.Count; i++)
         {
-            foreach (LandedSoldier s in snap.LeftLanded)
-            {
-                DrawSoldierFigure(ToScreen(s.X, s.Y), _palette.SoldierColor);
-            }
-        }
-        else
-        {
-            DrawPyramidAnimation(TurretSide.Left, snap.PyramidProgress);
+            LandedSoldier s = snap.LeftLanded[i];
+            Color color = leftClimbing
+                ? (i == 3 ? _palette.AccentAlt : _palette.Danger)
+                : _palette.SoldierColor;
+            DrawSoldierFigure(ToScreen(s.X, s.Y), color);
         }
 
-        if (!rightClimbing)
+        for (int i = 0; i < snap.RightLanded.Count; i++)
         {
-            foreach (LandedSoldier s in snap.RightLanded)
-            {
-                DrawSoldierFigure(ToScreen(s.X, s.Y), _palette.SoldierColor);
-            }
+            LandedSoldier s = snap.RightLanded[i];
+            Color color = rightClimbing
+                ? (i == 3 ? _palette.AccentAlt : _palette.Danger)
+                : _palette.SoldierColor;
+            DrawSoldierFigure(ToScreen(s.X, s.Y), color);
         }
-        else
-        {
-            DrawPyramidAnimation(TurretSide.Right, snap.PyramidProgress);
-        }
-    }
-
-    private void DrawPyramidAnimation(TurretSide side, double progress)
-    {
-        double dir = side == TurretSide.Left ? -1.0 : 1.0;
-        double baseOffset = ParatrooperSession.TurretBaseHalfWidth + 24.0;
-        double p = Math.Clamp(progress, 0.0, 1.0);
-
-        // 4 soldiers forming an ascending staircase toward the turret
-        double s1x = ParatrooperSession.TurretPivotX + (dir * (baseOffset + 10.0 * (1.0 - p)));
-        double s2x = ParatrooperSession.TurretPivotX + (dir * (baseOffset + 32.0 * (1.0 - p)));
-        double s3x = ParatrooperSession.TurretPivotX + (dir * (baseOffset + 20.0 * (1.0 - p)));
-        double s4x = ParatrooperSession.TurretPivotX + (dir * (baseOffset * (1.0 - p * 0.92)));
-
-        double g = ParatrooperSession.GroundY - 12.0;
-        DrawSoldierFigure(ToScreen(s1x, g), _palette.Danger);
-        DrawSoldierFigure(ToScreen(s2x, g), _palette.Danger);
-        DrawSoldierFigure(ToScreen(s3x, g - (22.0 * p)), _palette.Danger);
-        DrawSoldierFigure(ToScreen(s4x, g - (42.0 * p)), _palette.AccentAlt);
     }
 
     private void DrawSoldierFigure(GodotVec2 center, Color color)
