@@ -32,6 +32,15 @@ public partial class TacticalAudio : Node
     public void PlayReadback() => PlayTone(880, 0.06f, 0.4f);
     public void PlayWarning() => PlayTwoTone(780, 620, 0.09f);
     public void PlayCriticalAlert() => PlayTwoTone(1180, 880, 0.14f);
+    public void PlayTrafficWarning() => PlayTwoTone(740, 587, 0.08f);
+    public void PlayStcaAlert() => PlayTwoTone(1320, 990, 0.12f);
+    public void PlayMsawAlert() => PlayTwoTone(920, 460, 0.13f);
+    public void PlayMaydayAlert()
+    {
+        PlayTwoTone(1480, 880, 0.12f);
+        PlayTwoTone(1480, 880, 0.12f);
+    }
+    public void PlayReadbackError() => PlayTwoTone(520, 420, 0.10f);
 
     private void PlayTwoTone(float f1, float f2, float segmentSeconds)
     {

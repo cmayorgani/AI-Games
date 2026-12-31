@@ -14,6 +14,27 @@ public enum TrafficFlowMode
     DeparturesOnly
 }
 
+public sealed record ArrivalSequenceEntry(
+    string Callsign,
+    string RunwayId,
+    double DistanceNm,
+    double EtaSeconds,
+    double SpacingSeconds,
+    bool IsHolding);
+
+public sealed record ReplayFlightPose(
+    string Callsign,
+    Vector2 PositionNm,
+    double HeadingDeg,
+    double AltitudeFeet,
+    FlightRole Role,
+    bool InEmergency);
+
+public sealed record ReplayFrame(
+    double TimeSeconds,
+    double SweepAngleDeg,
+    IReadOnlyList<ReplayFlightPose> Flights);
+
 public sealed record SessionSummary(
     string AirportIcao,
     SessionMode Mode,
@@ -27,7 +48,11 @@ public sealed record SessionSummary(
     int ZoneViolations,
     bool EndedByFailure,
     string EndReason,
-    IReadOnlyList<string> KeyEvents);
+    IReadOnlyList<string> KeyEvents,
+    int ReadbacksCorrected = 0,
+    int SafetyScore = 100,
+    int EfficiencyScore = 100,
+    string Grade = "A");
 
 public sealed class AtcSession
 {
@@ -39,6 +64,9 @@ public sealed class AtcSession
     private readonly List<WeatherCell> _weatherCells = new();
     private readonly List<string> _keyEvents = new();
     private readonly Dictionary<string, double> _runwayBusyUntil = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (double UntilSeconds, WakeCategory LeaderWake, string LeaderCallsign)> _runwayWakeUntil = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _pendingReadbackErrors = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<ReplayFrame> _replayFrames = new(64);
     private readonly Dictionary<string, double> _activeConflictCooldown = new();
     private readonly Dictionary<string, double> _zoneViolationCooldown = new();
     private readonly ConflictPredictor _predictor = new();
@@ -50,7 +78,9 @@ public sealed class AtcSession
     private double _nextIncidentAtSeconds;
     private int _callsignCounter = 100;
     private double _alertRefreshTimer;
+    private double _replayRecordTimer;
     private bool _windShiftTriggered;
+    private int _lastWindShiftWave;
 
     private static readonly string[] Airlines = { "AUR", "NVA", "SKY", "IBE", "AMX", "AVA", "DAL", "UAL", "VLG", "CPA" };
 
@@ -108,6 +138,9 @@ public sealed class AtcSession
     public int GoArounds { get; private set; }
     public int CriticalIncidents { get; private set; }
     public int ZoneViolations { get; private set; }
+    public int ReadbacksCorrected { get; private set; }
+    public int PendingReadbackErrorsCount => _pendingReadbackErrors.Count;
+    public IReadOnlyList<ReplayFrame> ReplayFrames => _replayFrames;
     public int MaxCriticalViolations { get; }
     public bool IsFinished { get; private set; }
     public string EndReason { get; private set; } = "";
@@ -190,6 +223,129 @@ public sealed class AtcSession
     public bool IsRunwayOccupied(string runwayId) =>
         _runwayBusyUntil.TryGetValue(runwayId, out double busyUntil) && ElapsedSeconds < busyUntil;
 
+    public double GetRunwayWakeRemainingSeconds(string runwayId)
+    {
+        if (_runwayWakeUntil.TryGetValue(runwayId, out var entry) && entry.UntilSeconds > ElapsedSeconds)
+        {
+            return entry.UntilSeconds - ElapsedSeconds;
+        }
+        return 0.0;
+    }
+
+    public (WakeCategory Wake, string Callsign)? GetRunwayWakeLeader(string runwayId)
+    {
+        if (_runwayWakeUntil.TryGetValue(runwayId, out var entry) && entry.UntilSeconds > ElapsedSeconds)
+        {
+            return (entry.LeaderWake, entry.LeaderCallsign);
+        }
+        return null;
+    }
+
+    public void RegisterRunwayWake(string runwayId, Flight leader)
+    {
+        double duration = leader.Performance.WakeCategory switch
+        {
+            WakeCategory.Super => 120.0,
+            WakeCategory.Heavy => 90.0,
+            _ => 0.0
+        };
+        if (duration > 0.0)
+        {
+            _runwayWakeUntil[runwayId] = (ElapsedSeconds + duration, leader.Performance.WakeCategory, leader.Callsign);
+        }
+    }
+
+    public double GetTailwindKnots(string runwayId)
+    {
+        var rwy = Airport.FindRunway(runwayId);
+        if (rwy == null)
+        {
+            return 0.0;
+        }
+        // Viento de cola positivo cuando viene de atrás del rumbo de pista
+        double angleDiffRad = (CurrentWind.DirectionDeg - rwy.HeadingMag) * Math.PI / 180.0;
+        return -Math.Cos(angleDiffRad) * CurrentWind.SpeedKnots;
+    }
+
+    public bool HasActiveTailwindAdvisory =>
+        _unlockedArrivalRunways.Any(rwy => GetTailwindKnots(rwy) > 8.0);
+
+    public bool HasPendingReadbackError(Flight flight) =>
+        _pendingReadbackErrors.Contains(flight.Callsign);
+
+    public bool CorrectReadback(Flight flight)
+    {
+        if (!_pendingReadbackErrors.Remove(flight.Callsign))
+        {
+            return false;
+        }
+
+        ReadbacksCorrected++;
+        Score += 75;
+        string msg = $"Corrección confirmada para {flight.Callsign}: colación rectificada (+75 pts).";
+        LogEvent(msg);
+        Radio.AddImmediate(ElapsedSeconds, RadioSpeaker.Atc, flight.Callsign, "Negativo, verifique instrucción anterior.");
+        Radio.Enqueue(ElapsedSeconds, RadioSpeaker.Pilot, flight.Callsign, "Corregido, copiado y ejecutando.", durationSeconds: 1.2);
+        StateChanged?.Invoke();
+        return true;
+    }
+
+    public IReadOnlyList<ArrivalSequenceEntry> GetArrivalSequence()
+    {
+        var activeArrivals = _flights
+            .Where(f => f.IsActive && f.Role == FlightRole.Arrival)
+            .Select(f =>
+            {
+                string rwyId = f.AssignedRunwayId
+                    ?? (_unlockedArrivalRunways.Count > 0 ? _unlockedArrivalRunways[0] : ActiveConfiguration.Arrivals[0]);
+                var rwy = Airport.FindRunway(rwyId);
+                var thr = rwy != null ? Projection.ToLocalNm(rwy.ThresholdCoordinate) : Vector2.Zero;
+                double distNm = f.Position.DistanceTo(thr);
+                double spdKnots = Math.Max(120.0, f.SpeedKnots);
+                double etaSec = (distNm / spdKnots) * 3600.0;
+                bool isHolding = f.State == FlightState.EnEspera;
+                return (f.Callsign, rwyId, distNm, etaSec, isHolding);
+            })
+            .OrderBy(e => e.etaSec)
+            .ToArray();
+
+        var result = new List<ArrivalSequenceEntry>(activeArrivals.Length);
+        for (int i = 0; i < activeArrivals.Length; i++)
+        {
+            var cur = activeArrivals[i];
+            double spacingSec = i == 0 ? 0.0 : Math.Max(0.0, cur.etaSec - activeArrivals[i - 1].etaSec);
+            result.Add(new ArrivalSequenceEntry(cur.Callsign, cur.rwyId, cur.distNm, cur.etaSec, spacingSec, cur.isHolding));
+        }
+        return result;
+    }
+
+    public ReplayFrame? GetReplayFrameAtOffset(double secondsBack)
+    {
+        if (_replayFrames.Count == 0)
+        {
+            return null;
+        }
+        double targetTime = ElapsedSeconds - Math.Clamp(secondsBack, 0.0, 60.0);
+        ReplayFrame best = _replayFrames[0];
+        double bestDiff = Math.Abs(best.TimeSeconds - targetTime);
+        for (int i = 1; i < _replayFrames.Count; i++)
+        {
+            double diff = Math.Abs(_replayFrames[i].TimeSeconds - targetTime);
+            if (diff < bestDiff)
+            {
+                best = _replayFrames[i];
+                bestDiff = diff;
+            }
+        }
+        return best;
+    }
+
+    public void SetWindForTest(WindCondition wind)
+    {
+        CurrentWind = wind;
+        StateChanged?.Invoke();
+    }
+
     public CommandResult IssueCommand(Flight flight, FlightCommand command)
     {
         if (command is ClearApproachCommand appCmd && !IsRunwayUnlockedForArrival(appCmd.RunwayId))
@@ -208,10 +364,27 @@ public sealed class AtcSession
             return denied;
         }
 
+        if (command is TakeoffCommand wakeCheckCmd)
+        {
+            double wakeRem = GetRunwayWakeRemainingSeconds(wakeCheckCmd.RunwayId);
+            var wakeLeader = GetRunwayWakeLeader(wakeCheckCmd.RunwayId);
+            if (wakeRem > 0.0 && wakeLeader.HasValue && flight.Performance.WakeCategory < wakeLeader.Value.Wake)
+            {
+                string wakeWarn = $"PRECAUCIÓN ESTELA TURBULENTA RWY {wakeCheckCmd.RunwayId}: {wakeLeader.Value.Wake} ({wakeLeader.Value.Callsign}) · {wakeRem:0}s restantes.";
+                Radio.AddImmediate(ElapsedSeconds, RadioSpeaker.System, "RECAT", wakeWarn, isPriority: true);
+                LogEvent(wakeWarn);
+            }
+        }
+
         var result = flight.TrySetCommand(command);
         Radio.AddImmediate(ElapsedSeconds, RadioSpeaker.Atc, flight.Callsign, result.Message, isPriority: !result.Accepted);
         if (result.Accepted)
         {
+            if (command is TakeoffCommand okDep)
+            {
+                RegisterRunwayWake(okDep.RunwayId, flight);
+            }
+
             // Simular error ocasional de readback según dificultad del aeropuerto y oleada
             double misreadChance = Math.Clamp(0.02 + Airport.Difficulty * 0.015, 0.03, 0.11);
             bool readbackError = Mode != SessionMode.Tutorial
@@ -228,12 +401,61 @@ public sealed class AtcSession
 
             if (readbackError)
             {
+                _pendingReadbackErrors.Add(flight.Callsign);
                 LogEvent($"Posible error de colación en {flight.Callsign}: verifique {command.GetType().Name}.");
             }
         }
 
         StateChanged?.Invoke();
         return result;
+    }
+
+    public TextCommandExecutionResult ExecuteTextCommand(string rawInput, Flight? selectedFlight)
+    {
+        var parsed = AtcCommandParser.Parse(rawInput, this, selectedFlight);
+        if (!parsed.Success)
+        {
+            return new TextCommandExecutionResult(false, parsed.TargetFlight, parsed.Message);
+        }
+
+        if (parsed.SwitchConfigIndex is int cfgIdx)
+        {
+            SwitchRunwayConfiguration(cfgIdx);
+            return new TextCommandExecutionResult(true, null, $"Configuración activa: {ActiveConfiguration.Name}");
+        }
+
+        var target = parsed.TargetFlight!;
+        bool allAccepted = true;
+        var results = new List<string>();
+
+        if (parsed.CorrectReadback)
+        {
+            bool corrected = CorrectReadback(target);
+            if (corrected)
+            {
+                results.Add("Colación corregida (+75 pts)");
+            }
+            else
+            {
+                allAccepted = false;
+                results.Add($"Sin error de colación pendiente en {target.Callsign}");
+            }
+        }
+
+        foreach (var cmd in parsed.Commands)
+        {
+            var res = IssueCommand(target, cmd);
+            if (!res.Accepted)
+            {
+                allAccepted = false;
+            }
+            results.Add(res.Message);
+        }
+
+        string msg = results.Count > 0
+            ? $"{target.Callsign}: {string.Join(" · ", results)}"
+            : parsed.Message;
+        return new TextCommandExecutionResult(allAccepted, target, msg);
     }
 
     public void Update(double realSeconds)
@@ -340,15 +562,25 @@ public sealed class AtcSession
             Radio.AddImmediate(ElapsedSeconds, RadioSpeaker.System, Airport.Icao,
                 $"Oleada {Wave}: incremento de densidad de tráfico.");
             UnlockRunwaysForWave(announce: true);
-            if (!_windShiftTriggered && Wave >= 4 && Airport.Configurations.Count > 1)
+            if ((!_windShiftTriggered && Wave >= 4 || (Mode == SessionMode.Infinito && Wave >= 4 && Wave - _lastWindShiftWave >= 3))
+                && Airport.Configurations.Count > 1)
             {
                 _windShiftTriggered = true;
+                _lastWindShiftWave = Wave;
                 int nextIdx = (ActiveConfigurationIndex + 1) % Airport.Configurations.Count;
                 CurrentWind = new WindCondition(Airport.Configurations[nextIdx].PreferredWindHeadingMag, 14);
                 string msg = $"Rolo de viento {CurrentWind.DirectionDeg:000}/{CurrentWind.SpeedKnots:0} kt: considere cambiar a {Airport.Configurations[nextIdx].Name}.";
                 LogEvent(msg);
                 Radio.AddImmediate(ElapsedSeconds, RadioSpeaker.System, Airport.Icao, msg, isPriority: true);
             }
+        }
+
+        // Búfer circular de Replay táctico (1 frame por segundo, últimos 60 s)
+        _replayRecordTimer += dt;
+        if (_replayRecordTimer >= 1.0)
+        {
+            _replayRecordTimer -= 1.0;
+            RecordReplayFrame();
         }
 
         // Refrescar alertas de seguridad periódicamente (cada 0.5 s sim)
@@ -379,20 +611,48 @@ public sealed class AtcSession
         }
     }
 
-    public SessionSummary GetSummary() => new(
-        Airport.Icao,
-        Mode,
-        Seed,
-        ElapsedSeconds,
-        Score,
-        LandingsCompleted,
-        DeparturesCompleted,
-        GoArounds,
-        CriticalIncidents,
-        ZoneViolations,
-        CriticalIncidents + ZoneViolations >= MaxCriticalViolations,
-        EndReason,
-        _keyEvents.TakeLast(12).ToArray());
+    public SessionSummary GetSummary()
+    {
+        int safetyScore = Math.Clamp(100 - CriticalIncidents * 20 - ZoneViolations * 15 - GoArounds * 5, 0, 100);
+        int ops = LandingsCompleted + DeparturesCompleted;
+        int efficiencyScore = Math.Clamp(60 + ops * 4 + ReadbacksCorrected * 5 - GoArounds * 6, 0, 100);
+        double avg = safetyScore * 0.65 + efficiencyScore * 0.35;
+        string grade = avg >= 92 ? "S" : avg >= 82 ? "A" : avg >= 70 ? "B" : avg >= 55 ? "C" : "D";
+
+        return new SessionSummary(
+            Airport.Icao,
+            Mode,
+            Seed,
+            ElapsedSeconds,
+            Score,
+            LandingsCompleted,
+            DeparturesCompleted,
+            GoArounds,
+            CriticalIncidents,
+            ZoneViolations,
+            CriticalIncidents + ZoneViolations >= MaxCriticalViolations,
+            EndReason,
+            _keyEvents.TakeLast(12).ToArray(),
+            ReadbacksCorrected,
+            safetyScore,
+            efficiencyScore,
+            grade);
+    }
+
+    public void RecordReplayFrame()
+    {
+        var poses = _flights
+            .Where(f => f.IsActive)
+            .Select(f => new ReplayFlightPose(f.Callsign, f.Position, f.HeadingDegrees, f.AltitudeFeet, f.Role, f.InEmergency))
+            .ToArray();
+        _replayFrames.Add(new ReplayFrame(ElapsedSeconds, RadarSweepAngleDegrees, poses));
+        if (_replayFrames.Count > 60)
+        {
+            _replayFrames.RemoveAt(0);
+        }
+    }
+
+    public void SeedReadbackErrorForTest(Flight flight) => _pendingReadbackErrors.Add(flight.Callsign);
 
     private void RefreshAlerts()
     {
@@ -461,6 +721,7 @@ public sealed class AtcSession
         {
             flight.MarkLanded();
             _runwayBusyUntil[app.RunwayId] = ElapsedSeconds + (flight.InEmergency ? 75.0 : 30.0);
+            RegisterRunwayWake(app.RunwayId, flight);
             LandingsCompleted++;
             int bonus = flight.InEmergency ? 450 : 250;
             Score += bonus;

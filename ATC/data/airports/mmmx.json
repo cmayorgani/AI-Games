@@ -6,23 +6,32 @@
   "region": "Norteamérica",
   "physicalRunwayCount": 2,
   "difficulty": 2,
-  "latLon": [19.4363, -99.0721],
+  "latLon": [
+    19.4363,
+    -99.0721
+  ],
   "elevationFeet": 7316,
   "magneticVariation": 4.2,
   "transitionAltitudeFeet": 18500,
   "radarRangeNm": 40,
-  "defaultWind": { "directionDeg": 50, "speedKnots": 11 },
+  "defaultWind": {
+    "directionDeg": 50,
+    "speedKnots": 11
+  },
   "runways": [
     {
       "id": "05R",
       "reciprocal": "23L",
-      "thresholdLatLon": [19.4270, -99.0858],
+      "thresholdLatLon": [
+        19.427,
+        -99.0858
+      ],
       "headingMag": 53,
       "lengthFeet": 12795,
       "tdzeFeet": 7316,
       "ils": {
         "ident": "IMWX",
-        "frequencyMhz": 109.10,
+        "frequencyMhz": 109.1,
         "glideslopeDeg": 3.0,
         "fafFix": "PLAZA",
         "iafFix": "SMO",
@@ -30,19 +39,25 @@
         "hatFeet": 284,
         "missedHeadingMag": 53,
         "missedAltitudeFeet": 11000,
-        "missedFix": "SLM"
+        "missedFix": "SLM",
+        "outerMarkerNm": 5.5,
+        "middleMarkerNm": 0.65,
+        "category": "CAT I"
       }
     },
     {
       "id": "05L",
       "reciprocal": "23R",
-      "thresholdLatLon": [19.4302, -99.0882],
+      "thresholdLatLon": [
+        19.4302,
+        -99.0882
+      ],
       "headingMag": 53,
       "lengthFeet": 12638,
       "tdzeFeet": 7316,
       "ils": {
         "ident": "ICMX",
-        "frequencyMhz": 109.50,
+        "frequencyMhz": 109.5,
         "glideslopeDeg": 3.0,
         "fafFix": "PLAZA",
         "iafFix": "SMO",
@@ -50,19 +65,25 @@
         "hatFeet": 300,
         "missedHeadingMag": 53,
         "missedAltitudeFeet": 11000,
-        "missedFix": "SLM"
+        "missedFix": "SLM",
+        "outerMarkerNm": 5.5,
+        "middleMarkerNm": 0.65,
+        "category": "CAT I"
       }
     },
     {
       "id": "23L",
       "reciprocal": "05R",
-      "thresholdLatLon": [19.4457, -99.0583],
+      "thresholdLatLon": [
+        19.4457,
+        -99.0583
+      ],
       "headingMag": 233,
       "lengthFeet": 12795,
       "tdzeFeet": 7316,
       "ils": {
         "ident": "IMEX",
-        "frequencyMhz": 109.70,
+        "frequencyMhz": 109.7,
         "glideslopeDeg": 3.0,
         "fafFix": "SEBED",
         "iafFix": "SLM",
@@ -70,19 +91,25 @@
         "hatFeet": 200,
         "missedHeadingMag": 233,
         "missedAltitudeFeet": 11000,
-        "missedFix": "SMO"
+        "missedFix": "SMO",
+        "outerMarkerNm": 5.4,
+        "middleMarkerNm": 0.65,
+        "category": "CAT I"
       }
     },
     {
       "id": "23R",
       "reciprocal": "05L",
-      "thresholdLatLon": [19.4488, -99.0607],
+      "thresholdLatLon": [
+        19.4488,
+        -99.0607
+      ],
       "headingMag": 233,
       "lengthFeet": 12638,
       "tdzeFeet": 7316,
       "ils": {
         "ident": "IVMX",
-        "frequencyMhz": 110.50,
+        "frequencyMhz": 110.5,
         "glideslopeDeg": 3.0,
         "fafFix": "SEBED",
         "iafFix": "SLM",
@@ -90,73 +117,278 @@
         "hatFeet": 244,
         "missedHeadingMag": 233,
         "missedAltitudeFeet": 11000,
-        "missedFix": "SMO"
+        "missedFix": "SMO",
+        "outerMarkerNm": 5.4,
+        "middleMarkerNm": 0.65,
+        "category": "CAT I"
       }
     }
   ],
   "configurations": [
     {
       "name": "Configuración 05 (Viento NE)",
-      "arrivals": ["05R", "05L"],
-      "departures": ["05L", "05R"],
+      "arrivals": [
+        "05R",
+        "05L"
+      ],
+      "departures": [
+        "05L",
+        "05R"
+      ],
       "preferredWindHeadingMag": 53
     },
     {
       "name": "Configuración 23 (Viento SW)",
-      "arrivals": ["23L", "23R"],
-      "departures": ["23R", "23L"],
+      "arrivals": [
+        "23L",
+        "23R"
+      ],
+      "departures": [
+        "23R",
+        "23L"
+      ],
       "preferredWindHeadingMag": 233
     }
   ],
   "msaSectors": [
-    { "fromBearing": 0, "toBearing": 110, "minAltitudeFeet": 12500 },
-    { "fromBearing": 110, "toBearing": 230, "minAltitudeFeet": 19000 },
-    { "fromBearing": 230, "toBearing": 360, "minAltitudeFeet": 14500 }
+    {
+      "fromBearing": 0,
+      "toBearing": 110,
+      "minAltitudeFeet": 12500
+    },
+    {
+      "fromBearing": 110,
+      "toBearing": 230,
+      "minAltitudeFeet": 19000
+    },
+    {
+      "fromBearing": 230,
+      "toBearing": 360,
+      "minAltitudeFeet": 14500
+    }
   ],
   "fixes": [
-    { "id": "MEX", "kind": "Vor", "latLon": [19.4363, -99.0721], "frequency": "115.6" },
-    { "id": "SMO", "kind": "Vor", "latLon": [19.5050, -99.2610], "frequency": "112.1" },
-    { "id": "SLM", "kind": "Vor", "latLon": [19.7400, -99.0150], "frequency": "116.6" },
-    { "id": "APN", "kind": "Vor", "latLon": [19.6500, -98.4800], "frequency": "114.6" },
-    { "id": "PTJ", "kind": "Vor", "latLon": [19.2900, -99.5100], "frequency": "114.5" },
-    { "id": "TEQ", "kind": "Vor", "latLon": [19.5200, -98.8900], "frequency": "117.3" },
-    { "id": "PLAZA", "kind": "Fix", "latLon": [19.3540, -99.1800] },
-    { "id": "SEBED", "kind": "Fix", "latLon": [19.5320, -98.9480] },
-    { "id": "MEXIT", "kind": "Fix", "latLon": [19.2700, -99.2400] },
-    { "id": "PACHU", "kind": "Fix", "latLon": [19.9100, -98.8600] },
-    { "id": "CUERN", "kind": "Fix", "latLon": [19.1200, -99.2400] }
+    {
+      "id": "MEX",
+      "kind": "VorDme",
+      "latLon": [
+        19.4363,
+        -99.0721
+      ],
+      "frequency": "115.6",
+      "name": "México VOR/DME"
+    },
+    {
+      "id": "SMO",
+      "kind": "VorDme",
+      "latLon": [
+        19.505,
+        -99.261
+      ],
+      "frequency": "112.1",
+      "name": "San Mateo VOR/DME"
+    },
+    {
+      "id": "SLM",
+      "kind": "VorDme",
+      "latLon": [
+        19.74,
+        -99.015
+      ],
+      "frequency": "116.6",
+      "name": "Santa Lucía VOR/DME"
+    },
+    {
+      "id": "APN",
+      "kind": "VorDme",
+      "latLon": [
+        19.65,
+        -98.48
+      ],
+      "frequency": "114.6",
+      "name": "Apan VOR/DME"
+    },
+    {
+      "id": "PTJ",
+      "kind": "VorDme",
+      "latLon": [
+        19.29,
+        -99.51
+      ],
+      "frequency": "114.5",
+      "name": "Tequesquitengo Est"
+    },
+    {
+      "id": "TEQ",
+      "kind": "VorDme",
+      "latLon": [
+        19.52,
+        -98.89
+      ],
+      "frequency": "117.3",
+      "name": "Tequesquitengo"
+    },
+    {
+      "id": "PLAZA",
+      "kind": "Fix",
+      "latLon": [
+        19.354,
+        -99.18
+      ]
+    },
+    {
+      "id": "SEBED",
+      "kind": "Fix",
+      "latLon": [
+        19.532,
+        -98.948
+      ]
+    },
+    {
+      "id": "MEXIT",
+      "kind": "Fix",
+      "latLon": [
+        19.27,
+        -99.24
+      ]
+    },
+    {
+      "id": "PACHU",
+      "kind": "Fix",
+      "latLon": [
+        19.91,
+        -98.86
+      ]
+    },
+    {
+      "id": "CUERN",
+      "kind": "Fix",
+      "latLon": [
+        19.12,
+        -99.24
+      ]
+    },
+    {
+      "id": "PCA",
+      "kind": "VorDme",
+      "latLon": [
+        19.86,
+        -98.78
+      ],
+      "frequency": "112.7",
+      "name": "Pachuca VOR/DME"
+    },
+    {
+      "id": "CVJ",
+      "kind": "VorDme",
+      "latLon": [
+        19.04,
+        -99.2
+      ],
+      "frequency": "114.3",
+      "name": "Cuernavaca VOR/DME"
+    }
   ],
   "stars": [
     {
       "id": "SLM1A",
       "name": "LUCÍA 1A ARRIVAL",
-      "runways": ["05R", "05L", "23L", "23R"],
+      "runways": [
+        "05R",
+        "05L",
+        "23L",
+        "23R"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "PACHU", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 16000, "maxSpeedKnots": 250 },
-        { "legType": "TF", "fixId": "SLM", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 13000, "maxSpeedKnots": 220 },
-        { "legType": "TF", "fixId": "TEQ", "altitudeConstraint": "AtOrBelow", "altitudeFeet": 11500, "maxSpeedKnots": 200 },
-        { "legType": "VM", "headingMag": 233 }
+        {
+          "legType": "IF",
+          "fixId": "PACHU",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 16000,
+          "maxSpeedKnots": 250
+        },
+        {
+          "legType": "TF",
+          "fixId": "SLM",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 13000,
+          "maxSpeedKnots": 220
+        },
+        {
+          "legType": "TF",
+          "fixId": "TEQ",
+          "altitudeConstraint": "AtOrBelow",
+          "altitudeFeet": 11500,
+          "maxSpeedKnots": 200
+        },
+        {
+          "legType": "VM",
+          "headingMag": 233
+        }
       ]
     },
     {
       "id": "SMO1A",
       "name": "MATEO 1A ARRIVAL",
-      "runways": ["05R", "05L"],
+      "runways": [
+        "05R",
+        "05L"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "PTJ", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 16000, "maxSpeedKnots": 250 },
-        { "legType": "TF", "fixId": "SMO", "altitudeConstraint": "Between", "altitudeFeet": 11500, "altitudeMaxFeet": 13000, "maxSpeedKnots": 210 },
-        { "legType": "TF", "fixId": "PLAZA", "altitudeConstraint": "At", "altitudeFeet": 9700, "maxSpeedKnots": 180 },
-        { "legType": "VM", "headingMag": 53 }
+        {
+          "legType": "IF",
+          "fixId": "PTJ",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 16000,
+          "maxSpeedKnots": 250
+        },
+        {
+          "legType": "TF",
+          "fixId": "SMO",
+          "altitudeConstraint": "Between",
+          "altitudeFeet": 11500,
+          "altitudeMaxFeet": 13000,
+          "maxSpeedKnots": 210
+        },
+        {
+          "legType": "TF",
+          "fixId": "PLAZA",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 9700,
+          "maxSpeedKnots": 180
+        },
+        {
+          "legType": "VM",
+          "headingMag": 53
+        }
       ]
     },
     {
       "id": "APN1A",
       "name": "APAN 1A ARRIVAL",
-      "runways": ["23L", "23R"],
+      "runways": [
+        "23L",
+        "23R"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "APN", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 15000, "maxSpeedKnots": 250 },
-        { "legType": "TF", "fixId": "SEBED", "altitudeConstraint": "At", "altitudeFeet": 9800, "maxSpeedKnots": 190 },
-        { "legType": "VM", "headingMag": 233 }
+        {
+          "legType": "IF",
+          "fixId": "APN",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 15000,
+          "maxSpeedKnots": 250
+        },
+        {
+          "legType": "TF",
+          "fixId": "SEBED",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 9800,
+          "maxSpeedKnots": 190
+        },
+        {
+          "legType": "VM",
+          "headingMag": 233
+        }
       ]
     }
   ],
@@ -164,21 +396,61 @@
     {
       "id": "PACH1B",
       "name": "PACHUCA 1B DEPARTURE",
-      "runways": ["05L", "05R", "23R", "23L"],
+      "runways": [
+        "05L",
+        "05R",
+        "23R",
+        "23L"
+      ],
       "legs": [
-        { "legType": "VA", "headingMag": 53, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 9500 },
-        { "legType": "TF", "fixId": "SLM", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 13000 },
-        { "legType": "TF", "fixId": "PACHU", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 16000 }
+        {
+          "legType": "VA",
+          "headingMag": 53,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 9500
+        },
+        {
+          "legType": "TF",
+          "fixId": "SLM",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 13000
+        },
+        {
+          "legType": "TF",
+          "fixId": "PACHU",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 16000
+        }
       ]
     },
     {
       "id": "CUER1B",
       "name": "CUERNAVACA 1B DEPARTURE",
-      "runways": ["05L", "05R", "23R", "23L"],
+      "runways": [
+        "05L",
+        "05R",
+        "23R",
+        "23L"
+      ],
       "legs": [
-        { "legType": "VA", "headingMag": 233, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 10000 },
-        { "legType": "TF", "fixId": "MEXIT", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 12500 },
-        { "legType": "TF", "fixId": "CUERN", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 15500 }
+        {
+          "legType": "VA",
+          "headingMag": 233,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 10000
+        },
+        {
+          "legType": "TF",
+          "fixId": "MEXIT",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 12500
+        },
+        {
+          "legType": "TF",
+          "fixId": "CUERN",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 15500
+        }
       ]
     }
   ],
@@ -186,21 +458,65 @@
     {
       "id": "ILS05R",
       "name": "ILS/DME RWY 05R (IMWX 109.10)",
-      "runways": ["05R", "05L"],
+      "runways": [
+        "05R",
+        "05L"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "SMO", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 12000, "maxSpeedKnots": 210 },
-        { "legType": "TF", "fixId": "PLAZA", "altitudeConstraint": "At", "altitudeFeet": 9700, "maxSpeedKnots": 180 },
-        { "legType": "CF", "fixId": "MEX", "headingMag": 53, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 7600, "maxSpeedKnots": 160 }
+        {
+          "legType": "IF",
+          "fixId": "SMO",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 12000,
+          "maxSpeedKnots": 210
+        },
+        {
+          "legType": "TF",
+          "fixId": "PLAZA",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 9700,
+          "maxSpeedKnots": 180
+        },
+        {
+          "legType": "CF",
+          "fixId": "MEX",
+          "headingMag": 53,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 7600,
+          "maxSpeedKnots": 160
+        }
       ]
     },
     {
       "id": "ILS23L",
       "name": "ILS/DME RWY 23L (IMEX 109.70)",
-      "runways": ["23L", "23R"],
+      "runways": [
+        "23L",
+        "23R"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "SLM", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 12000, "maxSpeedKnots": 210 },
-        { "legType": "TF", "fixId": "SEBED", "altitudeConstraint": "At", "altitudeFeet": 9700, "maxSpeedKnots": 180 },
-        { "legType": "CF", "fixId": "MEX", "headingMag": 233, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 7516, "maxSpeedKnots": 160 }
+        {
+          "legType": "IF",
+          "fixId": "SLM",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 12000,
+          "maxSpeedKnots": 210
+        },
+        {
+          "legType": "TF",
+          "fixId": "SEBED",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 9700,
+          "maxSpeedKnots": 180
+        },
+        {
+          "legType": "CF",
+          "fixId": "MEX",
+          "headingMag": 233,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 7516,
+          "maxSpeedKnots": 160
+        }
       ]
     }
   ],
@@ -212,7 +528,10 @@
       "floorFeet": 0,
       "ceilingFeet": 25000,
       "active": true,
-      "center": [19.0225, -98.6278],
+      "center": [
+        19.0225,
+        -98.6278
+      ],
       "radiusNm": 7.5
     },
     {
@@ -223,10 +542,22 @@
       "ceilingFeet": 10500,
       "active": true,
       "polygon": [
-        [19.4480, -99.1520],
-        [19.4480, -99.1200],
-        [19.4180, -99.1200],
-        [19.4180, -99.1520]
+        [
+          19.448,
+          -99.152
+        ],
+        [
+          19.448,
+          -99.12
+        ],
+        [
+          19.418,
+          -99.12
+        ],
+        [
+          19.418,
+          -99.152
+        ]
       ]
     }
   ],
@@ -234,17 +565,95 @@
     "coastlines": [],
     "terrainContours": [
       [
-        [19.24, -99.45],
-        [19.16, -99.18],
-        [19.06, -98.85],
-        [19.02, -98.60],
-        [19.18, -98.58]
+        [
+          19.24,
+          -99.45
+        ],
+        [
+          19.16,
+          -99.18
+        ],
+        [
+          19.06,
+          -98.85
+        ],
+        [
+          19.02,
+          -98.6
+        ],
+        [
+          19.18,
+          -98.58
+        ]
       ],
       [
-        [19.65, -99.42],
-        [19.52, -99.33],
-        [19.35, -99.38]
+        [
+          19.65,
+          -99.42
+        ],
+        [
+          19.52,
+          -99.33
+        ],
+        [
+          19.35,
+          -99.38
+        ]
       ]
     ]
-  }
+  },
+  "nearbyAirspaces": [
+    {
+      "id": "MMMX-CTR",
+      "name": "CTR Benito Juárez",
+      "kind": "Ctr",
+      "floorFeet": 7316,
+      "ceilingFeet": 12000,
+      "center": [
+        19.4363,
+        -99.0721
+      ],
+      "radiusNm": 10.0,
+      "frequency": "118.1"
+    },
+    {
+      "id": "MEX-TMA",
+      "name": "TMA Valle de México",
+      "kind": "Tma",
+      "floorFeet": 10500,
+      "ceilingFeet": 24000,
+      "center": [
+        19.4363,
+        -99.0721
+      ],
+      "radiusNm": 30.0,
+      "frequency": "121.2"
+    },
+    {
+      "id": "MMSM-ADJ",
+      "name": "AIFA Santa Lucía (MMSM)",
+      "kind": "AdjacentAirport",
+      "floorFeet": 7360,
+      "ceilingFeet": 13500,
+      "center": [
+        19.7567,
+        -99.0158
+      ],
+      "radiusNm": 7.0,
+      "frequency": "118.45"
+    },
+    {
+      "id": "MMTO-ADJ",
+      "name": "Toluca (MMTO)",
+      "kind": "AdjacentAirport",
+      "floorFeet": 8466,
+      "ceilingFeet": 14000,
+      "center": [
+        19.3371,
+        -99.566
+      ],
+      "radiusNm": 6.5,
+      "frequency": "118.0"
+    }
+  ]
 }

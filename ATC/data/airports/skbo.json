@@ -6,23 +6,32 @@
   "region": "Sudamérica",
   "physicalRunwayCount": 2,
   "difficulty": 3,
-  "latLon": [4.7016, -74.1469],
+  "latLon": [
+    4.7016,
+    -74.1469
+  ],
   "elevationFeet": 8360,
   "magneticVariation": -8.2,
   "transitionAltitudeFeet": 18000,
   "radarRangeNm": 40,
-  "defaultWind": { "directionDeg": 140, "speedKnots": 9 },
+  "defaultWind": {
+    "directionDeg": 140,
+    "speedKnots": 9
+  },
   "runways": [
     {
       "id": "14R",
       "reciprocal": "32L",
-      "thresholdLatLon": [4.7160, -74.1650],
+      "thresholdLatLon": [
+        4.716,
+        -74.165
+      ],
       "headingMag": 141,
       "lengthFeet": 12467,
       "tdzeFeet": 8348,
       "ils": {
         "ident": "IADO",
-        "frequencyMhz": 110.70,
+        "frequencyMhz": 110.7,
         "glideslopeDeg": 3.0,
         "fafFix": "EDOBO",
         "iafFix": "ZIP",
@@ -30,19 +39,25 @@
         "hatFeet": 212,
         "missedHeadingMag": 141,
         "missedAltitudeFeet": 12000,
-        "missedFix": "SOA"
+        "missedFix": "SOA",
+        "outerMarkerNm": 5.6,
+        "middleMarkerNm": 0.65,
+        "category": "CAT II"
       }
     },
     {
       "id": "14L",
       "reciprocal": "32R",
-      "thresholdLatLon": [4.7210, -74.1560],
+      "thresholdLatLon": [
+        4.721,
+        -74.156
+      ],
       "headingMag": 141,
       "lengthFeet": 12467,
       "tdzeFeet": 8352,
       "ils": {
         "ident": "IBOG",
-        "frequencyMhz": 109.90,
+        "frequencyMhz": 109.9,
         "glideslopeDeg": 3.0,
         "fafFix": "EDOBO",
         "iafFix": "ZIP",
@@ -50,19 +65,25 @@
         "hatFeet": 228,
         "missedHeadingMag": 141,
         "missedAltitudeFeet": 12000,
-        "missedFix": "SOA"
+        "missedFix": "SOA",
+        "outerMarkerNm": 5.6,
+        "middleMarkerNm": 0.65,
+        "category": "CAT IIIA"
       }
     },
     {
       "id": "32L",
       "reciprocal": "14R",
-      "thresholdLatLon": [4.6870, -74.1320],
+      "thresholdLatLon": [
+        4.687,
+        -74.132
+      ],
       "headingMag": 321,
       "lengthFeet": 12467,
       "tdzeFeet": 8360,
       "ils": {
         "ident": "ISKA",
-        "frequencyMhz": 111.30,
+        "frequencyMhz": 111.3,
         "glideslopeDeg": 3.0,
         "fafFix": "SOACA",
         "iafFix": "SOA",
@@ -70,19 +91,25 @@
         "hatFeet": 240,
         "missedHeadingMag": 321,
         "missedAltitudeFeet": 12000,
-        "missedFix": "ZIP"
+        "missedFix": "ZIP",
+        "outerMarkerNm": 5.4,
+        "middleMarkerNm": 0.65,
+        "category": "CAT I"
       }
     },
     {
       "id": "32R",
       "reciprocal": "14L",
-      "thresholdLatLon": [4.6920, -74.1230],
+      "thresholdLatLon": [
+        4.692,
+        -74.123
+      ],
       "headingMag": 321,
       "lengthFeet": 12467,
       "tdzeFeet": 8360,
       "ils": {
         "ident": "ISKB",
-        "frequencyMhz": 110.10,
+        "frequencyMhz": 110.1,
         "glideslopeDeg": 3.0,
         "fafFix": "SOACA",
         "iafFix": "SOA",
@@ -90,61 +117,225 @@
         "hatFeet": 260,
         "missedHeadingMag": 321,
         "missedAltitudeFeet": 12000,
-        "missedFix": "ZIP"
+        "missedFix": "ZIP",
+        "outerMarkerNm": 5.4,
+        "middleMarkerNm": 0.65,
+        "category": "CAT I"
       }
     }
   ],
   "configurations": [
     {
       "name": "Operación Sur-Este (RWY 14R/14L)",
-      "arrivals": ["14R", "14L"],
-      "departures": ["14L", "14R"],
+      "arrivals": [
+        "14R",
+        "14L"
+      ],
+      "departures": [
+        "14L",
+        "14R"
+      ],
       "preferredWindHeadingMag": 141
     },
     {
       "name": "Operación Nor-Oeste (RWY 32L/32R)",
-      "arrivals": ["32L", "32R"],
-      "departures": ["32R", "32L"],
+      "arrivals": [
+        "32L",
+        "32R"
+      ],
+      "departures": [
+        "32R",
+        "32L"
+      ],
       "preferredWindHeadingMag": 321
     }
   ],
   "msaSectors": [
-    { "fromBearing": 0, "toBearing": 150, "minAltitudeFeet": 15000 },
-    { "fromBearing": 150, "toBearing": 270, "minAltitudeFeet": 14500 },
-    { "fromBearing": 270, "toBearing": 360, "minAltitudeFeet": 13000 }
+    {
+      "fromBearing": 0,
+      "toBearing": 150,
+      "minAltitudeFeet": 15000
+    },
+    {
+      "fromBearing": 150,
+      "toBearing": 270,
+      "minAltitudeFeet": 14500
+    },
+    {
+      "fromBearing": 270,
+      "toBearing": 360,
+      "minAltitudeFeet": 13000
+    }
   ],
   "fixes": [
-    { "id": "BOG", "kind": "Vor", "latLon": [4.7016, -74.1469], "frequency": "113.9" },
-    { "id": "SOA", "kind": "Vor", "latLon": [4.5400, -74.1800], "frequency": "108.6" },
-    { "id": "ZIP", "kind": "Vor", "latLon": [5.0300, -74.0000], "frequency": "114.7" },
-    { "id": "EDOBO", "kind": "Fix", "latLon": [4.8250, -74.2450] },
-    { "id": "SOACA", "kind": "Fix", "latLon": [4.5980, -74.0550] },
-    { "id": "DOPLU", "kind": "Fix", "latLon": [5.1200, -74.3800] },
-    { "id": "ENVAD", "kind": "Fix", "latLon": [4.3800, -74.4500] },
-    { "id": "UASCA", "kind": "Fix", "latLon": [4.8700, -73.8500] },
-    { "id": "TOBKI", "kind": "Fix", "latLon": [4.4200, -73.9200] }
+    {
+      "id": "BOG",
+      "kind": "VorDme",
+      "latLon": [
+        4.7016,
+        -74.1469
+      ],
+      "frequency": "113.9",
+      "name": "Bogotá VOR/DME"
+    },
+    {
+      "id": "SOA",
+      "kind": "VorDme",
+      "latLon": [
+        4.54,
+        -74.18
+      ],
+      "frequency": "108.6",
+      "name": "Soacha VOR/DME"
+    },
+    {
+      "id": "ZIP",
+      "kind": "VorDme",
+      "latLon": [
+        5.03,
+        -74.0
+      ],
+      "frequency": "114.7",
+      "name": "Zipaquirá VOR/DME"
+    },
+    {
+      "id": "EDOBO",
+      "kind": "Fix",
+      "latLon": [
+        4.825,
+        -74.245
+      ]
+    },
+    {
+      "id": "SOACA",
+      "kind": "Fix",
+      "latLon": [
+        4.598,
+        -74.055
+      ]
+    },
+    {
+      "id": "DOPLU",
+      "kind": "Fix",
+      "latLon": [
+        5.12,
+        -74.38
+      ]
+    },
+    {
+      "id": "ENVAD",
+      "kind": "Fix",
+      "latLon": [
+        4.38,
+        -74.45
+      ]
+    },
+    {
+      "id": "UASCA",
+      "kind": "Fix",
+      "latLon": [
+        4.87,
+        -73.85
+      ]
+    },
+    {
+      "id": "TOBKI",
+      "kind": "Fix",
+      "latLon": [
+        4.42,
+        -73.92
+      ]
+    },
+    {
+      "id": "GIR",
+      "kind": "VorDme",
+      "latLon": [
+        4.38,
+        -74.38
+      ],
+      "frequency": "117.3",
+      "name": "Girardot VOR/DME"
+    },
+    {
+      "id": "ABL",
+      "kind": "VorDme",
+      "latLon": [
+        4.86,
+        -74.29
+      ],
+      "frequency": "112.7",
+      "name": "Ambalema Est"
+    }
   ],
   "stars": [
     {
       "id": "DOPL3E",
       "name": "DOPLU 3E ARRIVAL",
-      "runways": ["14R", "14L"],
+      "runways": [
+        "14R",
+        "14L"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "DOPLU", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 16000, "maxSpeedKnots": 240 },
-        { "legType": "TF", "fixId": "ZIP", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 13500, "maxSpeedKnots": 210 },
-        { "legType": "TF", "fixId": "EDOBO", "altitudeConstraint": "At", "altitudeFeet": 11000, "maxSpeedKnots": 185 },
-        { "legType": "VM", "headingMag": 141 }
+        {
+          "legType": "IF",
+          "fixId": "DOPLU",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 16000,
+          "maxSpeedKnots": 240
+        },
+        {
+          "legType": "TF",
+          "fixId": "ZIP",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 13500,
+          "maxSpeedKnots": 210
+        },
+        {
+          "legType": "TF",
+          "fixId": "EDOBO",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 11000,
+          "maxSpeedKnots": 185
+        },
+        {
+          "legType": "VM",
+          "headingMag": 141
+        }
       ]
     },
     {
       "id": "ENVA3E",
       "name": "ENVAD 3E ARRIVAL",
-      "runways": ["32L", "32R"],
+      "runways": [
+        "32L",
+        "32R"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "ENVAD", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 16000, "maxSpeedKnots": 240 },
-        { "legType": "TF", "fixId": "SOA", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 13000, "maxSpeedKnots": 210 },
-        { "legType": "TF", "fixId": "SOACA", "altitudeConstraint": "At", "altitudeFeet": 11000, "maxSpeedKnots": 185 },
-        { "legType": "VM", "headingMag": 321 }
+        {
+          "legType": "IF",
+          "fixId": "ENVAD",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 16000,
+          "maxSpeedKnots": 240
+        },
+        {
+          "legType": "TF",
+          "fixId": "SOA",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 13000,
+          "maxSpeedKnots": 210
+        },
+        {
+          "legType": "TF",
+          "fixId": "SOACA",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 11000,
+          "maxSpeedKnots": 185
+        },
+        {
+          "legType": "VM",
+          "headingMag": 321
+        }
       ]
     }
   ],
@@ -152,20 +343,55 @@
     {
       "id": "ZIP2A",
       "name": "ZIPAQUIRÁ 2A DEPARTURE",
-      "runways": ["14L", "14R", "32R", "32L"],
+      "runways": [
+        "14L",
+        "14R",
+        "32R",
+        "32L"
+      ],
       "legs": [
-        { "legType": "VA", "headingMag": 321, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 10500 },
-        { "legType": "TF", "fixId": "ZIP", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 14000 }
+        {
+          "legType": "VA",
+          "headingMag": 321,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 10500
+        },
+        {
+          "legType": "TF",
+          "fixId": "ZIP",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 14000
+        }
       ]
     },
     {
       "id": "UASC1A",
       "name": "UASCA 1A DEPARTURE",
-      "runways": ["14L", "14R", "32R", "32L"],
+      "runways": [
+        "14L",
+        "14R",
+        "32R",
+        "32L"
+      ],
       "legs": [
-        { "legType": "VA", "headingMag": 141, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 11000 },
-        { "legType": "TF", "fixId": "TOBKI", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 14500 },
-        { "legType": "TF", "fixId": "UASCA", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 16000 }
+        {
+          "legType": "VA",
+          "headingMag": 141,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 11000
+        },
+        {
+          "legType": "TF",
+          "fixId": "TOBKI",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 14500
+        },
+        {
+          "legType": "TF",
+          "fixId": "UASCA",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 16000
+        }
       ]
     }
   ],
@@ -173,21 +399,65 @@
     {
       "id": "ILS14R",
       "name": "ILS RWY 14R (IADO 110.70)",
-      "runways": ["14R", "14L"],
+      "runways": [
+        "14R",
+        "14L"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "ZIP", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 13000, "maxSpeedKnots": 210 },
-        { "legType": "TF", "fixId": "EDOBO", "altitudeConstraint": "At", "altitudeFeet": 11000, "maxSpeedKnots": 180 },
-        { "legType": "CF", "fixId": "BOG", "headingMag": 141, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 8560, "maxSpeedKnots": 160 }
+        {
+          "legType": "IF",
+          "fixId": "ZIP",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 13000,
+          "maxSpeedKnots": 210
+        },
+        {
+          "legType": "TF",
+          "fixId": "EDOBO",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 11000,
+          "maxSpeedKnots": 180
+        },
+        {
+          "legType": "CF",
+          "fixId": "BOG",
+          "headingMag": 141,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 8560,
+          "maxSpeedKnots": 160
+        }
       ]
     },
     {
       "id": "ILS32L",
       "name": "ILS RWY 32L (ISKA 111.30)",
-      "runways": ["32L", "32R"],
+      "runways": [
+        "32L",
+        "32R"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "SOA", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 13000, "maxSpeedKnots": 210 },
-        { "legType": "TF", "fixId": "SOACA", "altitudeConstraint": "At", "altitudeFeet": 11000, "maxSpeedKnots": 180 },
-        { "legType": "CF", "fixId": "BOG", "headingMag": 321, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 8600, "maxSpeedKnots": 160 }
+        {
+          "legType": "IF",
+          "fixId": "SOA",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 13000,
+          "maxSpeedKnots": 210
+        },
+        {
+          "legType": "TF",
+          "fixId": "SOACA",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 11000,
+          "maxSpeedKnots": 180
+        },
+        {
+          "legType": "CF",
+          "fixId": "BOG",
+          "headingMag": 321,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 8600,
+          "maxSpeedKnots": 160
+        }
       ]
     }
   ],
@@ -200,10 +470,22 @@
       "ceilingFeet": 16000,
       "active": true,
       "polygon": [
-        [4.88, -74.52],
-        [5.04, -74.38],
-        [4.92, -74.26],
-        [4.76, -74.40]
+        [
+          4.88,
+          -74.52
+        ],
+        [
+          5.04,
+          -74.38
+        ],
+        [
+          4.92,
+          -74.26
+        ],
+        [
+          4.76,
+          -74.4
+        ]
       ]
     },
     {
@@ -213,7 +495,10 @@
       "floorFeet": 0,
       "ceilingFeet": 11500,
       "active": true,
-      "center": [4.5955, -74.0775],
+      "center": [
+        4.5955,
+        -74.0775
+      ],
       "radiusNm": 2.4
     },
     {
@@ -224,10 +509,22 @@
       "ceilingFeet": 13500,
       "active": true,
       "polygon": [
-        [4.86, -74.02],
-        [4.86, -73.80],
-        [4.48, -73.80],
-        [4.48, -74.02]
+        [
+          4.86,
+          -74.02
+        ],
+        [
+          4.86,
+          -73.8
+        ],
+        [
+          4.48,
+          -73.8
+        ],
+        [
+          4.48,
+          -74.02
+        ]
       ]
     }
   ],
@@ -235,11 +532,77 @@
     "coastlines": [],
     "terrainContours": [
       [
-        [5.05, -73.96],
-        [4.80, -74.01],
-        [4.60, -74.04],
-        [4.42, -74.00]
+        [
+          5.05,
+          -73.96
+        ],
+        [
+          4.8,
+          -74.01
+        ],
+        [
+          4.6,
+          -74.04
+        ],
+        [
+          4.42,
+          -74.0
+        ]
       ]
     ]
-  }
+  },
+  "nearbyAirspaces": [
+    {
+      "id": "SKBO-CTR",
+      "name": "CTR El Dorado",
+      "kind": "Ctr",
+      "floorFeet": 8361,
+      "ceilingFeet": 12500,
+      "center": [
+        4.7016,
+        -74.1469
+      ],
+      "radiusNm": 10.0,
+      "frequency": "118.1"
+    },
+    {
+      "id": "BOG-TMA",
+      "name": "TMA Bogotá",
+      "kind": "Tma",
+      "floorFeet": 11500,
+      "ceilingFeet": 24500,
+      "center": [
+        4.7016,
+        -74.1469
+      ],
+      "radiusNm": 32.0,
+      "frequency": "119.5"
+    },
+    {
+      "id": "SKGY-ADJ",
+      "name": "Guaymaral (SKGY)",
+      "kind": "AdjacentAirport",
+      "floorFeet": 8390,
+      "ceilingFeet": 11500,
+      "center": [
+        4.8123,
+        -74.0649
+      ],
+      "radiusNm": 4.2,
+      "frequency": "118.6"
+    },
+    {
+      "id": "SKMA-MOA",
+      "name": "Base Aérea Madrid (SKMA)",
+      "kind": "MilitaryMoa",
+      "floorFeet": 8325,
+      "ceilingFeet": 13000,
+      "center": [
+        4.7278,
+        -74.2753
+      ],
+      "radiusNm": 4.5,
+      "frequency": "123.5"
+    }
+  ]
 }

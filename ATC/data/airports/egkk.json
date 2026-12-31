@@ -6,23 +6,32 @@
   "region": "Europa",
   "physicalRunwayCount": 1,
   "difficulty": 2,
-  "latLon": [51.1481, -0.1903],
+  "latLon": [
+    51.1481,
+    -0.1903
+  ],
   "elevationFeet": 203,
   "magneticVariation": 0.4,
   "transitionAltitudeFeet": 6000,
   "radarRangeNm": 35,
-  "defaultWind": { "directionDeg": 255, "speedKnots": 13 },
+  "defaultWind": {
+    "directionDeg": 255,
+    "speedKnots": 13
+  },
   "runways": [
     {
       "id": "26L",
       "reciprocal": "08R",
-      "thresholdLatLon": [51.1506, -0.1680],
+      "thresholdLatLon": [
+        51.1506,
+        -0.168
+      ],
       "headingMag": 259,
       "lengthFeet": 10880,
       "tdzeFeet": 196,
       "ils": {
         "ident": "IGGW",
-        "frequencyMhz": 110.90,
+        "frequencyMhz": 110.9,
         "glideslopeDeg": 3.0,
         "fafFix": "HARDY",
         "iafFix": "DET",
@@ -30,19 +39,25 @@
         "hatFeet": 200,
         "missedHeadingMag": 259,
         "missedAltitudeFeet": 3000,
-        "missedFix": "OCK"
+        "missedFix": "OCK",
+        "outerMarkerNm": 5.4,
+        "middleMarkerNm": 0.6,
+        "category": "CAT IIIB"
       }
     },
     {
       "id": "08R",
       "reciprocal": "26L",
-      "thresholdLatLon": [51.1456, -0.2125],
+      "thresholdLatLon": [
+        51.1456,
+        -0.2125
+      ],
       "headingMag": 79,
       "lengthFeet": 10880,
       "tdzeFeet": 196,
       "ils": {
         "ident": "IGGE",
-        "frequencyMhz": 110.90,
+        "frequencyMhz": 110.9,
         "glideslopeDeg": 3.0,
         "fafFix": "MID",
         "iafFix": "OCK",
@@ -50,56 +65,197 @@
         "hatFeet": 200,
         "missedHeadingMag": 79,
         "missedAltitudeFeet": 3000,
-        "missedFix": "DET"
+        "missedFix": "DET",
+        "outerMarkerNm": 5.4,
+        "middleMarkerNm": 0.6,
+        "category": "CAT IIIB"
       }
     }
   ],
   "configurations": [
     {
       "name": "Operación Oeste (RWY 26L)",
-      "arrivals": ["26L"],
-      "departures": ["26L"],
+      "arrivals": [
+        "26L"
+      ],
+      "departures": [
+        "26L"
+      ],
       "preferredWindHeadingMag": 259
     },
     {
       "name": "Operación Este (RWY 08R)",
-      "arrivals": ["08R"],
-      "departures": ["08R"],
+      "arrivals": [
+        "08R"
+      ],
+      "departures": [
+        "08R"
+      ],
       "preferredWindHeadingMag": 79
     }
   ],
   "msaSectors": [
-    { "fromBearing": 0, "toBearing": 180, "minAltitudeFeet": 2400 },
-    { "fromBearing": 180, "toBearing": 360, "minAltitudeFeet": 2600 }
+    {
+      "fromBearing": 0,
+      "toBearing": 180,
+      "minAltitudeFeet": 2400
+    },
+    {
+      "fromBearing": 180,
+      "toBearing": 360,
+      "minAltitudeFeet": 2600
+    }
   ],
   "fixes": [
-    { "id": "KK", "kind": "Vor", "latLon": [51.1481, -0.1903], "frequency": "114.0" },
-    { "id": "OCK", "kind": "Vor", "latLon": [51.3050, -0.4472], "frequency": "115.3" },
-    { "id": "DET", "kind": "Vor", "latLon": [51.3039, 0.5972], "frequency": "117.3" },
-    { "id": "MID", "kind": "Vor", "latLon": [51.0539, -0.6250], "frequency": "114.0" },
-    { "id": "HARDY", "kind": "Fix", "latLon": [51.1680, 0.0500] },
-    { "id": "BOGNA", "kind": "Fix", "latLon": [50.7900, -0.5800] },
-    { "id": "KENET", "kind": "Fix", "latLon": [51.3600, -0.9500] }
+    {
+      "id": "KK",
+      "kind": "VorDme",
+      "latLon": [
+        51.1481,
+        -0.1903
+      ],
+      "frequency": "114.0",
+      "name": "Gatwick DVOR"
+    },
+    {
+      "id": "OCK",
+      "kind": "VorDme",
+      "latLon": [
+        51.305,
+        -0.4472
+      ],
+      "frequency": "115.3",
+      "name": "Ockham DVOR/DME"
+    },
+    {
+      "id": "DET",
+      "kind": "VorDme",
+      "latLon": [
+        51.3039,
+        0.5972
+      ],
+      "frequency": "117.3",
+      "name": "Detling DVOR/DME"
+    },
+    {
+      "id": "MID",
+      "kind": "VorDme",
+      "latLon": [
+        51.0539,
+        -0.625
+      ],
+      "frequency": "114.0",
+      "name": "Midhurst DVOR/DME"
+    },
+    {
+      "id": "HARDY",
+      "kind": "Fix",
+      "latLon": [
+        51.168,
+        0.05
+      ]
+    },
+    {
+      "id": "BOGNA",
+      "kind": "Fix",
+      "latLon": [
+        50.79,
+        -0.58
+      ]
+    },
+    {
+      "id": "KENET",
+      "kind": "Fix",
+      "latLon": [
+        51.36,
+        -0.95
+      ]
+    },
+    {
+      "id": "MAY",
+      "kind": "VorDme",
+      "latLon": [
+        51.0172,
+        0.1161
+      ],
+      "frequency": "117.9",
+      "name": "Mayfield DVOR/DME"
+    },
+    {
+      "id": "BIG",
+      "kind": "VorDme",
+      "latLon": [
+        51.3309,
+        0.0348
+      ],
+      "frequency": "115.1",
+      "name": "Biggin DVOR/DME"
+    },
+    {
+      "id": "LON",
+      "kind": "VorDme",
+      "latLon": [
+        51.4872,
+        -0.4667
+      ],
+      "frequency": "113.6",
+      "name": "London DVOR/DME"
+    }
   ],
   "stars": [
     {
       "id": "TIMB1G",
       "name": "DET / TIMBA 1G ARRIVAL",
-      "runways": ["26L"],
+      "runways": [
+        "26L"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "DET", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 9000, "maxSpeedKnots": 240 },
-        { "legType": "TF", "fixId": "HARDY", "altitudeConstraint": "At", "altitudeFeet": 3000, "maxSpeedKnots": 185 },
-        { "legType": "VM", "headingMag": 259 }
+        {
+          "legType": "IF",
+          "fixId": "DET",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 9000,
+          "maxSpeedKnots": 240
+        },
+        {
+          "legType": "TF",
+          "fixId": "HARDY",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 3000,
+          "maxSpeedKnots": 185
+        },
+        {
+          "legType": "VM",
+          "headingMag": 259
+        }
       ]
     },
     {
       "id": "WILL1G",
       "name": "BOGNA / WILLO 1G ARRIVAL",
-      "runways": ["08R", "26L"],
+      "runways": [
+        "08R",
+        "26L"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "BOGNA", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 8000, "maxSpeedKnots": 240 },
-        { "legType": "TF", "fixId": "MID", "altitudeConstraint": "At", "altitudeFeet": 3500, "maxSpeedKnots": 190 },
-        { "legType": "VM", "headingMag": 79 }
+        {
+          "legType": "IF",
+          "fixId": "BOGNA",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 8000,
+          "maxSpeedKnots": 240
+        },
+        {
+          "legType": "TF",
+          "fixId": "MID",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 3500,
+          "maxSpeedKnots": 190
+        },
+        {
+          "legType": "VM",
+          "headingMag": 79
+        }
       ]
     }
   ],
@@ -107,21 +263,57 @@
     {
       "id": "KENE1M",
       "name": "KENET 1M DEPARTURE",
-      "runways": ["26L", "08R"],
+      "runways": [
+        "26L",
+        "08R"
+      ],
       "legs": [
-        { "legType": "VA", "headingMag": 259, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 1500 },
-        { "legType": "TF", "fixId": "OCK", "altitudeConstraint": "AtOrBelow", "altitudeFeet": 4000 },
-        { "legType": "TF", "fixId": "KENET", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 6000 }
+        {
+          "legType": "VA",
+          "headingMag": 259,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 1500
+        },
+        {
+          "legType": "TF",
+          "fixId": "OCK",
+          "altitudeConstraint": "AtOrBelow",
+          "altitudeFeet": 4000
+        },
+        {
+          "legType": "TF",
+          "fixId": "KENET",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 6000
+        }
       ]
     },
     {
       "id": "BOGN1M",
       "name": "BOGNA 1M DEPARTURE",
-      "runways": ["26L", "08R"],
+      "runways": [
+        "26L",
+        "08R"
+      ],
       "legs": [
-        { "legType": "VA", "headingMag": 259, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 1800 },
-        { "legType": "TF", "fixId": "MID", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 4000 },
-        { "legType": "TF", "fixId": "BOGNA", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 7000 }
+        {
+          "legType": "VA",
+          "headingMag": 259,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 1800
+        },
+        {
+          "legType": "TF",
+          "fixId": "MID",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 4000
+        },
+        {
+          "legType": "TF",
+          "fixId": "BOGNA",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 7000
+        }
       ]
     }
   ],
@@ -129,11 +321,32 @@
     {
       "id": "ILS26L",
       "name": "ILS RWY 26L (IGGW 110.90)",
-      "runways": ["26L"],
+      "runways": [
+        "26L"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "DET", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 5000, "maxSpeedKnots": 210 },
-        { "legType": "TF", "fixId": "HARDY", "altitudeConstraint": "At", "altitudeFeet": 2500, "maxSpeedKnots": 180 },
-        { "legType": "CF", "fixId": "KK", "headingMag": 259, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 396, "maxSpeedKnots": 160 }
+        {
+          "legType": "IF",
+          "fixId": "DET",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 5000,
+          "maxSpeedKnots": 210
+        },
+        {
+          "legType": "TF",
+          "fixId": "HARDY",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 2500,
+          "maxSpeedKnots": 180
+        },
+        {
+          "legType": "CF",
+          "fixId": "KK",
+          "headingMag": 259,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 396,
+          "maxSpeedKnots": 160
+        }
       ]
     }
   ],
@@ -145,7 +358,10 @@
       "floorFeet": 0,
       "ceilingFeet": 7500,
       "active": true,
-      "center": [51.4700, -0.4543],
+      "center": [
+        51.47,
+        -0.4543
+      ],
       "radiusNm": 6.0
     },
     {
@@ -155,19 +371,88 @@
       "floorFeet": 0,
       "ceilingFeet": 4000,
       "active": true,
-      "center": [51.5074, -0.1278],
+      "center": [
+        51.5074,
+        -0.1278
+      ],
       "radiusNm": 3.5
     }
   ],
   "videoMap": {
     "coastlines": [
       [
-        [50.80, -0.90],
-        [50.82, -0.40],
-        [50.77, 0.05],
-        [50.90, 0.65]
+        [
+          50.8,
+          -0.9
+        ],
+        [
+          50.82,
+          -0.4
+        ],
+        [
+          50.77,
+          0.05
+        ],
+        [
+          50.9,
+          0.65
+        ]
       ]
     ],
     "terrainContours": []
-  }
+  },
+  "nearbyAirspaces": [
+    {
+      "id": "EGKK-CTR",
+      "name": "Gatwick CTR",
+      "kind": "Ctr",
+      "floorFeet": 0,
+      "ceilingFeet": 2500,
+      "center": [
+        51.1481,
+        -0.1903
+      ],
+      "radiusNm": 9.0,
+      "frequency": "124.225"
+    },
+    {
+      "id": "LTMA",
+      "name": "London TMA South",
+      "kind": "Tma",
+      "floorFeet": 2500,
+      "ceilingFeet": 19500,
+      "center": [
+        51.24,
+        -0.18
+      ],
+      "radiusNm": 26.0,
+      "frequency": "126.825"
+    },
+    {
+      "id": "EGLL-ADJ",
+      "name": "London Heathrow (EGLL)",
+      "kind": "AdjacentAirport",
+      "floorFeet": 0,
+      "ceilingFeet": 6000,
+      "center": [
+        51.47,
+        -0.4543
+      ],
+      "radiusNm": 7.5,
+      "frequency": "118.5"
+    },
+    {
+      "id": "EGLC-ADJ",
+      "name": "London City (EGLC)",
+      "kind": "AdjacentAirport",
+      "floorFeet": 0,
+      "ceilingFeet": 3500,
+      "center": [
+        51.5053,
+        0.0553
+      ],
+      "radiusNm": 4.8,
+      "frequency": "118.075"
+    }
+  ]
 }

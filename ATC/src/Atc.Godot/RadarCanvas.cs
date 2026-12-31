@@ -28,13 +28,41 @@ public partial class RadarCanvas : Control
     private string? _overlayProcedureId;
     private bool _showJRings = true;
     private bool _showLabels = true;
+    private bool _showNavaids = true;
+    private bool _showAirspaces = true;
     private bool _sweepEnabled = true;
     private bool _reducedMotion;
     private float _sweepOpacity = 0.22f;
     private float _selectionRingAngleRad;
+    private GodotVec2 _rblPressPos;
+    private PopupMenu _contextMenu = null!;
+    private Flight? _contextFlight;
+    private ReplayFrame? _activeReplayFrame;
+    private double _replaySecondsBack;
 
     public event Action<Flight?>? FlightSelected;
     public event Action<Flight, FlightCommand>? CommandRequested;
+    public event Action<Flight>? CorrectReadbackRequested;
+    public event Action? FocusCommandConsoleRequested;
+
+    public bool ShowNavaids
+    {
+        get => _showNavaids;
+        set { _showNavaids = value; QueueRedraw(); }
+    }
+
+    public bool ShowAirspaces
+    {
+        get => _showAirspaces;
+        set { _showAirspaces = value; QueueRedraw(); }
+    }
+
+    public void SetReplayFrame(ReplayFrame? frame, double secondsBack = 0.0)
+    {
+        _activeReplayFrame = frame;
+        _replaySecondsBack = secondsBack;
+        QueueRedraw();
+    }
 
     public bool ShowJRings
     {
@@ -111,6 +139,79 @@ public partial class RadarCanvas : Control
             _sweepRect.Material = _sweepMaterial;
         }
         AddChild(_sweepRect);
+
+        _contextMenu = new PopupMenu();
+        _contextMenu.AddItem("HDG -15°", 1);
+        _contextMenu.AddItem("HDG +15°", 2);
+        _contextMenu.AddSeparator();
+        _contextMenu.AddItem("HOLD en VOR/Fix cercano", 5);
+        _contextMenu.AddItem("Autorizar ILS (APP)", 6);
+        _contextMenu.AddItem("Motor y al aire (G/A)", 7);
+        _contextMenu.AddItem("Pulso IDENT", 8);
+        _contextMenu.AddSeparator();
+        _contextMenu.AddItem("Corregir Colación (+75 pts)", 9);
+        _contextMenu.AddItem("Escribir comando por texto (/)", 10);
+        _contextMenu.IdPressed += OnContextMenuItemPressed;
+        AddChild(_contextMenu);
+    }
+
+    private void OnContextMenuItemPressed(long id)
+    {
+        if (_session == null || _contextFlight == null || !_contextFlight.IsActive)
+        {
+            return;
+        }
+        var f = _contextFlight;
+        switch (id)
+        {
+            case 1:
+                CommandRequested?.Invoke(f, new HeadingCommand(SimVec2.NormalizeDegrees(f.TargetHeadingDegrees - 15)));
+                break;
+            case 2:
+                CommandRequested?.Invoke(f, new HeadingCommand(SimVec2.NormalizeDegrees(f.TargetHeadingDegrees + 15)));
+                break;
+            case 5:
+                {
+                    var proj = _session.Projection;
+                    var nearest = _session.Airport.Fixes
+                        .OrderByDescending(fx => fx.IsVor ? 1 : 0)
+                        .ThenBy(fx => proj.ToLocalNm(fx.Coordinate).DistanceTo(f.Position))
+                        .FirstOrDefault();
+                    if (nearest != null)
+                    {
+                        var pos = proj.ToLocalNm(nearest.Coordinate);
+                        CommandRequested?.Invoke(f, new HoldAtFixCommand(nearest.Id, pos, proj.BearingMagnetic(f.Position, pos)));
+                    }
+                    break;
+                }
+            case 6:
+                {
+                    string rwyId = f.AssignedRunwayId ?? _session.UnlockedArrivalRunways.FirstOrDefault() ?? _session.ActiveConfiguration.Arrivals[0];
+                    var rwy = _session.Airport.FindRunway(rwyId);
+                    if (rwy != null)
+                    {
+                        CommandRequested?.Invoke(f, new ClearApproachCommand(rwy.Id, _session.Projection.ToLocalNm(rwy.ThresholdCoordinate), rwy.HeadingMag, rwy.TdzeFeet));
+                    }
+                    break;
+                }
+            case 7:
+                {
+                    var rwy = _session.Airport.FindRunway(f.AssignedRunwayId);
+                    double missedHdg = rwy?.Ils?.MissedHeadingMag ?? f.HeadingDegrees;
+                    double missedAlt = rwy?.Ils?.MissedAltitudeFeet ?? (_session.Airport.ElevationFeet + 4000);
+                    CommandRequested?.Invoke(f, new GoAroundCommand(missedHdg, missedAlt));
+                    break;
+                }
+            case 8:
+                CommandRequested?.Invoke(f, new IdentCommand());
+                break;
+            case 9:
+                CorrectReadbackRequested?.Invoke(f);
+                break;
+            case 10:
+                FocusCommandConsoleRequested?.Invoke();
+                break;
+        }
     }
 
     public void Bind(AtcSession session, Flight? selected)
@@ -209,12 +310,28 @@ public partial class RadarCanvas : Control
                 if (mb.Pressed)
                 {
                     _isRblDragging = true;
+                    _rblPressPos = mb.Position;
                     _rblStart = mb.Position;
                     _rblEnd = mb.Position;
                 }
                 else
                 {
+                    bool shortClick = _rblPressPos.DistanceTo(mb.Position) < 12f;
                     _isRblDragging = false;
+                    if (shortClick)
+                    {
+                        var hit = FindFlightAt(mb.Position);
+                        if (hit != null)
+                        {
+                            _selected = hit;
+                            _contextFlight = hit;
+                            FlightSelected?.Invoke(hit);
+                            _contextMenu.SetItemDisabled(_contextMenu.GetItemIndex(9), !_session.HasPendingReadbackError(hit));
+                            var screenPt = GetScreenPosition() + mb.Position;
+                            _contextMenu.Position = new Vector2I((int)screenPt.X, (int)screenPt.Y);
+                            _contextMenu.Popup();
+                        }
+                    }
                 }
                 AcceptEvent();
                 return;
@@ -291,20 +408,31 @@ public partial class RadarCanvas : Control
         var center = ScopeCenter();
         float maxR = ScopeRadiusPx();
 
-        // Capa 0: Anillos de rango, rosa acimutal, videoMap, pistas, ILS y waypoints
+        // Capa 0: Anillos de rango, rosa acimutal, videoMap, espacios aéreos, pistas, ILS y balizas VOR
         DrawScopeGrid(font, center, maxR, airport.RadarRangeNm);
         DrawVideoMap(airport, proj);
+        if (_showAirspaces)
+        {
+            DrawNearbyAirspaces(airport, proj, font);
+        }
         DrawExclusionZones(airport, proj, font);
         DrawWeatherCells(font);
         DrawOverlayProcedure(airport, proj, font);
         DrawRunwaysAndIls(airport, proj, font);
         DrawFixes(airport, proj, font);
 
-        // Capa 3: Alertas CA y vectores de conflicto
-        DrawConflictLines(font);
+        if (_activeReplayFrame != null)
+        {
+            DrawReplayFrame(font, _activeReplayFrame, proj);
+        }
+        else
+        {
+            // Capa 3: Alertas CA y vectores de conflicto
+            DrawConflictLines(font);
 
-        // Capa 3: Blancos (PSR vs SSR/IFF) + estelas + Data Blocks con leader lines
-        DrawFlights(font);
+            // Capa 3: Blancos (PSR vs SSR/IFF) + estelas + Data Blocks con leader lines
+            DrawFlights(font);
+        }
 
         // Capa 4: Drag-to-vector preview y línea táctica RBL
         if (_isVectorDragging && _selected != null)
@@ -408,6 +536,76 @@ public partial class RadarCanvas : Control
                     DrawDashedLineSegment(pts[i], pts[i + 1], _palette.MapTerrain, 1.2f, 6f, 5f);
                 }
             }
+        }
+    }
+
+    private void DrawNearbyAirspaces(AirportDefinition airport, GeoProjection proj, Font font)
+    {
+        foreach (var zone in airport.EffectiveNearbyAirspaces)
+        {
+            Color col = zone.Kind switch
+            {
+                "Ctr" => new Color(0.18f, 0.85f, 0.95f, 0.42f),
+                "ClassB" or "ClassC" or "Tma" => new Color(0.45f, 0.65f, 0.92f, 0.28f),
+                "MilitaryMoa" => new Color(0.96f, 0.68f, 0.14f, 0.36f),
+                "AdjacentAirport" => new Color(0.65f, 0.80f, 0.95f, 0.40f),
+                _ => _palette.TextMuted with { A = 0.28f }
+            };
+            string freq = !string.IsNullOrWhiteSpace(zone.Frequency) ? $" {zone.Frequency}" : "";
+            string label = $"{zone.Id} {zone.FloorFeet / 100:000}-{zone.CeilingFeet / 100:000}{freq}";
+
+            if (zone.Center is { Length: 2 } && zone.RadiusNm is > 0)
+            {
+                var c = WorldToScreen(proj.ToLocalNm(new GeoCoordinate(zone.Center[0], zone.Center[1])));
+                float r = (float)(zone.RadiusNm.Value * PixelsPerNm());
+                DrawArc(c, r, 0, Mathf.Tau, 56, col, zone.Kind == "Ctr" ? 1.5f : 1.0f, true);
+                if (zone.Kind == "AdjacentAirport")
+                {
+                    // Cruz de aeropuerto adyacente
+                    DrawLine(c + new GodotVec2(-6, 0), c + new GodotVec2(6, 0), col with { A = 0.85f }, 1.6f);
+                    DrawLine(c + new GodotVec2(0, -6), c + new GodotVec2(0, 6), col with { A = 0.85f }, 1.6f);
+                    DrawString(font, c + new GodotVec2(8, 3), label, HorizontalAlignment.Left, -1, 9, col with { A = 0.82f });
+                }
+                else
+                {
+                    DrawString(font, c + new GodotVec2(-36, -r + 12), label, HorizontalAlignment.Left, -1, 9, col with { A = 0.78f });
+                }
+            }
+            else if (zone.Polygon is { Length: >= 3 })
+            {
+                var pts = zone.Polygon.Select(p => WorldToScreen(proj.ToLocalNm(new GeoCoordinate(p[0], p[1])))).ToArray();
+                for (int i = 0; i < pts.Length; i++)
+                {
+                    DrawDashedLineSegment(pts[i], pts[(i + 1) % pts.Length], col, 1.1f, 8f, 5f);
+                }
+                var avg = pts.Aggregate(GodotVec2.Zero, (acc, p) => acc + p) / pts.Length;
+                DrawString(font, avg + new GodotVec2(-36, 4), label, HorizontalAlignment.Left, -1, 9, col with { A = 0.78f });
+            }
+        }
+    }
+
+    private void DrawReplayFrame(Font font, ReplayFrame frame, GeoProjection proj)
+    {
+        var bannerRect = new Rect2(Size.X * 0.5f - 150, 12, 300, 26);
+        DrawRect(bannerRect, new Color(0.55f, 0.22f, 0.05f, 0.88f));
+        DrawRect(bannerRect, _palette.Warning, false, 1.8f);
+        DrawString(font, bannerRect.Position + new GodotVec2(14, 18), $"REPLAY TÁCTICO (-{_replaySecondsBack:0}s)",
+            HorizontalAlignment.Center, bannerRect.Size.X - 28, 12, Colors.White);
+
+        foreach (var pose in frame.Flights)
+        {
+            var pt = WorldToScreen(pose.PositionNm);
+            Color col = pose.InEmergency
+                ? _palette.Critical
+                : pose.Role == FlightRole.Departure
+                    ? Colors.White
+                    : _palette.Warning;
+            DrawArc(pt, 6.0f, 0, Mathf.Tau, 16, col, 1.8f);
+            double trueHdg = proj.MagneticToTrue(pose.HeadingDeg);
+            var end = pt + new GodotVec2((float)Math.Sin(trueHdg * Math.PI / 180.0), -(float)Math.Cos(trueHdg * Math.PI / 180.0)) * 18f;
+            DrawLine(pt, end, col, 1.4f);
+            DrawString(font, pt + new GodotVec2(8, -4), $"{pose.Callsign} FL{pose.AltitudeFeet / 100:000}",
+                HorizontalAlignment.Left, -1, 10, col);
         }
     }
 
@@ -548,6 +746,32 @@ public partial class RadarCanvas : Control
                 // Eje extendido del localizador (14 NM) con marcas de puerta de altitud cada 4 NM
                 var inboundFromNm = thrNm - SimVec2.FromHeading(trueHdg, 14.0);
                 DrawDashedLineSegment(thrPx, WorldToScreen(inboundFromNm), _palette.PrimaryPhosphor with { A = 0.55f }, 1.2f, 6f, 6f);
+
+                // Pluma / cono ILS estilo carta aeronáutica (±2.5° hasta 12 NM) cuando capas VOR/ILS están activas
+                if (_showNavaids && rwy.Ils != null)
+                {
+                    var farLeft = WorldToScreen(thrNm - SimVec2.FromHeading(trueHdg - 2.6, 12.0));
+                    var farRight = WorldToScreen(thrNm - SimVec2.FromHeading(trueHdg + 2.6, 12.0));
+                    var farCenter = WorldToScreen(thrNm - SimVec2.FromHeading(trueHdg, 12.0));
+                    DrawColoredPolygon(new[] { thrPx, farLeft, farCenter }, _palette.Selected with { A = 0.20f });
+                    DrawLine(thrPx, farLeft, _palette.Selected with { A = 0.55f }, 1.0f);
+                    DrawLine(thrPx, farRight, _palette.Selected with { A = 0.55f }, 1.0f);
+                    DrawLine(farLeft, farRight, _palette.Selected with { A = 0.45f }, 1.0f);
+
+                    // Outer Marker (azul) y Middle Marker (ámbar)
+                    var omPx = WorldToScreen(thrNm - SimVec2.FromHeading(trueHdg, rwy.Ils.OuterMarkerNm));
+                    var mmPx = WorldToScreen(thrNm - SimVec2.FromHeading(trueHdg, rwy.Ils.MiddleMarkerNm));
+                    DrawCircle(omPx, 4.0f, new Color("#38BDF8"));
+                    DrawString(font, omPx + new GodotVec2(6, -3), "OM", HorizontalAlignment.Left, -1, 8, new Color("#38BDF8"));
+                    DrawCircle(mmPx, 3.0f, _palette.Warning);
+                    DrawString(font, mmPx + new GodotVec2(5, -3), "MM", HorizontalAlignment.Left, -1, 8, _palette.Warning);
+
+                    // Etiqueta ILS con identificador, frecuencia, senda de planeo y categoría
+                    DrawString(font, farCenter + new GodotVec2(8, 4),
+                        $"{rwy.Ils.Ident} {rwy.Ils.FrequencyMhz:0.00} · {rwy.Ils.GlideslopeDeg:0.0}° ({rwy.Ils.Category})",
+                        HorizontalAlignment.Left, -1, 9, _palette.Selected with { A = 0.88f });
+                }
+
                 for (int nm = 4; nm <= 12; nm += 4)
                 {
                     var gateNm = thrNm - SimVec2.FromHeading(trueHdg, nm);
@@ -557,6 +781,13 @@ public partial class RadarCanvas : Control
                     DrawString(font, gatePx + new GodotVec2(4, 11), $"{alt / 100:000}", HorizontalAlignment.Left, -1, 9, _palette.TextMuted);
                 }
             }
+
+            // Temporizador RECAT-EU de estela turbulenta activa en pista
+            double wakeRem = _session.GetRunwayWakeRemainingSeconds(rwy.Id);
+            if (wakeRem > 0.0)
+            {
+                DrawString(font, endPx + new GodotVec2(6, 10), $"WAKE {wakeRem:0}s", HorizontalAlignment.Left, -1, 9, _palette.Warning);
+            }
         }
     }
 
@@ -564,10 +795,20 @@ public partial class RadarCanvas : Control
     {
         foreach (var fix in airport.Fixes)
         {
+            bool isVor = fix.IsVor;
+            if (isVor && !_showNavaids)
+            {
+                continue;
+            }
+
             var pt = WorldToScreen(proj.ToLocalNm(fix.Coordinate));
             bool highlighted = string.Equals(fix.Id, _hoverFixId, StringComparison.OrdinalIgnoreCase);
-            Color c = highlighted ? _palette.Selected : _palette.TextMuted;
-            float s = highlighted ? 6.5f : 4.0f;
+            Color c = highlighted
+                ? _palette.Selected
+                : isVor
+                    ? new Color("#38BDF8") with { A = 0.90f }
+                    : _palette.TextMuted;
+            float s = highlighted ? 7.5f : (isVor ? 6.0f : 4.0f);
 
             if (highlighted)
             {
@@ -575,16 +816,37 @@ public partial class RadarCanvas : Control
                 DrawArc(pt, pulse, 0, Mathf.Tau, 24, _palette.Selected, 1.5f);
             }
 
-            if (string.Equals(fix.Kind, "Vor", StringComparison.OrdinalIgnoreCase))
+            if (isVor)
             {
-                // Hexágono VOR
+                // Rosa sutil del VOR (ticks cada 30° en zoom suficiente)
+                float roseR = Math.Clamp((float)(3.2 * PixelsPerNm()), 14f, 34f);
+                DrawArc(pt, roseR, 0, Mathf.Tau, 24, c with { A = 0.20f }, 1.0f);
+                for (int deg = 0; deg < 360; deg += 30)
+                {
+                    float rad = Mathf.DegToRad(deg);
+                    var dir = new GodotVec2(Mathf.Sin(rad), -Mathf.Cos(rad));
+                    DrawLine(pt + dir * (roseR - 3f), pt + dir * roseR, c with { A = 0.35f }, 1.0f);
+                }
+
+                // Hexágono OACI + punto central + rectángulo exterior para VOR-DME / VORTAC
                 var hex = Enumerable.Range(0, 6)
                     .Select(k => pt + new GodotVec2(Mathf.Cos(k * Mathf.Pi / 3f), Mathf.Sin(k * Mathf.Pi / 3f)) * s)
                     .ToArray();
                 for (int i = 0; i < 6; i++)
                 {
-                    DrawLine(hex[i], hex[(i + 1) % 6], c, highlighted ? 2f : 1f);
+                    DrawLine(hex[i], hex[(i + 1) % 6], c, highlighted ? 2.2f : 1.5f);
                 }
+                DrawCircle(pt, 1.6f, c);
+
+                if (string.Equals(fix.Kind, "VorDme", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(fix.Kind, "Vortac", StringComparison.OrdinalIgnoreCase))
+                {
+                    var box = new Rect2(pt.X - s - 1.5f, pt.Y - s - 1.5f, (s + 1.5f) * 2f, (s + 1.5f) * 2f);
+                    DrawRect(box, c with { A = 0.78f }, false, 1.1f);
+                }
+
+                string label = !string.IsNullOrWhiteSpace(fix.Frequency) ? $"{fix.Id} {fix.Frequency}" : fix.Id;
+                DrawString(font, pt + new GodotVec2(s + 5, 3), label, HorizontalAlignment.Left, -1, highlighted ? 12 : 10, c);
             }
             else
             {
@@ -595,9 +857,8 @@ public partial class RadarCanvas : Control
                 DrawLine(a, b, c, highlighted ? 2f : 1f);
                 DrawLine(b, d, c, highlighted ? 2f : 1f);
                 DrawLine(d, a, c, highlighted ? 2f : 1f);
+                DrawString(font, pt + new GodotVec2(7, 3), fix.Id, HorizontalAlignment.Left, -1, highlighted ? 12 : 10, c);
             }
-
-            DrawString(font, pt + new GodotVec2(7, 3), fix.Id, HorizontalAlignment.Left, -1, highlighted ? 12 : 10, c);
         }
     }
 
@@ -730,6 +991,26 @@ public partial class RadarCanvas : Control
             if (!onGround && selected && flight.DirectFixPositionNm.HasValue)
             {
                 DrawDashedLineSegment(pt, WorldToScreen(flight.DirectFixPositionNm.Value), _palette.Selected, 1.5f, 6f, 4f);
+            }
+
+            // Óvalo de patrón de espera (HOLD) cuando el vuelo está en espera
+            if (!onGround && flight.State == FlightState.EnEspera && flight.DirectFixPositionNm.HasValue)
+            {
+                var holdFixPx = WorldToScreen(flight.DirectFixPositionNm.Value);
+                float ovalR = Math.Max(14f, (float)(2.4 * PixelsPerNm()));
+                DrawArc(holdFixPx, ovalR, 0, Mathf.Tau, 28, _palette.Warning with { A = 0.75f }, 1.4f);
+                DrawString(font, holdFixPx + new GodotVec2(-14, -ovalR - 4), "HOLD", HorizontalAlignment.Left, -1, 9, _palette.Warning);
+            }
+
+            // Anillo visual de estela turbulenta (RECAT-EU) detrás de Heavy/Super en aproximación final
+            if (!onGround && flight.State == FlightState.EnAproximacion &&
+                flight.Performance.WakeCategory is WakeCategory.Heavy or WakeCategory.Super)
+            {
+                double wakeNm = flight.Performance.WakeCategory == WakeCategory.Super ? 6.0 : 5.0;
+                double wakeTrueHdg = _session.Projection.MagneticToTrue(flight.HeadingDegrees + 180.0);
+                var trailPt = WorldToScreen(flight.Position + SimVec2.FromHeading(wakeTrueHdg, wakeNm));
+                DrawDashedLineSegment(pt, trailPt, _palette.Warning with { A = 0.50f }, 1.5f, 6f, 5f);
+                DrawArc(trailPt, 6.0f, 0, Mathf.Tau, 12, _palette.Warning with { A = 0.65f }, 1.2f);
             }
 
             // Data Block con leader line anti-solapamiento en 8 cuadrantes

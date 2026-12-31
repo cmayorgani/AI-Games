@@ -6,37 +6,52 @@
   "region": "Norteamérica",
   "physicalRunwayCount": 1,
   "difficulty": 1,
-  "latLon": [32.7336, -117.1897],
+  "latLon": [
+    32.7336,
+    -117.1897
+  ],
   "elevationFeet": 17,
   "magneticVariation": 11.4,
   "transitionAltitudeFeet": 18000,
   "radarRangeNm": 35,
-  "defaultWind": { "directionDeg": 270, "speedKnots": 10 },
+  "defaultWind": {
+    "directionDeg": 270,
+    "speedKnots": 10
+  },
   "runways": [
     {
       "id": "27",
       "reciprocal": "09",
-      "thresholdLatLon": [32.7296, -117.1753],
+      "thresholdLatLon": [
+        32.7296,
+        -117.1753
+      ],
       "headingMag": 275,
       "lengthFeet": 9401,
       "tdzeFeet": 16,
       "ils": {
         "ident": "IUBR",
-        "frequencyMhz": 110.90,
-        "glideslopeDeg": 3.5,
+        "frequencyMhz": 110.9,
+        "glideslopeDeg": 3.0,
         "fafFix": "JLIEN",
         "iafFix": "BARET",
         "daFeet": 420,
         "hatFeet": 404,
         "missedHeadingMag": 275,
         "missedAltitudeFeet": 4000,
-        "missedFix": "OCN"
+        "missedFix": "OCN",
+        "outerMarkerNm": 4.9,
+        "middleMarkerNm": 0.6,
+        "category": "CAT I"
       }
     },
     {
       "id": "09",
       "reciprocal": "27",
-      "thresholdLatLon": [32.7374, -117.2043],
+      "thresholdLatLon": [
+        32.7374,
+        -117.2043
+      ],
       "headingMag": 95,
       "lengthFeet": 9401,
       "tdzeFeet": 14,
@@ -50,79 +65,313 @@
         "hatFeet": 236,
         "missedHeadingMag": 95,
         "missedAltitudeFeet": 4000,
-        "missedFix": "BARET"
+        "missedFix": "BARET",
+        "outerMarkerNm": 5.1,
+        "middleMarkerNm": 0.6,
+        "category": "CAT I"
       }
     }
   ],
   "configurations": [
     {
       "name": "Operación Oeste (RWY 27)",
-      "arrivals": ["27"],
-      "departures": ["27"],
+      "arrivals": [
+        "27"
+      ],
+      "departures": [
+        "27"
+      ],
       "preferredWindHeadingMag": 275
     },
     {
       "name": "Operación Este (RWY 09)",
-      "arrivals": ["09"],
-      "departures": ["09"],
+      "arrivals": [
+        "09"
+      ],
+      "departures": [
+        "09"
+      ],
       "preferredWindHeadingMag": 95
     }
   ],
   "msaSectors": [
-    { "fromBearing": 0, "toBearing": 130, "minAltitudeFeet": 6500 },
-    { "fromBearing": 130, "toBearing": 240, "minAltitudeFeet": 2800 },
-    { "fromBearing": 240, "toBearing": 360, "minAltitudeFeet": 3600 }
+    {
+      "fromBearing": 0,
+      "toBearing": 130,
+      "minAltitudeFeet": 6500
+    },
+    {
+      "fromBearing": 130,
+      "toBearing": 240,
+      "minAltitudeFeet": 2800
+    },
+    {
+      "fromBearing": 240,
+      "toBearing": 360,
+      "minAltitudeFeet": 3600
+    }
   ],
   "fixes": [
-    { "id": "SAN", "kind": "Vor", "latLon": [32.7336, -117.1897], "frequency": "117.8" },
-    { "id": "MZB", "kind": "Vor", "latLon": [32.7822, -117.2254], "frequency": "117.8" },
-    { "id": "OCN", "kind": "Vor", "latLon": [33.2406, -117.4177], "frequency": "115.3" },
-    { "id": "PGY", "kind": "Vor", "latLon": [32.6104, -116.9791], "frequency": "109.8" },
-    { "id": "COMIX", "kind": "Fix", "latLon": [32.9800, -117.5400] },
-    { "id": "HUULK", "kind": "Fix", "latLon": [32.8700, -117.4100] },
-    { "id": "SPYDE", "kind": "Fix", "latLon": [32.7480, -117.3400] },
-    { "id": "PEVLE", "kind": "Fix", "latLon": [32.7440, -117.2950] },
-    { "id": "LUCKI", "kind": "Fix", "latLon": [32.9200, -116.7200] },
-    { "id": "HOGGZ", "kind": "Fix", "latLon": [32.7800, -116.8400] },
-    { "id": "BARET", "kind": "Fix", "latLon": [32.6550, -116.8100] },
-    { "id": "JLIEN", "kind": "Fix", "latLon": [32.7120, -117.0780] },
-    { "id": "BORDN", "kind": "Fix", "latLon": [32.5500, -117.1200] },
-    { "id": "PADRZ", "kind": "Fix", "latLon": [32.6800, -117.4900] },
-    { "id": "PEBLE", "kind": "Fix", "latLon": [32.9000, -117.5900] },
-    { "id": "CWARD", "kind": "Fix", "latLon": [33.0400, -117.1400] }
+    {
+      "id": "SAN",
+      "kind": "Vortac",
+      "latLon": [
+        32.7336,
+        -117.1897
+      ],
+      "frequency": "117.8",
+      "name": "San Diego VORTAC"
+    },
+    {
+      "id": "MZB",
+      "kind": "Vortac",
+      "latLon": [
+        32.7822,
+        -117.2254
+      ],
+      "frequency": "117.8",
+      "name": "Mission Bay VORTAC"
+    },
+    {
+      "id": "OCN",
+      "kind": "Vortac",
+      "latLon": [
+        33.2406,
+        -117.4177
+      ],
+      "frequency": "115.3",
+      "name": "Oceanside VORTAC"
+    },
+    {
+      "id": "PGY",
+      "kind": "VorDme",
+      "latLon": [
+        32.6104,
+        -116.9791
+      ],
+      "frequency": "109.8",
+      "name": "Poggy VOR/DME"
+    },
+    {
+      "id": "COMIX",
+      "kind": "Fix",
+      "latLon": [
+        32.98,
+        -117.54
+      ]
+    },
+    {
+      "id": "HUULK",
+      "kind": "Fix",
+      "latLon": [
+        32.87,
+        -117.41
+      ]
+    },
+    {
+      "id": "SPYDE",
+      "kind": "Fix",
+      "latLon": [
+        32.748,
+        -117.34
+      ]
+    },
+    {
+      "id": "PEVLE",
+      "kind": "Fix",
+      "latLon": [
+        32.744,
+        -117.295
+      ]
+    },
+    {
+      "id": "LUCKI",
+      "kind": "Fix",
+      "latLon": [
+        32.92,
+        -116.72
+      ]
+    },
+    {
+      "id": "HOGGZ",
+      "kind": "Fix",
+      "latLon": [
+        32.78,
+        -116.84
+      ]
+    },
+    {
+      "id": "BARET",
+      "kind": "Fix",
+      "latLon": [
+        32.655,
+        -116.81
+      ]
+    },
+    {
+      "id": "JLIEN",
+      "kind": "Fix",
+      "latLon": [
+        32.712,
+        -117.078
+      ]
+    },
+    {
+      "id": "BORDN",
+      "kind": "Fix",
+      "latLon": [
+        32.55,
+        -117.12
+      ]
+    },
+    {
+      "id": "PADRZ",
+      "kind": "Fix",
+      "latLon": [
+        32.68,
+        -117.49
+      ]
+    },
+    {
+      "id": "PEBLE",
+      "kind": "Fix",
+      "latLon": [
+        32.9,
+        -117.59
+      ]
+    },
+    {
+      "id": "CWARD",
+      "kind": "Fix",
+      "latLon": [
+        33.04,
+        -117.14
+      ]
+    },
+    {
+      "id": "NKX",
+      "kind": "Vortac",
+      "latLon": [
+        32.8677,
+        -117.1415
+      ],
+      "frequency": "109.6",
+      "name": "Miramar TACAN"
+    },
+    {
+      "id": "JLI",
+      "kind": "Vortac",
+      "latLon": [
+        33.1404,
+        -116.5859
+      ],
+      "frequency": "114.0",
+      "name": "Julian VORTAC"
+    }
   ],
   "stars": [
     {
       "id": "COMIX2",
       "name": "COMIX TWO ARRIVAL",
-      "runways": ["27", "09"],
+      "runways": [
+        "27",
+        "09"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "COMIX", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 11000, "maxSpeedKnots": 250 },
-        { "legType": "TF", "fixId": "HUULK", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 7000, "maxSpeedKnots": 220 },
-        { "legType": "TF", "fixId": "SPYDE", "altitudeConstraint": "Between", "altitudeFeet": 4000, "altitudeMaxFeet": 6000, "maxSpeedKnots": 200 },
-        { "legType": "VM", "headingMag": 95 }
+        {
+          "legType": "IF",
+          "fixId": "COMIX",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 11000,
+          "maxSpeedKnots": 250
+        },
+        {
+          "legType": "TF",
+          "fixId": "HUULK",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 7000,
+          "maxSpeedKnots": 220
+        },
+        {
+          "legType": "TF",
+          "fixId": "SPYDE",
+          "altitudeConstraint": "Between",
+          "altitudeFeet": 4000,
+          "altitudeMaxFeet": 6000,
+          "maxSpeedKnots": 200
+        },
+        {
+          "legType": "VM",
+          "headingMag": 95
+        }
       ]
     },
     {
       "id": "LUCKI2",
       "name": "LUCKI TWO ARRIVAL",
-      "runways": ["27"],
+      "runways": [
+        "27"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "LUCKI", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 12000, "maxSpeedKnots": 250 },
-        { "legType": "TF", "fixId": "HOGGZ", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 8000, "maxSpeedKnots": 220 },
-        { "legType": "TF", "fixId": "BARET", "altitudeConstraint": "AtOrBelow", "altitudeFeet": 6000, "maxSpeedKnots": 210 },
-        { "legType": "VM", "headingMag": 275 }
+        {
+          "legType": "IF",
+          "fixId": "LUCKI",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 12000,
+          "maxSpeedKnots": 250
+        },
+        {
+          "legType": "TF",
+          "fixId": "HOGGZ",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 8000,
+          "maxSpeedKnots": 220
+        },
+        {
+          "legType": "TF",
+          "fixId": "BARET",
+          "altitudeConstraint": "AtOrBelow",
+          "altitudeFeet": 6000,
+          "maxSpeedKnots": 210
+        },
+        {
+          "legType": "VM",
+          "headingMag": 275
+        }
       ]
     },
     {
       "id": "BARET5",
       "name": "BARET FIVE ARRIVAL",
-      "runways": ["27"],
+      "runways": [
+        "27"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "PGY", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 7000, "maxSpeedKnots": 220 },
-        { "legType": "TF", "fixId": "BARET", "altitudeConstraint": "At", "altitudeFeet": 5000, "maxSpeedKnots": 200 },
-        { "legType": "TF", "fixId": "JLIEN", "altitudeConstraint": "AtOrBelow", "altitudeFeet": 3000, "maxSpeedKnots": 180 },
-        { "legType": "VM", "headingMag": 275 }
+        {
+          "legType": "IF",
+          "fixId": "PGY",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 7000,
+          "maxSpeedKnots": 220
+        },
+        {
+          "legType": "TF",
+          "fixId": "BARET",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 5000,
+          "maxSpeedKnots": 200
+        },
+        {
+          "legType": "TF",
+          "fixId": "JLIEN",
+          "altitudeConstraint": "AtOrBelow",
+          "altitudeFeet": 3000,
+          "maxSpeedKnots": 180
+        },
+        {
+          "legType": "VM",
+          "headingMag": 275
+        }
       ]
     }
   ],
@@ -130,30 +379,79 @@
     {
       "id": "BORDER7",
       "name": "BORDER SEVEN DEPARTURE",
-      "runways": ["27", "09"],
+      "runways": [
+        "27",
+        "09"
+      ],
       "legs": [
-        { "legType": "VA", "headingMag": 275, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 1800 },
-        { "legType": "TF", "fixId": "BORDN", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 6000 },
-        { "legType": "TF", "fixId": "PGY", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 10000 }
+        {
+          "legType": "VA",
+          "headingMag": 275,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 1800
+        },
+        {
+          "legType": "TF",
+          "fixId": "BORDN",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 6000
+        },
+        {
+          "legType": "TF",
+          "fixId": "PGY",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 10000
+        }
       ]
     },
     {
       "id": "PADRZ2",
       "name": "PADRZ TWO DEPARTURE",
-      "runways": ["27", "09"],
+      "runways": [
+        "27",
+        "09"
+      ],
       "legs": [
-        { "legType": "VA", "headingMag": 275, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 1500 },
-        { "legType": "TF", "fixId": "PADRZ", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 7000 }
+        {
+          "legType": "VA",
+          "headingMag": 275,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 1500
+        },
+        {
+          "legType": "TF",
+          "fixId": "PADRZ",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 7000
+        }
       ]
     },
     {
       "id": "PEBLE6",
       "name": "PEBLE SIX DEPARTURE",
-      "runways": ["27", "09"],
+      "runways": [
+        "27",
+        "09"
+      ],
       "legs": [
-        { "legType": "VA", "headingMag": 275, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 2000 },
-        { "legType": "TF", "fixId": "MZB", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 4000 },
-        { "legType": "TF", "fixId": "PEBLE", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 10000 }
+        {
+          "legType": "VA",
+          "headingMag": 275,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 2000
+        },
+        {
+          "legType": "TF",
+          "fixId": "MZB",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 4000
+        },
+        {
+          "legType": "TF",
+          "fixId": "PEBLE",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 10000
+        }
       ]
     }
   ],
@@ -161,21 +459,63 @@
     {
       "id": "LOC27",
       "name": "LOC RWY 27 (IUBR 110.90)",
-      "runways": ["27"],
+      "runways": [
+        "27"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "BARET", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 4500, "maxSpeedKnots": 210 },
-        { "legType": "TF", "fixId": "JLIEN", "altitudeConstraint": "At", "altitudeFeet": 2200, "maxSpeedKnots": 180 },
-        { "legType": "CF", "fixId": "SAN", "headingMag": 275, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 420, "maxSpeedKnots": 160 }
+        {
+          "legType": "IF",
+          "fixId": "BARET",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 4500,
+          "maxSpeedKnots": 210
+        },
+        {
+          "legType": "TF",
+          "fixId": "JLIEN",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 2200,
+          "maxSpeedKnots": 180
+        },
+        {
+          "legType": "CF",
+          "fixId": "SAN",
+          "headingMag": 275,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 420,
+          "maxSpeedKnots": 160
+        }
       ]
     },
     {
       "id": "ILS09",
       "name": "ILS Z RWY 09 (ISAN 111.55)",
-      "runways": ["09"],
+      "runways": [
+        "09"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "SPYDE", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 3200, "maxSpeedKnots": 200 },
-        { "legType": "TF", "fixId": "PEVLE", "altitudeConstraint": "At", "altitudeFeet": 1800, "maxSpeedKnots": 180 },
-        { "legType": "CF", "fixId": "SAN", "headingMag": 95, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 250, "maxSpeedKnots": 160 }
+        {
+          "legType": "IF",
+          "fixId": "SPYDE",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 3200,
+          "maxSpeedKnots": 200
+        },
+        {
+          "legType": "TF",
+          "fixId": "PEVLE",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 1800,
+          "maxSpeedKnots": 180
+        },
+        {
+          "legType": "CF",
+          "fixId": "SAN",
+          "headingMag": 95,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 250,
+          "maxSpeedKnots": 160
+        }
       ]
     }
   ],
@@ -188,10 +528,22 @@
       "ceilingFeet": 15000,
       "active": true,
       "polygon": [
-        [33.1500, -117.6200],
-        [33.2400, -117.4200],
-        [33.0900, -117.2800],
-        [32.9800, -117.4200]
+        [
+          33.15,
+          -117.62
+        ],
+        [
+          33.24,
+          -117.42
+        ],
+        [
+          33.09,
+          -117.28
+        ],
+        [
+          32.98,
+          -117.42
+        ]
       ]
     },
     {
@@ -201,7 +553,10 @@
       "floorFeet": 0,
       "ceilingFeet": 2800,
       "active": true,
-      "center": [32.6992, -117.2153],
+      "center": [
+        32.6992,
+        -117.2153
+      ],
       "radiusNm": 3.2
     },
     {
@@ -211,29 +566,119 @@
       "floorFeet": 0,
       "ceilingFeet": 5000,
       "active": true,
-      "center": [32.8683, -117.1425],
+      "center": [
+        32.8683,
+        -117.1425
+      ],
       "radiusNm": 4.2
     }
   ],
   "videoMap": {
     "coastlines": [
       [
-        [33.25, -117.52],
-        [33.05, -117.31],
-        [32.85, -117.27],
-        [32.73, -117.23],
-        [32.65, -117.14],
-        [32.53, -117.12],
-        [32.40, -117.10]
+        [
+          33.25,
+          -117.52
+        ],
+        [
+          33.05,
+          -117.31
+        ],
+        [
+          32.85,
+          -117.27
+        ],
+        [
+          32.73,
+          -117.23
+        ],
+        [
+          32.65,
+          -117.14
+        ],
+        [
+          32.53,
+          -117.12
+        ],
+        [
+          32.4,
+          -117.1
+        ]
       ]
     ],
     "terrainContours": [
       [
-        [33.15, -116.85],
-        [32.95, -116.75],
-        [32.72, -116.70],
-        [32.55, -116.75]
+        [
+          33.15,
+          -116.85
+        ],
+        [
+          32.95,
+          -116.75
+        ],
+        [
+          32.72,
+          -116.7
+        ],
+        [
+          32.55,
+          -116.75
+        ]
       ]
     ]
-  }
+  },
+  "nearbyAirspaces": [
+    {
+      "id": "SAN-B",
+      "name": "Class B San Diego",
+      "kind": "ClassB",
+      "floorFeet": 0,
+      "ceilingFeet": 10000,
+      "center": [
+        32.7336,
+        -117.1897
+      ],
+      "radiusNm": 12.0,
+      "frequency": "124.35"
+    },
+    {
+      "id": "KNZY-ADJ",
+      "name": "NAS North Island",
+      "kind": "AdjacentAirport",
+      "floorFeet": 0,
+      "ceilingFeet": 2800,
+      "center": [
+        32.6992,
+        -117.2153
+      ],
+      "radiusNm": 4.2,
+      "frequency": "135.1"
+    },
+    {
+      "id": "KNKX-MOA",
+      "name": "MCAS Miramar Class B",
+      "kind": "MilitaryMoa",
+      "floorFeet": 0,
+      "ceilingFeet": 6800,
+      "center": [
+        32.8677,
+        -117.1415
+      ],
+      "radiusNm": 5.5,
+      "frequency": "125.95"
+    },
+    {
+      "id": "MMTJ-ADJ",
+      "name": "Tijuana Int'l (MMTJ)",
+      "kind": "AdjacentAirport",
+      "floorFeet": 0,
+      "ceilingFeet": 4500,
+      "center": [
+        32.5411,
+        -116.9702
+      ],
+      "radiusNm": 5.2,
+      "frequency": "118.1"
+    }
+  ]
 }

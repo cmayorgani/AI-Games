@@ -298,15 +298,29 @@ public partial class ScreenStackOverlays : Control
                 "• Arrastrar desde un avión: previsualizar y asignar nuevo rumbo (HDG). Soltar sobre un fix/waypoint: directo a punto (DCT).\n" +
                 "• Rueda del ratón dentro del radar: zoom exclusivo del radar (0.45x–6.0x).\n" +
                 "• Doble clic izquierdo dentro del radar: restablecer zoom del radar a 1.0x centrado.\n" +
-                "• Arrastrar con clic derecho: regla táctica RBL (rumbo magnético y distancia en NM).\n\n" +
-                "4. COMANDOS TÁCTICOS Y APROXIMACIÓN ILS\n" +
-                "• HDG: asignar rumbo magnético (-15° / +15° / OK).\n" +
-                "• ALT: asignar altitud objetivo (1,000–40,000 ft; regla automática de 250 KIAS bajo 10,000 ft).\n" +
-                "• SPD: asignar velocidad indicada (IAS, ajustada a TAS según altitud).\n" +
-                "• DCT / HOLD: volar directo a un fix o entrar en circuito de espera.\n" +
-                "• APP: autorizar aproximación ILS/LOC. Alinea el avión con el cono ILS a altitud de captura para interceptar localizador y senda de planeo.\n" +
-                "• DESP: autorizar despegue a un vuelo en cabecera (SALIENTE · LISTO).\n" +
-                "• G/A: frustrada (Go-Around). IDENT: pulso SPI en el transpondedor. CANCEL: cancelar instrucción pendiente.\n\n" +
+                "• Arrastrar con clic derecho: regla táctica RBL (rumbo magnético y distancia en NM).\n" +
+                "• Clic derecho corto sobre un avión: menú contextual rápido (HDG ±15°, HOLD, ILS, G/A, IDENT, Corregir Colación, Escribir comando por texto).\n\n" +
+                "4. CONSOLA DE COMANDOS POR TEXTO (ATC REAL)\n" +
+                "Los controles/botones manuales de altitud fueron reemplazados por la consola de comandos en el panel derecho.\n" +
+                "• Formato: [INDICATIVO] <COMANDO> [PARÁMETRO] ...  (si omites el indicativo se aplica al vuelo seleccionado; puedes encadenar varios comandos en una sola línea).\n" +
+                "• Enfocar consola: pulsa / o Enter · Enviar: Enter · Historial: ↑ / ↓ · Salir de la caja: Esc.\n" +
+                "• Altitud: A 6000 · ALT 4000 · FL080 · A 80 (valores ≤400 se interpretan en cientos de pies; rango 1,000–40,000 ft; 250 KIAS automático bajo 10,000 ft).\n" +
+                "• Rumbo: H 270 · HDG 090 · H +15 / H -15 · L 20 (virar izquierda) · R 30 (virar derecha).\n" +
+                "• Velocidad: S 200 · SPD 180 · VEL 220 (80–450 kt IAS).\n" +
+                "• Directo a VOR / Fix: DCT MGA · D XOLOT · DIR VOR  (si tras D escribes un número como D 5000 se interpreta como descenso).\n" +
+                "• Espera (Holding): HOLD (VOR/fix cercano) · HOLD MGA · HOLD XOLOT L (virajes izquierda; derecha por defecto).\n" +
+                "• Aproximación ILS: ILS (pista asignada) · ILS 10 · APP 28L.\n" +
+                "• Despegue: DESP · DESP 10 · TO 28R.\n" +
+                "• Frustrada (Go-Around): GA · GOAROUND.\n" +
+                "• Transpondedor e Ident: SQ 2410 (4 dígitos octales 0–7) · IDENT / ID.\n" +
+                "• Cancelar instrucción pendiente: CANCEL · CXL.\n" +
+                "• Corregir colación (+75 pts): FIX · CORREGIR · READBACK.\n" +
+                "• Cambiar configuración de pistas (global, sin vuelo): CFG 1 · CFG 2.\n" +
+                "• Ejemplos prácticos:\n" +
+                "  - A 5000  →  bajar/subir vuelo seleccionado a 5,000 ft.\n" +
+                "  - FL090  →  Nivel de Vuelo 090 (9,000 ft).\n" +
+                "  - AUR104 H 270 A 6000 S 190  →  rumbo 270°, 6,000 ft y 190 kt al vuelo AUR104.\n" +
+                "  - 104 ILS 10  →  autorizar ILS pista 10 usando sufijo único del indicativo.\n\n" +
                 "5. CÓDIGOS DE TRANSPONDEDOR (SQUAWK)\n" +
                 "• 7700: Emergencia general (prioridad absoluta y borde rojo).\n" +
                 "• 7600: Falla de radio (NORDO — ignora órdenes y sigue su ruta/altitud).\n" +
@@ -320,8 +334,12 @@ public partial class ScreenStackOverlays : Control
                 "• EXCLUSIÓN (P/R/D/TFR): zonas 3D prohibidas/restringidas/peligrosas (puedes sobrevolarlas por encima de su techo).\n" +
                 "• WX: células meteorológicas que conviene rodear. Combustible: atiende avisos MINIMUM FUEL.\n\n" +
                 "7. ACCESIBILIDAD Y ATAJOS DE TECLADO\n" +
+                "• / o Enter: enfocar la consola de comandos por texto (↑/↓ historial, Esc salir del cuadro).\n" +
                 "• Zoom global (baja visión): botones A- / Zoom % / A+ o Ctrl++ / Ctrl+- / Ctrl+0 (100%–200%).\n" +
                 "• Barrido: ON/OFF: activa o desactiva el efecto de escaneo del radar PPI.\n" +
+                "• VOR/ILS: ON/OFF y Espacios: ON/OFF: muestra/oculta balizas VOR/DME, plumas ILS (OM/MM) y CTR/TMA/aeropuertos cercanos.\n" +
+                "• Replay 60s: pausa y revisa los últimos 60 segundos del radar.\n" +
+                "• Atajos rápidos EuroScope: Q/E viraje ±15°, L autorizar ILS, G motor y al aire, O espera en VOR, T despegar, K corregir colación.\n" +
                 "• Cartillas (C): abre el visor EFB (IAP, STAR, SID, AD) con perfil vertical y overlay en radar.\n" +
                 "• J-Ring (J): anillos de separación alrededor de las aeronaves.\n" +
                 "• Tab / Shift+Tab: ciclar vuelos. 1–9: seleccionar vuelo por número de tarjeta.\n" +
@@ -384,7 +402,8 @@ public partial class ScreenStackOverlays : Control
             AutowrapMode = TextServer.AutowrapMode.Word,
             Text =
                 $"Motivo: {summary.EndReason}\n" +
-                $"Tiempo: {mins:00}:{secs:00}  ·  Puntuación: {summary.Score}\n" +
+                $"Calificación AAR: {summary.Grade}  ·  Seguridad: {summary.SafetyScore}/100  ·  Eficiencia: {summary.EfficiencyScore}/100\n" +
+                $"Tiempo: {mins:00}:{secs:00}  ·  Puntuación: {summary.Score}  ·  Colaciones corregidas: {summary.ReadbacksCorrected}\n" +
                 $"Aterrizajes: {summary.LandingsCompleted}  ·  Salidas: {summary.DeparturesCompleted}\n" +
                 $"Go-Arounds: {summary.GoArounds}  ·  Infracciones CA: {summary.CriticalIncidents}  ·  Zonas: {summary.ZoneViolations}\n\n" +
                 "Eventos clave:\n" +

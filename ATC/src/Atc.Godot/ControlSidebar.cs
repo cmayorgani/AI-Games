@@ -11,15 +11,18 @@ public partial class ControlSidebar : PanelContainer
 {
     private Label _flightHeader = null!;
     private Label _flightDetails = null!;
-    private SpinBox _headingBox = null!;
-    private SpinBox _altitudeBox = null!;
-    private SpinBox _speedBox = null!;
-    private OptionButton _fixSelector = null!;
-    private OptionButton _runwaySelector = null!;
+    private Label _commandPromptLabel = null!;
+    private LineEdit _commandInput = null!;
+    private Button _sendCommandBtn = null!;
+    private Label _commandFeedback = null!;
+    private Label _commandHintLabel = null!;
     private GridContainer _stripList = null!;
+    private Label _amanLabel = null!;
     private Button _maximizeBtn = null!;
     private bool _isMaximized;
 
+    private readonly List<string> _commandHistory = new();
+    private int _historyIndex = -1;
     private readonly List<(Flight Flight, Button Button, DashedBorderOverlay Overlay)> _cardButtons = new();
     private Flight? _hoveredFlight;
     private AtcSession? _session;
@@ -46,7 +49,7 @@ public partial class ControlSidebar : PanelContainer
         }
     }
     public event Action<Flight?>? FlightSelected;
-    public event Action<Flight, FlightCommand>? CommandRequested;
+    public event Action<string>? TextCommandSubmitted;
     public event Action<bool>? MaximizeToggled;
     public event Action<Flight?, Rect2>? CardHovered;
 
@@ -81,78 +84,57 @@ public partial class ControlSidebar : PanelContainer
 
         vbox.AddChild(new HSeparator());
 
-        // Controles de rumbo
-        var hdgRow = new HBoxContainer();
-        hdgRow.AddChild(new Label { Text = "HDG", CustomMinimumSize = new GodotVec2(38, 0) });
-        _headingBox = new SpinBox { MinValue = 0, MaxValue = 359, Step = 5, Value = 90, SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        hdgRow.AddChild(_headingBox);
-        var hdgLeft = new Button { Text = "-15" };
-        hdgLeft.Pressed += () => SendHeadingDelta(-15);
-        hdgRow.AddChild(hdgLeft);
-        var hdgRight = new Button { Text = "+15" };
-        hdgRight.Pressed += () => SendHeadingDelta(15);
-        hdgRow.AddChild(hdgRight);
-        var hdgApply = new Button { Text = "OK" };
-        hdgApply.Pressed += () => EmitCommand(new HeadingCommand(_headingBox.Value));
-        hdgRow.AddChild(hdgApply);
-        vbox.AddChild(hdgRow);
+        // Consola de comandos ATC por texto (reemplaza botones y SpinBox manuales de altitud/rumbo/velocidad)
+        _commandPromptLabel = new Label
+        {
+            Text = "CMD [sin selección · escribe indicativo] >",
+            ClipText = true
+        };
+        _commandPromptLabel.AddThemeFontSizeOverride("font_size", 11);
+        vbox.AddChild(_commandPromptLabel);
 
-        // Controles de altitud
-        var altRow = new HBoxContainer();
-        altRow.AddChild(new Label { Text = "ALT", CustomMinimumSize = new GodotVec2(38, 0) });
-        _altitudeBox = new SpinBox { MinValue = 1000, MaxValue = 40000, Step = 1000, Value = 10000, SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        altRow.AddChild(_altitudeBox);
-        var altApply = new Button { Text = "OK" };
-        altApply.Pressed += () => EmitCommand(new AltitudeCommand(_altitudeBox.Value));
-        altRow.AddChild(altApply);
-        vbox.AddChild(altRow);
+        var cmdRow = new HBoxContainer();
+        cmdRow.AddThemeConstantOverride("separation", 4);
+        _commandInput = new LineEdit
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            PlaceholderText = "Ej: A 6000 | FL080 | H 270 | S 190 | DCT MGA | ILS",
+            ClearButtonEnabled = true
+        };
+        _commandInput.TextSubmitted += _ => SubmitCommandText();
+        _commandInput.GuiInput += OnCommandInputGuiInput;
+        cmdRow.AddChild(_commandInput);
 
-        // Controles de velocidad
-        var spdRow = new HBoxContainer();
-        spdRow.AddChild(new Label { Text = "SPD", CustomMinimumSize = new GodotVec2(38, 0) });
-        _speedBox = new SpinBox { MinValue = 80, MaxValue = 450, Step = 10, Value = 220, SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        spdRow.AddChild(_speedBox);
-        var spdApply = new Button { Text = "OK" };
-        spdApply.Pressed += () => EmitCommand(new SpeedCommand(_speedBox.Value));
-        spdRow.AddChild(spdApply);
-        vbox.AddChild(spdRow);
+        _sendCommandBtn = new Button { Text = "Enviar", TooltipText = "Enviar comando ATC (Enter)" };
+        _sendCommandBtn.Pressed += SubmitCommandText;
+        cmdRow.AddChild(_sendCommandBtn);
+        vbox.AddChild(cmdRow);
 
-        // Directo a FIX / Espera
-        var fixRow = new HBoxContainer();
-        _fixSelector = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        fixRow.AddChild(_fixSelector);
-        var dctBtn = new Button { Text = "DCT" };
-        dctBtn.Pressed += SendDirectToFix;
-        fixRow.AddChild(dctBtn);
-        var holdBtn = new Button { Text = "HOLD" };
-        holdBtn.Pressed += SendHoldAtFix;
-        fixRow.AddChild(holdBtn);
-        vbox.AddChild(fixRow);
+        _commandFeedback = new Label
+        {
+            Text = "Pulsa / o Enter para escribir comandos. Ayuda completa en F1.",
+            AutowrapMode = TextServer.AutowrapMode.Word
+        };
+        _commandFeedback.AddThemeFontSizeOverride("font_size", 11);
+        vbox.AddChild(_commandFeedback);
 
-        // Pista / APP / DESPEGAR
-        var rwyRow = new HBoxContainer();
-        _runwaySelector = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        rwyRow.AddChild(_runwaySelector);
-        var appBtn = new Button { Text = "APP" };
-        appBtn.Pressed += SendClearApproach;
-        rwyRow.AddChild(appBtn);
-        var depBtn = new Button { Text = "DESP" };
-        depBtn.Pressed += SendTakeoff;
-        rwyRow.AddChild(depBtn);
-        vbox.AddChild(rwyRow);
+        _commandHintLabel = new Label
+        {
+            Text = "Comandos (/): A/FL alt · H/L/R rumbo · S vel · DCT fix · HOLD · ILS · DESP · GA · SQ · IDENT · CANCEL · FIX · CFG · (F1 ayuda)",
+            AutowrapMode = TextServer.AutowrapMode.Word
+        };
+        _commandHintLabel.AddThemeFontSizeOverride("font_size", 10);
+        vbox.AddChild(_commandHintLabel);
 
-        // Acciones tácticas
-        var tacticalRow = new HBoxContainer();
-        var gaBtn = new Button { Text = "G/A", SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        gaBtn.Pressed += SendGoAround;
-        tacticalRow.AddChild(gaBtn);
-        var identBtn = new Button { Text = "IDENT", SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        identBtn.Pressed += () => EmitCommand(new IdentCommand());
-        tacticalRow.AddChild(identBtn);
-        var cancelBtn = new Button { Text = "CANCEL", SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        cancelBtn.Pressed += () => EmitCommand(new CancelPendingCommand());
-        tacticalRow.AddChild(cancelBtn);
-        vbox.AddChild(tacticalRow);
+        vbox.AddChild(new HSeparator());
+
+        _amanLabel = new Label
+        {
+            Text = "AMAN · Sin llegadas en secuencia",
+            AutowrapMode = TextServer.AutowrapMode.Word
+        };
+        _amanLabel.AddThemeFontSizeOverride("font_size", 10);
+        vbox.AddChild(_amanLabel);
 
         vbox.AddChild(new HSeparator());
 
@@ -197,34 +179,42 @@ public partial class ControlSidebar : PanelContainer
         _session = session;
         _selected = selected;
 
-        _fixSelector.Clear();
-        foreach (var fix in session.Airport.Fixes)
-        {
-            _fixSelector.AddItem(fix.Id);
-        }
-
-        _runwaySelector.Clear();
-        foreach (var rwy in session.Airport.Runways)
-        {
-            _runwaySelector.AddItem(rwy.Id);
-        }
-
-        RefreshRunwaySelectorLabels();
-        SyncControlsFromSelected();
+        UpdateCommandPrompt();
+        _commandFeedback.Text = "Pulsa / o Enter para escribir comandos. Ayuda completa en F1.";
+        _commandFeedback.AddThemeColorOverride("font_color", _palette.TextMuted);
         RebuildStrips();
     }
 
     public void SetSelected(Flight? flight)
     {
         _selected = flight;
-        SyncControlsFromSelected();
+        UpdateCommandPrompt();
         RebuildStrips();
+    }
+
+    public void FocusCommandInput()
+    {
+        _commandInput.GrabFocus();
+        _commandInput.CaretColumn = _commandInput.Text.Length;
+    }
+
+    public void ShowCommandFeedback(string message, bool accepted)
+    {
+        _commandFeedback.Text = message;
+        _commandFeedback.AddThemeColorOverride("font_color", accepted ? _palette.PrimaryPhosphor : _palette.Critical);
+        if (accepted)
+        {
+            _commandInput.Text = "";
+        }
     }
 
     public void ApplyPalette(RadarPalette palette)
     {
         _palette = palette;
         AddThemeStyleboxOverride("panel", RadarTheme.MakeBox(palette.Surface, palette.Border, 1, 4, 8));
+        _commandPromptLabel?.AddThemeColorOverride("font_color", palette.PrimaryPhosphor);
+        _commandHintLabel?.AddThemeColorOverride("font_color", palette.TextMuted);
+        _commandFeedback?.AddThemeColorOverride("font_color", palette.TextMuted);
         RebuildStrips();
     }
 
@@ -240,37 +230,98 @@ public partial class ControlSidebar : PanelContainer
         if (_stripRefreshTimer >= 0.45)
         {
             _stripRefreshTimer = 0;
-            RefreshRunwaySelectorLabels();
+            UpdateAmanStrip();
             RebuildStrips();
         }
     }
 
-    private void SyncControlsFromSelected()
+    private void UpdateAmanStrip()
     {
-        if (_selected == null)
+        if (_session == null || _amanLabel == null)
+        {
+            return;
+        }
+        var seq = _session.GetArrivalSequence().Take(3).ToArray();
+        if (seq.Length == 0)
+        {
+            _amanLabel.Text = "AMAN · Sin llegadas en secuencia";
+            return;
+        }
+        var parts = seq.Select((e, i) =>
+            $"#{i + 1} {e.Callsign} ({e.RunwayId}) {e.DistanceNm:0.0}NM" + (e.IsHolding ? " [HLD]" : ""));
+        _amanLabel.Text = "AMAN · " + string.Join("  |  ", parts);
+    }
+
+    private void UpdateCommandPrompt()
+    {
+        if (_commandPromptLabel == null)
         {
             return;
         }
 
-        _headingBox.Value = Math.Round(_selected.TargetHeadingDegrees);
-        _altitudeBox.Value = Math.Clamp(Math.Round(_selected.TargetAltitudeFeet / 1000.0) * 1000.0, 1000, 40000);
-        _speedBox.Value = Math.Clamp(Math.Round(_selected.TargetSpeedKnots / 10.0) * 10.0, 80, 450);
+        _commandPromptLabel.Text = _selected != null && _selected.IsActive
+            ? $"CMD [{_selected.Callsign}] >"
+            : "CMD [sin selección · escribe indicativo] >";
+    }
 
-        if (_session != null && !string.IsNullOrEmpty(_selected.AssignedRunwayId))
+    private void SubmitCommandText()
+    {
+        string raw = _commandInput.Text.Trim();
+        if (string.IsNullOrEmpty(raw))
         {
-            for (int i = 0; i < _runwaySelector.ItemCount; i++)
+            ShowCommandFeedback("Escribe un comando (ej: A 6000 · FL080 · H 270 · ILS). Ayuda: F1.", accepted: false);
+            return;
+        }
+
+        if (_commandHistory.Count == 0 || !string.Equals(_commandHistory[^1], raw, StringComparison.Ordinal))
+        {
+            _commandHistory.Add(raw);
+            if (_commandHistory.Count > 30)
             {
-                if (_runwaySelector.GetItemText(i) == _selected.AssignedRunwayId)
-                {
-                    _runwaySelector.Select(i);
-                    break;
-                }
+                _commandHistory.RemoveAt(0);
             }
+        }
+        _historyIndex = -1;
+
+        TextCommandSubmitted?.Invoke(raw);
+    }
+
+    private void OnCommandInputGuiInput(InputEvent @event)
+    {
+        if (@event is not InputEventKey key || !key.Pressed || key.Echo)
+        {
+            return;
+        }
+
+        if (key.Keycode == Key.Up && _commandHistory.Count > 0)
+        {
+            _historyIndex = _historyIndex < 0
+                ? _commandHistory.Count - 1
+                : Math.Max(0, _historyIndex - 1);
+            _commandInput.Text = _commandHistory[_historyIndex];
+            _commandInput.CaretColumn = _commandInput.Text.Length;
+            _commandInput.AcceptEvent();
+        }
+        else if (key.Keycode == Key.Down && _historyIndex >= 0)
+        {
+            _historyIndex++;
+            if (_historyIndex >= _commandHistory.Count)
+            {
+                _historyIndex = -1;
+                _commandInput.Text = "";
+            }
+            else
+            {
+                _commandInput.Text = _commandHistory[_historyIndex];
+            }
+            _commandInput.CaretColumn = _commandInput.Text.Length;
+            _commandInput.AcceptEvent();
         }
     }
 
     private void UpdateDetailsLabel()
     {
+        UpdateCommandPrompt();
         if (_selected == null)
         {
             _flightHeader.Text = "SIN VUELO SELECCIONADO";
@@ -291,38 +342,6 @@ public partial class ControlSidebar : PanelContainer
             $"HDG: {_selected.HeadingDegrees:000}° → {_selected.TargetHeadingDegrees:000}°  ·  IAS {_selected.SpeedKnots:0} kt (TAS {_selected.CurrentTrueAirspeedKnots:0})\n" +
             $"{altLine}\n" +
             $"RWY: {_selected.AssignedRunwayId ?? "---"}  ·  PROC: {_selected.AssignedProcedureId ?? "---"}{fuelTxt}{pend}";
-    }
-
-    private void RefreshRunwaySelectorLabels()
-    {
-        if (_session == null)
-        {
-            return;
-        }
-
-        for (int i = 0; i < _runwaySelector.ItemCount && i < _session.Airport.Runways.Count; i++)
-        {
-            var id = _session.Airport.Runways[i].Id;
-            bool arrOpen = _session.IsRunwayUnlockedForArrival(id);
-            bool depOpen = _session.IsRunwayUnlockedForDeparture(id);
-            string tag = (arrOpen, depOpen) switch
-            {
-                (true, true) => "[ARR/DEP]",
-                (true, false) => "[ARR]",
-                (false, true) => "[DEP]",
-                _ => "[CERRADA]"
-            };
-            _runwaySelector.SetItemText(i, $"{id} {tag}");
-        }
-    }
-
-    private string SelectedRunwayId()
-    {
-        if (_session == null || _runwaySelector.Selected < 0 || _runwaySelector.Selected >= _session.Airport.Runways.Count)
-        {
-            return "";
-        }
-        return _session.Airport.Runways[_runwaySelector.Selected].Id;
     }
 
     private void RebuildStrips()
@@ -370,7 +389,7 @@ public partial class ControlSidebar : PanelContainer
                 btn.Pressed += () =>
                 {
                     _selected = flight;
-                    SyncControlsFromSelected();
+                    UpdateCommandPrompt();
                     FlightSelected?.Invoke(flight);
                     RebuildStrips();
                 };
@@ -592,94 +611,6 @@ public partial class ControlSidebar : PanelContainer
             }
             d -= w;
             return new GodotVec2(Inset, Inset + MathF.Max(0f, h - d));
-        }
-    }
-
-    private void SendHeadingDelta(double delta)
-    {
-        if (_selected == null)
-        {
-            return;
-        }
-        double next = Atc.Simulation.Vector2.NormalizeDegrees(_selected.TargetHeadingDegrees + delta);
-        _headingBox.Value = Math.Round(next);
-        EmitCommand(new HeadingCommand(next));
-    }
-
-    private void SendDirectToFix()
-    {
-        if (_session == null || _selected == null || _fixSelector.ItemCount == 0)
-        {
-            return;
-        }
-        var fix = _session.Airport.FindFix(_fixSelector.GetItemText(_fixSelector.Selected));
-        if (fix != null)
-        {
-            EmitCommand(new DirectToFixCommand(fix.Id, _session.Projection.ToLocalNm(fix.Coordinate)));
-        }
-    }
-
-    private void SendHoldAtFix()
-    {
-        if (_session == null || _selected == null || _fixSelector.ItemCount == 0)
-        {
-            return;
-        }
-        var fix = _session.Airport.FindFix(_fixSelector.GetItemText(_fixSelector.Selected));
-        if (fix != null)
-        {
-            EmitCommand(new HoldAtFixCommand(fix.Id, _session.Projection.ToLocalNm(fix.Coordinate), _selected.HeadingDegrees));
-        }
-    }
-
-    private void SendClearApproach()
-    {
-        if (_session == null || _selected == null || _runwaySelector.ItemCount == 0)
-        {
-            return;
-        }
-        var rwy = _session.Airport.FindRunway(SelectedRunwayId());
-        if (rwy != null)
-        {
-            EmitCommand(new ClearApproachCommand(
-                rwy.Id,
-                _session.Projection.ToLocalNm(rwy.ThresholdCoordinate),
-                rwy.HeadingMag,
-                rwy.TdzeFeet));
-        }
-    }
-
-    private void SendTakeoff()
-    {
-        if (_session == null || _selected == null || _runwaySelector.ItemCount == 0)
-        {
-            return;
-        }
-        var rwy = _session.Airport.FindRunway(SelectedRunwayId());
-        if (rwy != null)
-        {
-            var sid = _session.Airport.FindProcedure(_selected.AssignedProcedureId) ?? _session.Airport.Sids.FirstOrDefault();
-            EmitCommand(new TakeoffCommand(rwy.Id, rwy.HeadingMag, _session.Airport.ElevationFeet + 7000, sid));
-        }
-    }
-
-    private void SendGoAround()
-    {
-        if (_session == null || _selected == null)
-        {
-            return;
-        }
-        var rwy = _session.Airport.FindRunway(_selected.AssignedRunwayId);
-        double hdg = rwy?.Ils?.MissedHeadingMag ?? _selected.HeadingDegrees;
-        double alt = rwy?.Ils?.MissedAltitudeFeet ?? (_session.Airport.ElevationFeet + 4000);
-        EmitCommand(new GoAroundCommand(hdg, alt));
-    }
-
-    private void EmitCommand(FlightCommand command)
-    {
-        if (_selected != null)
-        {
-            CommandRequested?.Invoke(_selected, command);
         }
     }
 }

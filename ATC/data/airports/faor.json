@@ -6,23 +6,32 @@
   "region": "África y Medio Oriente",
   "physicalRunwayCount": 2,
   "difficulty": 3,
-  "latLon": [-26.1392, 28.2460],
+  "latLon": [
+    -26.1392,
+    28.246
+  ],
   "elevationFeet": 5558,
   "magneticVariation": -18.5,
   "transitionAltitudeFeet": 8000,
   "radarRangeNm": 40,
-  "defaultWind": { "directionDeg": 30, "speedKnots": 12 },
+  "defaultWind": {
+    "directionDeg": 30,
+    "speedKnots": 12
+  },
   "runways": [
     {
       "id": "03L",
       "reciprocal": "21R",
-      "thresholdLatLon": [-26.1550, 28.2340],
+      "thresholdLatLon": [
+        -26.155,
+        28.234
+      ],
       "headingMag": 34,
       "lengthFeet": 14495,
       "tdzeFeet": 5550,
       "ils": {
         "ident": "IJNB",
-        "frequencyMhz": 109.10,
+        "frequencyMhz": 109.1,
         "glideslopeDeg": 3.0,
         "fafFix": "EKBEL",
         "iafFix": "RAV",
@@ -30,19 +39,25 @@
         "hatFeet": 210,
         "missedHeadingMag": 34,
         "missedAltitudeFeet": 8000,
-        "missedFix": "HBV"
+        "missedFix": "HBV",
+        "outerMarkerNm": 5.3,
+        "middleMarkerNm": 0.6,
+        "category": "CAT IIIB"
       }
     },
     {
       "id": "03R",
       "reciprocal": "21L",
-      "thresholdLatLon": [-26.1480, 28.2570],
+      "thresholdLatLon": [
+        -26.148,
+        28.257
+      ],
       "headingMag": 34,
       "lengthFeet": 11155,
       "tdzeFeet": 5558,
       "ils": {
         "ident": "IORT",
-        "frequencyMhz": 110.30,
+        "frequencyMhz": 110.3,
         "glideslopeDeg": 3.0,
         "fafFix": "EKBEL",
         "iafFix": "RAV",
@@ -50,74 +65,241 @@
         "hatFeet": 210,
         "missedHeadingMag": 34,
         "missedAltitudeFeet": 8000,
-        "missedFix": "HBV"
+        "missedFix": "HBV",
+        "outerMarkerNm": 5.3,
+        "middleMarkerNm": 0.6,
+        "category": "CAT II"
       }
     },
     {
       "id": "21R",
       "reciprocal": "03L",
-      "thresholdLatLon": [-26.1200, 28.2480],
+      "thresholdLatLon": [
+        -26.12,
+        28.248
+      ],
       "headingMag": 214,
       "lengthFeet": 14495,
       "tdzeFeet": 5535,
-      "ils": null
+      "ils": {
+        "ident": "IJNR",
+        "frequencyMhz": 109.5,
+        "glideslopeDeg": 3.0,
+        "fafFix": "RAV",
+        "iafFix": "HBV",
+        "daFeet": 5760,
+        "hatFeet": 202,
+        "missedHeadingMag": 212,
+        "missedAltitudeFeet": 7600,
+        "missedFix": "JSV",
+        "outerMarkerNm": 5.1,
+        "middleMarkerNm": 0.6,
+        "category": "CAT I"
+      }
     },
     {
       "id": "21L",
       "reciprocal": "03R",
-      "thresholdLatLon": [-26.1180, 28.2680],
+      "thresholdLatLon": [
+        -26.118,
+        28.268
+      ],
       "headingMag": 214,
       "lengthFeet": 11155,
       "tdzeFeet": 5535,
-      "ils": null
+      "ils": {
+        "ident": "IORS",
+        "frequencyMhz": 110.9,
+        "glideslopeDeg": 3.0,
+        "fafFix": "RAV",
+        "iafFix": "HBV",
+        "daFeet": 5760,
+        "hatFeet": 202,
+        "missedHeadingMag": 212,
+        "missedAltitudeFeet": 7600,
+        "missedFix": "JSV",
+        "outerMarkerNm": 5.1,
+        "middleMarkerNm": 0.6,
+        "category": "CAT I"
+      }
     }
   ],
   "configurations": [
     {
       "name": "Operación Norte (Lleg 03L/03R · Sal 03R/03L)",
-      "arrivals": ["03L", "03R"],
-      "departures": ["03R", "03L"],
+      "arrivals": [
+        "03L",
+        "03R"
+      ],
+      "departures": [
+        "03R",
+        "03L"
+      ],
       "preferredWindHeadingMag": 34
     },
     {
       "name": "Operación Sur (Lleg 21R/21L · Sal 21L/21R)",
-      "arrivals": ["21R", "21L"],
-      "departures": ["21L", "21R"],
+      "arrivals": [
+        "21R",
+        "21L"
+      ],
+      "departures": [
+        "21L",
+        "21R"
+      ],
       "preferredWindHeadingMag": 214
     }
   ],
   "msaSectors": [
-    { "fromBearing": 0, "toBearing": 180, "minAltitudeFeet": 7600 },
-    { "fromBearing": 180, "toBearing": 360, "minAltitudeFeet": 7900 }
+    {
+      "fromBearing": 0,
+      "toBearing": 180,
+      "minAltitudeFeet": 7600
+    },
+    {
+      "fromBearing": 180,
+      "toBearing": 360,
+      "minAltitudeFeet": 7900
+    }
   ],
   "fixes": [
-    { "id": "JSV", "kind": "Vor", "latLon": [-26.1392, 28.2460], "frequency": "115.2" },
-    { "id": "HBV", "kind": "Vor", "latLon": [-25.6700, 27.9100], "frequency": "112.1" },
-    { "id": "RAV", "kind": "Vor", "latLon": [-26.3200, 28.1800], "frequency": "117.7" },
-    { "id": "EKBEL", "kind": "Fix", "latLon": [-26.2700, 28.2000] },
-    { "id": "VASUR", "kind": "Fix", "latLon": [-25.9500, 28.3400] },
-    { "id": "SLV", "kind": "Fix", "latLon": [-26.4200, 28.5100] }
+    {
+      "id": "JSV",
+      "kind": "VorDme",
+      "latLon": [
+        -26.1392,
+        28.246
+      ],
+      "frequency": "115.2",
+      "name": "OR Tambo VOR/DME"
+    },
+    {
+      "id": "HBV",
+      "kind": "VorDme",
+      "latLon": [
+        -25.67,
+        27.91
+      ],
+      "frequency": "112.1",
+      "name": "Hartebeespoort VOR"
+    },
+    {
+      "id": "RAV",
+      "kind": "VorDme",
+      "latLon": [
+        -26.32,
+        28.18
+      ],
+      "frequency": "117.7",
+      "name": "Rand VOR/DME"
+    },
+    {
+      "id": "EKBEL",
+      "kind": "Fix",
+      "latLon": [
+        -26.27,
+        28.2
+      ]
+    },
+    {
+      "id": "VASUR",
+      "kind": "Fix",
+      "latLon": [
+        -25.95,
+        28.34
+      ]
+    },
+    {
+      "id": "SLV",
+      "kind": "Fix",
+      "latLon": [
+        -26.42,
+        28.51
+      ]
+    },
+    {
+      "id": "WKV",
+      "kind": "VorDme",
+      "latLon": [
+        -25.83,
+        28.22
+      ],
+      "frequency": "116.7",
+      "name": "Waterkloof VOR/DME"
+    },
+    {
+      "id": "RDV",
+      "kind": "VorDme",
+      "latLon": [
+        -26.25,
+        28.15
+      ],
+      "frequency": "114.5",
+      "name": "Rand Airport VOR"
+    }
   ],
   "stars": [
     {
       "id": "SLV1A",
       "name": "SLV 1A ARRIVAL",
-      "runways": ["03L", "03R"],
+      "runways": [
+        "03L",
+        "03R"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "SLV", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 12000, "maxSpeedKnots": 240 },
-        { "legType": "TF", "fixId": "RAV", "altitudeConstraint": "At", "altitudeFeet": 8500, "maxSpeedKnots": 200 },
-        { "legType": "TF", "fixId": "EKBEL", "altitudeConstraint": "At", "altitudeFeet": 7500, "maxSpeedKnots": 180 },
-        { "legType": "VM", "headingMag": 34 }
+        {
+          "legType": "IF",
+          "fixId": "SLV",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 12000,
+          "maxSpeedKnots": 240
+        },
+        {
+          "legType": "TF",
+          "fixId": "RAV",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 8500,
+          "maxSpeedKnots": 200
+        },
+        {
+          "legType": "TF",
+          "fixId": "EKBEL",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 7500,
+          "maxSpeedKnots": 180
+        },
+        {
+          "legType": "VM",
+          "headingMag": 34
+        }
       ]
     },
     {
       "id": "HBV1B",
       "name": "HBV 1B ARRIVAL",
-      "runways": ["21R", "21L"],
+      "runways": [
+        "21R",
+        "21L"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "HBV", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 11500, "maxSpeedKnots": 240 },
-        { "legType": "TF", "fixId": "VASUR", "altitudeConstraint": "At", "altitudeFeet": 7800, "maxSpeedKnots": 190 },
-        { "legType": "VM", "headingMag": 214 }
+        {
+          "legType": "IF",
+          "fixId": "HBV",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 11500,
+          "maxSpeedKnots": 240
+        },
+        {
+          "legType": "TF",
+          "fixId": "VASUR",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 7800,
+          "maxSpeedKnots": 190
+        },
+        {
+          "legType": "VM",
+          "headingMag": 214
+        }
       ]
     }
   ],
@@ -125,10 +307,25 @@
     {
       "id": "HBV2A",
       "name": "HBV 2A DEPARTURE",
-      "runways": ["03R", "03L", "21L", "21R"],
+      "runways": [
+        "03R",
+        "03L",
+        "21L",
+        "21R"
+      ],
       "legs": [
-        { "legType": "VA", "headingMag": 34, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 7500 },
-        { "legType": "TF", "fixId": "HBV", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 11000 }
+        {
+          "legType": "VA",
+          "headingMag": 34,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 7500
+        },
+        {
+          "legType": "TF",
+          "fixId": "HBV",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 11000
+        }
       ]
     }
   ],
@@ -136,11 +333,33 @@
     {
       "id": "ILS03L",
       "name": "ILS RWY 03L (IJNB 109.10)",
-      "runways": ["03L", "03R"],
+      "runways": [
+        "03L",
+        "03R"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "RAV", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 8500, "maxSpeedKnots": 210 },
-        { "legType": "TF", "fixId": "EKBEL", "altitudeConstraint": "At", "altitudeFeet": 7400, "maxSpeedKnots": 180 },
-        { "legType": "CF", "fixId": "JSV", "headingMag": 34, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 5760, "maxSpeedKnots": 160 }
+        {
+          "legType": "IF",
+          "fixId": "RAV",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 8500,
+          "maxSpeedKnots": 210
+        },
+        {
+          "legType": "TF",
+          "fixId": "EKBEL",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 7400,
+          "maxSpeedKnots": 180
+        },
+        {
+          "legType": "CF",
+          "fixId": "JSV",
+          "headingMag": 34,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 5760,
+          "maxSpeedKnots": 160
+        }
       ]
     }
   ],
@@ -152,7 +371,10 @@
       "floorFeet": 0,
       "ceilingFeet": 11000,
       "active": true,
-      "center": [-25.7980, 27.9340],
+      "center": [
+        -25.798,
+        27.934
+      ],
       "radiusNm": 5.0
     },
     {
@@ -162,12 +384,69 @@
       "floorFeet": 0,
       "ceilingFeet": 8000,
       "active": true,
-      "center": [-25.8300, 28.2225],
+      "center": [
+        -25.83,
+        28.2225
+      ],
       "radiusNm": 4.2
     }
   ],
   "videoMap": {
     "coastlines": [],
     "terrainContours": []
-  }
+  },
+  "nearbyAirspaces": [
+    {
+      "id": "FAOR-CTR",
+      "name": "Johannesburg CTR",
+      "kind": "Ctr",
+      "floorFeet": 5558,
+      "ceilingFeet": 7600,
+      "center": [
+        -26.1367,
+        28.2411
+      ],
+      "radiusNm": 11.0,
+      "frequency": "118.1"
+    },
+    {
+      "id": "JHB-TMA",
+      "name": "Johannesburg TMA",
+      "kind": "Tma",
+      "floorFeet": 7600,
+      "ceilingFeet": 19500,
+      "center": [
+        -26.1367,
+        28.2411
+      ],
+      "radiusNm": 30.0,
+      "frequency": "124.5"
+    },
+    {
+      "id": "FALA-ADJ",
+      "name": "Lanseria Int'l (FALA)",
+      "kind": "AdjacentAirport",
+      "floorFeet": 4517,
+      "ceilingFeet": 7500,
+      "center": [
+        -25.9385,
+        27.9261
+      ],
+      "radiusNm": 6.5,
+      "frequency": "124.0"
+    },
+    {
+      "id": "FAWK-MOA",
+      "name": "AFB Waterkloof Military",
+      "kind": "MilitaryMoa",
+      "floorFeet": 4940,
+      "ceilingFeet": 8500,
+      "center": [
+        -25.83,
+        28.2239
+      ],
+      "radiusNm": 5.5,
+      "frequency": "124.1"
+    }
+  ]
 }

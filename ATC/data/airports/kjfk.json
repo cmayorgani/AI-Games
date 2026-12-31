@@ -6,17 +6,26 @@
   "region": "Norteamérica",
   "physicalRunwayCount": 4,
   "difficulty": 5,
-  "latLon": [40.6413, -73.7781],
+  "latLon": [
+    40.6413,
+    -73.7781
+  ],
   "elevationFeet": 13,
   "magneticVariation": -12.9,
   "transitionAltitudeFeet": 18000,
   "radarRangeNm": 38,
-  "defaultWind": { "directionDeg": 310, "speedKnots": 13 },
+  "defaultWind": {
+    "directionDeg": 310,
+    "speedKnots": 13
+  },
   "runways": [
     {
       "id": "31L",
       "reciprocal": "13R",
-      "thresholdLatLon": [40.6250, -73.7600],
+      "thresholdLatLon": [
+        40.625,
+        -73.76
+      ],
       "headingMag": 314,
       "lengthFeet": 14511,
       "tdzeFeet": 12,
@@ -30,19 +39,25 @@
         "hatFeet": 200,
         "missedHeadingMag": 314,
         "missedAltitudeFeet": 4000,
-        "missedFix": "CRI"
+        "missedFix": "CRI",
+        "outerMarkerNm": 5.5,
+        "middleMarkerNm": 0.6,
+        "category": "CAT IIIB"
       }
     },
     {
       "id": "31R",
       "reciprocal": "13L",
-      "thresholdLatLon": [40.6350, -73.7500],
+      "thresholdLatLon": [
+        40.635,
+        -73.75
+      ],
       "headingMag": 314,
       "lengthFeet": 10000,
       "tdzeFeet": 13,
       "ils": {
         "ident": "IJFK",
-        "frequencyMhz": 111.50,
+        "frequencyMhz": 111.5,
         "glideslopeDeg": 3.0,
         "fafFix": "CEGMA",
         "iafFix": "CAMRN",
@@ -50,19 +65,25 @@
         "hatFeet": 200,
         "missedHeadingMag": 314,
         "missedAltitudeFeet": 4000,
-        "missedFix": "CRI"
+        "missedFix": "CRI",
+        "outerMarkerNm": 5.5,
+        "middleMarkerNm": 0.6,
+        "category": "CAT II"
       }
     },
     {
       "id": "13L",
       "reciprocal": "31R",
-      "thresholdLatLon": [40.6540, -73.7880],
+      "thresholdLatLon": [
+        40.654,
+        -73.788
+      ],
       "headingMag": 134,
       "lengthFeet": 10000,
       "tdzeFeet": 13,
       "ils": {
         "ident": "ITLK",
-        "frequencyMhz": 110.90,
+        "frequencyMhz": 110.9,
         "glideslopeDeg": 3.0,
         "fafFix": "CRI",
         "iafFix": "LENDY",
@@ -70,37 +91,77 @@
         "hatFeet": 247,
         "missedHeadingMag": 134,
         "missedAltitudeFeet": 4000,
-        "missedFix": "ROBER"
+        "missedFix": "ROBER",
+        "outerMarkerNm": 5.2,
+        "middleMarkerNm": 0.6,
+        "category": "CAT I"
       }
     },
     {
       "id": "13R",
       "reciprocal": "31L",
-      "thresholdLatLon": [40.6510, -73.8160],
+      "thresholdLatLon": [
+        40.651,
+        -73.816
+      ],
       "headingMag": 134,
       "lengthFeet": 14511,
       "tdzeFeet": 13,
-      "ils": null
+      "ils": {
+        "ident": "IGWY",
+        "frequencyMhz": 109.5,
+        "glideslopeDeg": 3.0,
+        "fafFix": "CRI",
+        "iafFix": "LENDY",
+        "daFeet": 213,
+        "hatFeet": 200,
+        "missedHeadingMag": 134,
+        "missedAltitudeFeet": 4000,
+        "missedFix": "DPK",
+        "outerMarkerNm": 5.3,
+        "middleMarkerNm": 0.6,
+        "category": "CAT I"
+      }
     },
     {
       "id": "04L",
       "reciprocal": "22R",
-      "thresholdLatLon": [40.6240, -73.7840],
+      "thresholdLatLon": [
+        40.624,
+        -73.784
+      ],
       "headingMag": 44,
       "lengthFeet": 12079,
       "tdzeFeet": 12,
-      "ils": null
+      "ils": {
+        "ident": "IFMY",
+        "frequencyMhz": 110.9,
+        "glideslopeDeg": 3.0,
+        "fafFix": "COL",
+        "iafFix": "CAMRN",
+        "daFeet": 212,
+        "hatFeet": 200,
+        "missedHeadingMag": 44,
+        "missedAltitudeFeet": 4000,
+        "missedFix": "LGA",
+        "outerMarkerNm": 5.1,
+        "middleMarkerNm": 0.6,
+        "category": "CAT IIIB"
+      }
     },
     {
       "id": "22L",
       "reciprocal": "04R",
-      "thresholdLatLon": [40.6560, -73.7680],
+      "thresholdLatLon": [
+        40.656,
+        -73.768
+      ],
       "headingMag": 224,
       "lengthFeet": 8400,
       "tdzeFeet": 12,
       "ils": {
         "ident": "IIWY",
-        "frequencyMhz": 110.90,
+        "frequencyMhz": 110.9,
         "glideslopeDeg": 3.0,
         "fafFix": "ROBER",
         "iafFix": "ROBER",
@@ -108,69 +169,257 @@
         "hatFeet": 200,
         "missedHeadingMag": 224,
         "missedAltitudeFeet": 4000,
-        "missedFix": "CRI"
+        "missedFix": "CRI",
+        "outerMarkerNm": 5.1,
+        "middleMarkerNm": 0.6,
+        "category": "CAT II"
       }
     }
   ],
   "configurations": [
     {
       "name": "Operación 31 (Lleg 31R/31L · Sal 31L/04L)",
-      "arrivals": ["31R", "31L"],
-      "departures": ["31L", "04L"],
+      "arrivals": [
+        "31R",
+        "31L"
+      ],
+      "departures": [
+        "31L",
+        "04L"
+      ],
       "preferredWindHeadingMag": 314
     },
     {
       "name": "Operación 13 / Canarsie (Lleg 13L · Sal 13R)",
-      "arrivals": ["13L", "22L"],
-      "departures": ["13R"],
+      "arrivals": [
+        "13L",
+        "22L"
+      ],
+      "departures": [
+        "13R"
+      ],
       "preferredWindHeadingMag": 134
     }
   ],
   "msaSectors": [
-    { "fromBearing": 0, "toBearing": 120, "minAltitudeFeet": 2500 },
-    { "fromBearing": 120, "toBearing": 240, "minAltitudeFeet": 2100 },
-    { "fromBearing": 240, "toBearing": 360, "minAltitudeFeet": 3100 }
+    {
+      "fromBearing": 0,
+      "toBearing": 120,
+      "minAltitudeFeet": 2500
+    },
+    {
+      "fromBearing": 120,
+      "toBearing": 240,
+      "minAltitudeFeet": 2100
+    },
+    {
+      "fromBearing": 240,
+      "toBearing": 360,
+      "minAltitudeFeet": 3100
+    }
   ],
   "fixes": [
-    { "id": "JFK", "kind": "Vor", "latLon": [40.6329, -73.7714], "frequency": "115.9" },
-    { "id": "CRI", "kind": "Vor", "latLon": [40.6125, -73.8944], "frequency": "112.3" },
-    { "id": "CAMRN", "kind": "Fix", "latLon": [40.3200, -73.6800] },
-    { "id": "ROBER", "kind": "Fix", "latLon": [40.7900, -73.4400] },
-    { "id": "LENDY", "kind": "Fix", "latLon": [40.9200, -74.0800] },
-    { "id": "CEGMA", "kind": "Fix", "latLon": [40.5450, -73.6650] },
-    { "id": "MERIT", "kind": "Fix", "latLon": [40.9600, -73.5200] },
-    { "id": "WAVEY", "kind": "Fix", "latLon": [40.4200, -73.4200] },
-    { "id": "BETTE", "kind": "Fix", "latLon": [40.4700, -73.5500] }
+    {
+      "id": "JFK",
+      "kind": "VorDme",
+      "latLon": [
+        40.6329,
+        -73.7714
+      ],
+      "frequency": "115.9",
+      "name": "Kennedy VOR/DME"
+    },
+    {
+      "id": "CRI",
+      "kind": "VorDme",
+      "latLon": [
+        40.6125,
+        -73.8944
+      ],
+      "frequency": "112.3",
+      "name": "Canarsie VOR/DME"
+    },
+    {
+      "id": "CAMRN",
+      "kind": "Fix",
+      "latLon": [
+        40.32,
+        -73.68
+      ]
+    },
+    {
+      "id": "ROBER",
+      "kind": "Fix",
+      "latLon": [
+        40.79,
+        -73.44
+      ]
+    },
+    {
+      "id": "LENDY",
+      "kind": "Fix",
+      "latLon": [
+        40.92,
+        -74.08
+      ]
+    },
+    {
+      "id": "CEGMA",
+      "kind": "Fix",
+      "latLon": [
+        40.545,
+        -73.665
+      ]
+    },
+    {
+      "id": "MERIT",
+      "kind": "Fix",
+      "latLon": [
+        40.96,
+        -73.52
+      ]
+    },
+    {
+      "id": "WAVEY",
+      "kind": "Fix",
+      "latLon": [
+        40.42,
+        -73.42
+      ]
+    },
+    {
+      "id": "BETTE",
+      "kind": "Fix",
+      "latLon": [
+        40.47,
+        -73.55
+      ]
+    },
+    {
+      "id": "LGA",
+      "kind": "VorDme",
+      "latLon": [
+        40.7837,
+        -73.8686
+      ],
+      "frequency": "113.1",
+      "name": "LaGuardia VOR/DME"
+    },
+    {
+      "id": "DPK",
+      "kind": "Vortac",
+      "latLon": [
+        40.7917,
+        -73.3036
+      ],
+      "frequency": "117.7",
+      "name": "Deer Park VORTAC"
+    },
+    {
+      "id": "COL",
+      "kind": "VorDme",
+      "latLon": [
+        40.3116,
+        -74.1597
+      ],
+      "frequency": "115.4",
+      "name": "Colts Neck VOR/DME"
+    },
+    {
+      "id": "CMK",
+      "kind": "VorDme",
+      "latLon": [
+        41.05,
+        -73.58
+      ],
+      "frequency": "116.6",
+      "name": "Carmel Sector VOR"
+    }
   ],
   "stars": [
     {
       "id": "CAMRN4",
       "name": "CAMRN FOUR ARRIVAL",
-      "runways": ["31L", "31R", "13L"],
+      "runways": [
+        "31L",
+        "31R",
+        "13L"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "CAMRN", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 11000, "maxSpeedKnots": 250 },
-        { "legType": "TF", "fixId": "CEGMA", "altitudeConstraint": "At", "altitudeFeet": 4000, "maxSpeedKnots": 190 },
-        { "legType": "VM", "headingMag": 314 }
+        {
+          "legType": "IF",
+          "fixId": "CAMRN",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 11000,
+          "maxSpeedKnots": 250
+        },
+        {
+          "legType": "TF",
+          "fixId": "CEGMA",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 4000,
+          "maxSpeedKnots": 190
+        },
+        {
+          "legType": "VM",
+          "headingMag": 314
+        }
       ]
     },
     {
       "id": "LENDY6",
       "name": "LENDY SIX ARRIVAL",
-      "runways": ["13L", "31L"],
+      "runways": [
+        "13L",
+        "31L"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "LENDY", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 11000, "maxSpeedKnots": 250 },
-        { "legType": "TF", "fixId": "CRI", "altitudeConstraint": "At", "altitudeFeet": 3000, "maxSpeedKnots": 180 },
-        { "legType": "VM", "headingMag": 134 }
+        {
+          "legType": "IF",
+          "fixId": "LENDY",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 11000,
+          "maxSpeedKnots": 250
+        },
+        {
+          "legType": "TF",
+          "fixId": "CRI",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 3000,
+          "maxSpeedKnots": 180
+        },
+        {
+          "legType": "VM",
+          "headingMag": 134
+        }
       ]
     },
     {
       "id": "ROBER2",
       "name": "ROBER TWO ARRIVAL",
-      "runways": ["22L", "31R"],
+      "runways": [
+        "22L",
+        "31R"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "ROBER", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 9000, "maxSpeedKnots": 240 },
-        { "legType": "TF", "fixId": "BETTE", "altitudeConstraint": "AtOrBelow", "altitudeFeet": 4000, "maxSpeedKnots": 190 },
-        { "legType": "VM", "headingMag": 224 }
+        {
+          "legType": "IF",
+          "fixId": "ROBER",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 9000,
+          "maxSpeedKnots": 240
+        },
+        {
+          "legType": "TF",
+          "fixId": "BETTE",
+          "altitudeConstraint": "AtOrBelow",
+          "altitudeFeet": 4000,
+          "maxSpeedKnots": 190
+        },
+        {
+          "legType": "VM",
+          "headingMag": 224
+        }
       ]
     }
   ],
@@ -178,19 +427,47 @@
     {
       "id": "JFK5",
       "name": "KENNEDY FIVE DEPARTURE",
-      "runways": ["31L", "13R", "04L"],
+      "runways": [
+        "31L",
+        "13R",
+        "04L"
+      ],
       "legs": [
-        { "legType": "VA", "headingMag": 314, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 2000 },
-        { "legType": "TF", "fixId": "WAVEY", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 8000 }
+        {
+          "legType": "VA",
+          "headingMag": 314,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 2000
+        },
+        {
+          "legType": "TF",
+          "fixId": "WAVEY",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 8000
+        }
       ]
     },
     {
       "id": "MERIT3",
       "name": "MERIT THREE DEPARTURE",
-      "runways": ["31L", "13R", "04L"],
+      "runways": [
+        "31L",
+        "13R",
+        "04L"
+      ],
       "legs": [
-        { "legType": "VA", "headingMag": 44, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 2500 },
-        { "legType": "TF", "fixId": "MERIT", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 9000 }
+        {
+          "legType": "VA",
+          "headingMag": 44,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 2500
+        },
+        {
+          "legType": "TF",
+          "fixId": "MERIT",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 9000
+        }
       ]
     }
   ],
@@ -198,21 +475,64 @@
     {
       "id": "ILS31L",
       "name": "ILS RWY 31L (IHIK 111.35)",
-      "runways": ["31L", "31R"],
+      "runways": [
+        "31L",
+        "31R"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "CAMRN", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 6000, "maxSpeedKnots": 210 },
-        { "legType": "TF", "fixId": "CEGMA", "altitudeConstraint": "At", "altitudeFeet": 3000, "maxSpeedKnots": 180 },
-        { "legType": "CF", "fixId": "JFK", "headingMag": 314, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 212, "maxSpeedKnots": 160 }
+        {
+          "legType": "IF",
+          "fixId": "CAMRN",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 6000,
+          "maxSpeedKnots": 210
+        },
+        {
+          "legType": "TF",
+          "fixId": "CEGMA",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 3000,
+          "maxSpeedKnots": 180
+        },
+        {
+          "legType": "CF",
+          "fixId": "JFK",
+          "headingMag": 314,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 212,
+          "maxSpeedKnots": 160
+        }
       ]
     },
     {
       "id": "CRI13L",
       "name": "CANARSIE VOR/VISUAL 13L (CRI 112.3)",
-      "runways": ["13L"],
+      "runways": [
+        "13L"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "LENDY", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 6000, "maxSpeedKnots": 200 },
-        { "legType": "TF", "fixId": "CRI", "altitudeConstraint": "At", "altitudeFeet": 1500, "maxSpeedKnots": 170 },
-        { "legType": "CF", "fixId": "JFK", "headingMag": 134, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 260, "maxSpeedKnots": 150 }
+        {
+          "legType": "IF",
+          "fixId": "LENDY",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 6000,
+          "maxSpeedKnots": 200
+        },
+        {
+          "legType": "TF",
+          "fixId": "CRI",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 1500,
+          "maxSpeedKnots": 170
+        },
+        {
+          "legType": "CF",
+          "fixId": "JFK",
+          "headingMag": 134,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 260,
+          "maxSpeedKnots": 150
+        }
       ]
     }
   ],
@@ -225,10 +545,22 @@
       "ceilingFeet": 7000,
       "active": true,
       "polygon": [
-        [40.7900, -74.0100],
-        [40.7900, -73.9400],
-        [40.7000, -73.9400],
-        [40.7000, -74.0200]
+        [
+          40.79,
+          -74.01
+        ],
+        [
+          40.79,
+          -73.94
+        ],
+        [
+          40.7,
+          -73.94
+        ],
+        [
+          40.7,
+          -74.02
+        ]
       ]
     },
     {
@@ -238,19 +570,88 @@
       "floorFeet": 0,
       "ceilingFeet": 4500,
       "active": true,
-      "center": [40.7769, -73.8740],
+      "center": [
+        40.7769,
+        -73.874
+      ],
       "radiusNm": 3.8
     }
   ],
   "videoMap": {
     "coastlines": [
       [
-        [40.58, -74.05],
-        [40.56, -73.85],
-        [40.60, -73.65],
-        [40.62, -73.35]
+        [
+          40.58,
+          -74.05
+        ],
+        [
+          40.56,
+          -73.85
+        ],
+        [
+          40.6,
+          -73.65
+        ],
+        [
+          40.62,
+          -73.35
+        ]
       ]
     ],
     "terrainContours": []
-  }
+  },
+  "nearbyAirspaces": [
+    {
+      "id": "NY-B",
+      "name": "New York Class B Core",
+      "kind": "ClassB",
+      "floorFeet": 0,
+      "ceilingFeet": 7000,
+      "center": [
+        40.6413,
+        -73.7781
+      ],
+      "radiusNm": 12.0,
+      "frequency": "125.7"
+    },
+    {
+      "id": "NY-TRACON",
+      "name": "N90 TRACON Outer",
+      "kind": "Tma",
+      "floorFeet": 3000,
+      "ceilingFeet": 17000,
+      "center": [
+        40.68,
+        -73.78
+      ],
+      "radiusNm": 32.0,
+      "frequency": "127.4"
+    },
+    {
+      "id": "KLGA-ADJ",
+      "name": "LaGuardia (KLGA)",
+      "kind": "AdjacentAirport",
+      "floorFeet": 0,
+      "ceilingFeet": 4000,
+      "center": [
+        40.7769,
+        -73.874
+      ],
+      "radiusNm": 5.5,
+      "frequency": "118.7"
+    },
+    {
+      "id": "KEWR-ADJ",
+      "name": "Newark Liberty (KEWR)",
+      "kind": "AdjacentAirport",
+      "floorFeet": 0,
+      "ceilingFeet": 7000,
+      "center": [
+        40.6895,
+        -74.1745
+      ],
+      "radiusNm": 6.5,
+      "frequency": "118.3"
+    }
+  ]
 }

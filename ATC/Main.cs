@@ -24,6 +24,13 @@ public partial class Main : Control
     private Label _alertBanner = null!;
     private Button _zoomCycleBtn = null!;
     private Button _sweepToggleBtn = null!;
+    private Button _navaidsToggleBtn = null!;
+    private Button _airspacesToggleBtn = null!;
+    private Button _replayToggleBtn = null!;
+    private HSlider _replaySlider = null!;
+    private bool _replayActive;
+    private int _lastReadbackErrCount;
+    private int _lastEmergencyCount;
     private OptionButton _airportSelector = null!;
     private OptionButton _flowSelector = null!;
     private OptionButton _configSelector = null!;
@@ -52,10 +59,16 @@ public partial class Main : Control
         BuildLayout();
         _radar.SweepOpacity = _settings.SweepOpacity;
         _radar.SweepEnabled = _settings.SweepEnabled;
+        _radar.ShowNavaids = _settings.ShowNavaids;
+        _radar.ShowAirspaces = _settings.ShowAirspaces;
         _radar.ReducedMotion = _settings.ReducedMotion;
         _sidebar.ReducedMotion = _settings.ReducedMotion;
         _sweepToggleBtn.ButtonPressed = _settings.SweepEnabled;
         _sweepToggleBtn.Text = _settings.SweepEnabled ? "Barrido: ON" : "Barrido: OFF";
+        _navaidsToggleBtn.ButtonPressed = _settings.ShowNavaids;
+        _navaidsToggleBtn.Text = _settings.ShowNavaids ? "VOR/ILS: ON" : "VOR/ILS: OFF";
+        _airspacesToggleBtn.ButtonPressed = _settings.ShowAirspaces;
+        _airspacesToggleBtn.Text = _settings.ShowAirspaces ? "Espacios: ON" : "Espacios: OFF";
         ApplyPalette(_paletteId);
 
         _hoverPopup = new FlightCardHoverPopup();
@@ -209,6 +222,54 @@ public partial class Main : Control
         jringBtn.Toggled += pressed => _radar.ShowJRings = pressed;
         topBar.AddChild(jringBtn);
 
+        _navaidsToggleBtn = new Button
+        {
+            Text = "VOR/ILS: ON",
+            ToggleMode = true,
+            ButtonPressed = true,
+            TooltipText = "Mostrar u ocultar balizas VOR/DME y plumas ILS (OM/MM)"
+        };
+        _navaidsToggleBtn.Toggled += pressed => SetNavaidsEnabled(pressed);
+        topBar.AddChild(_navaidsToggleBtn);
+
+        _airspacesToggleBtn = new Button
+        {
+            Text = "Espacios: ON",
+            ToggleMode = true,
+            ButtonPressed = true,
+            TooltipText = "Mostrar u ocultar CTR, TMA, aeropuertos y zonas militares cercanas"
+        };
+        _airspacesToggleBtn.Toggled += pressed => SetAirspacesEnabled(pressed);
+        topBar.AddChild(_airspacesToggleBtn);
+
+        _replayToggleBtn = new Button
+        {
+            Text = "Replay 60s",
+            ToggleMode = true,
+            TooltipText = "Pausar y revisar los últimos 60 segundos en el radar"
+        };
+        _replayToggleBtn.Toggled += pressed => ToggleReplay(pressed);
+        topBar.AddChild(_replayToggleBtn);
+
+        _replaySlider = new HSlider
+        {
+            MinValue = -60,
+            MaxValue = 0,
+            Step = 1,
+            Value = 0,
+            CustomMinimumSize = new GodotVec2(110, 0),
+            Visible = false
+        };
+        _replaySlider.ValueChanged += val =>
+        {
+            if (_replayActive && _session != null)
+            {
+                double secsBack = Math.Abs(val);
+                _radar.SetReplayFrame(_session.GetReplayFrameAtOffset(secsBack), secsBack);
+            }
+        };
+        topBar.AddChild(_replaySlider);
+
         var chartBtn = new Button { Text = "Cartillas (C)" };
         chartBtn.Pressed += ToggleCharts;
         topBar.AddChild(chartBtn);
@@ -252,6 +313,8 @@ public partial class Main : Control
             _audio.PlaySelect();
         };
         _radar.CommandRequested += IssueCommand;
+        _radar.CorrectReadbackRequested += HandleCorrectReadback;
+        _radar.FocusCommandConsoleRequested += () => _sidebar.FocusCommandInput();
         body.AddChild(_radar);
 
         _chartViewer = new ChartViewerPanel { Visible = false };
@@ -267,7 +330,7 @@ public partial class Main : Control
             _radar.SetSelected(f);
             _audio.PlaySelect();
         };
-        _sidebar.CommandRequested += IssueCommand;
+        _sidebar.TextCommandSubmitted += HandleTextCommand;
         _sidebar.MaximizeToggled += maximized =>
         {
             if (maximized && _chartViewer.Visible)
@@ -293,6 +356,13 @@ public partial class Main : Control
 
         // Registro de radio inferior
         _radioLog = new RadioLogPanel();
+        _radioLog.CorrectReadbackRequested += () =>
+        {
+            if (_selected != null)
+            {
+                HandleCorrectReadback(_selected);
+            }
+        };
         _gameRoot.AddChild(_radioLog);
     }
 
@@ -362,6 +432,12 @@ public partial class Main : Control
 
         if (key.Keycode == Key.Escape)
         {
+            if (GetViewport().GuiGetFocusOwner() is LineEdit focusedInput)
+            {
+                focusedInput.ReleaseFocus();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
             if (_overlays.HasActiveOverlay)
             {
                 _overlays.Pop();
@@ -376,6 +452,18 @@ public partial class Main : Control
 
         if (_overlays.HasActiveOverlay || _session == null)
         {
+            return;
+        }
+
+        if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit)
+        {
+            return;
+        }
+
+        if (key.Keycode is Key.Slash or Key.Enter or Key.KpEnter)
+        {
+            _sidebar.FocusCommandInput();
+            GetViewport().SetInputAsHandled();
             return;
         }
 
@@ -427,6 +515,71 @@ public partial class Main : Control
             }
             GetViewport().SetInputAsHandled();
         }
+        else if (_selected != null && GetViewport().GuiGetFocusOwner() is not LineEdit && GetViewport().GuiGetFocusOwner() is not SpinBox)
+        {
+            // Atajos rápidos estilo EuroScope
+            switch (key.Keycode)
+            {
+                case Key.Q:
+                    IssueCommand(_selected, new HeadingCommand(Atc.Simulation.Vector2.NormalizeDegrees(_selected.TargetHeadingDegrees - 15)));
+                    GetViewport().SetInputAsHandled();
+                    break;
+                case Key.E:
+                    IssueCommand(_selected, new HeadingCommand(Atc.Simulation.Vector2.NormalizeDegrees(_selected.TargetHeadingDegrees + 15)));
+                    GetViewport().SetInputAsHandled();
+                    break;
+                case Key.L:
+                    {
+                        string rwyId = _selected.AssignedRunwayId ?? _session.UnlockedArrivalRunways.FirstOrDefault() ?? _session.ActiveConfiguration.Arrivals[0];
+                        var rwy = _session.Airport.FindRunway(rwyId);
+                        if (rwy != null)
+                        {
+                            IssueCommand(_selected, new ClearApproachCommand(rwy.Id, _session.Projection.ToLocalNm(rwy.ThresholdCoordinate), rwy.HeadingMag, rwy.TdzeFeet));
+                        }
+                        GetViewport().SetInputAsHandled();
+                        break;
+                    }
+                case Key.G:
+                    {
+                        var rwy = _session.Airport.FindRunway(_selected.AssignedRunwayId);
+                        double missedHdg = rwy?.Ils?.MissedHeadingMag ?? _selected.HeadingDegrees;
+                        double missedAlt = rwy?.Ils?.MissedAltitudeFeet ?? (_session.Airport.ElevationFeet + 4000);
+                        IssueCommand(_selected, new GoAroundCommand(missedHdg, missedAlt));
+                        GetViewport().SetInputAsHandled();
+                        break;
+                    }
+                case Key.O:
+                    {
+                        var nearest = _session.Airport.Fixes
+                            .OrderByDescending(fx => fx.IsVor ? 1 : 0)
+                            .ThenBy(fx => _session.Projection.ToLocalNm(fx.Coordinate).DistanceTo(_selected.Position))
+                            .FirstOrDefault();
+                        if (nearest != null)
+                        {
+                            var pos = _session.Projection.ToLocalNm(nearest.Coordinate);
+                            IssueCommand(_selected, new HoldAtFixCommand(nearest.Id, pos, _session.Projection.BearingMagnetic(_selected.Position, pos)));
+                        }
+                        GetViewport().SetInputAsHandled();
+                        break;
+                    }
+                case Key.T:
+                    {
+                        string rwyId = _selected.AssignedRunwayId ?? _session.UnlockedDepartureRunways.FirstOrDefault() ?? _session.ActiveConfiguration.Departures[0];
+                        var rwy = _session.Airport.FindRunway(rwyId);
+                        var sid = _session.Airport.Sids.FirstOrDefault(s => s.Id == _selected.AssignedProcedureId);
+                        if (rwy != null)
+                        {
+                            IssueCommand(_selected, new TakeoffCommand(rwy.Id, rwy.HeadingMag, _session.Airport.ElevationFeet + 6000, sid));
+                        }
+                        GetViewport().SetInputAsHandled();
+                        break;
+                    }
+                case Key.K:
+                    HandleCorrectReadback(_selected);
+                    GetViewport().SetInputAsHandled();
+                    break;
+            }
+        }
     }
 
     private void StartSession(AirportDefinition airport, SessionMode mode, TrafficFlowMode flowMode, int seed)
@@ -436,6 +589,13 @@ public partial class Main : Control
         _selected = _session.Flights.FirstOrDefault(f => f.IsActive);
         _summaryShown = false;
         _lastAlertCount = 0;
+        _lastReadbackErrCount = 0;
+        _lastEmergencyCount = 0;
+        if (_replayActive)
+        {
+            ToggleReplay(false);
+            _replayToggleBtn.SetPressedNoSignal(false);
+        }
 
         int airportIdx = _airports.FindIndex(a => a.Icao == airport.Icao);
         if (airportIdx >= 0)
@@ -481,7 +641,37 @@ public partial class Main : Control
         {
             _audio.PlayWarning();
         }
-        _radioLog.UpdateFromSession(_session);
+        _radioLog.UpdateFromSession(_session, _selected?.Callsign);
+    }
+
+    private void HandleTextCommand(string rawText)
+    {
+        if (_session == null)
+        {
+            return;
+        }
+
+        var res = _session.ExecuteTextCommand(rawText, _selected);
+        if (res.TargetFlight != null && !ReferenceEquals(res.TargetFlight, _selected))
+        {
+            _selected = res.TargetFlight;
+            _radar.SetSelected(_selected);
+            _sidebar.SetSelected(_selected);
+        }
+
+        if (res.Accepted)
+        {
+            _audio.PlayReadback();
+            _configSelector.Select(_session.ActiveConfigurationIndex);
+        }
+        else
+        {
+            _audio.PlayWarning();
+        }
+
+        _sidebar.ShowCommandFeedback(res.Message, res.Accepted);
+        _radioLog.UpdateFromSession(_session, _selected?.Callsign);
+        UpdateHud();
     }
 
     private void UpdateHud()
@@ -503,19 +693,34 @@ public partial class Main : Control
             $"A:{_session.LandingsCompleted} D:{_session.DeparturesCompleted}  |  {_session.Score}pts";
 
         int totalAlerts = _session.ActiveConflicts.Count + _session.ActiveMsawAlerts.Count + _session.ActiveExclusionAlerts.Count;
-        if (totalAlerts > _lastAlertCount)
+        int emgCount = _session.Flights.Count(f => f.IsActive && f.Transponder.Kind == SquawkKind.Emergency7700);
+        if (emgCount > _lastEmergencyCount)
         {
-            bool hasCrit = _session.ActiveConflicts.Any(c => c.Severity == ConflictSeverity.Critico)
+            _audio.PlayMaydayAlert();
+        }
+        else if (_session.PendingReadbackErrorsCount > _lastReadbackErrCount)
+        {
+            _audio.PlayReadbackError();
+        }
+        else if (totalAlerts > _lastAlertCount)
+        {
+            bool hasStca = _session.ActiveConflicts.Any(c => c.Severity == ConflictSeverity.Critico)
                 || _session.ActiveExclusionAlerts.Any(z => z.Severity == ConflictSeverity.Critico);
-            if (hasCrit)
+            if (hasStca)
             {
-                _audio.PlayCriticalAlert();
+                _audio.PlayStcaAlert();
+            }
+            else if (_session.ActiveMsawAlerts.Count > 0)
+            {
+                _audio.PlayMsawAlert();
             }
             else
             {
-                _audio.PlayWarning();
+                _audio.PlayTrafficWarning();
             }
         }
+        _lastEmergencyCount = emgCount;
+        _lastReadbackErrCount = _session.PendingReadbackErrorsCount;
         _lastAlertCount = totalAlerts;
 
         if (totalAlerts == 0)
@@ -542,7 +747,64 @@ public partial class Main : Control
             _alertBanner.Visible = true;
         }
 
-        _radioLog.UpdateFromSession(_session);
+        _radioLog.UpdateFromSession(_session, _selected?.Callsign);
+    }
+
+    private void HandleCorrectReadback(Flight flight)
+    {
+        if (_session == null)
+        {
+            return;
+        }
+        if (_session.CorrectReadback(flight))
+        {
+            _audio.PlayReadback();
+        }
+        else
+        {
+            _audio.PlayWarning();
+        }
+        _radioLog.UpdateFromSession(_session, _selected?.Callsign);
+    }
+
+    private void SetNavaidsEnabled(bool enabled)
+    {
+        _radar.ShowNavaids = enabled;
+        _navaidsToggleBtn.SetPressedNoSignal(enabled);
+        _navaidsToggleBtn.Text = enabled ? "VOR/ILS: ON" : "VOR/ILS: OFF";
+        _settings.ShowNavaids = enabled;
+        _settings.Save();
+    }
+
+    private void SetAirspacesEnabled(bool enabled)
+    {
+        _radar.ShowAirspaces = enabled;
+        _airspacesToggleBtn.SetPressedNoSignal(enabled);
+        _airspacesToggleBtn.Text = enabled ? "Espacios: ON" : "Espacios: OFF";
+        _settings.ShowAirspaces = enabled;
+        _settings.Save();
+    }
+
+    private void ToggleReplay(bool enabled)
+    {
+        _replayActive = enabled;
+        _replaySlider.Visible = enabled;
+        if (_session == null)
+        {
+            _radar.SetReplayFrame(null);
+            return;
+        }
+        if (enabled)
+        {
+            _session.SetPaused(true);
+            _replaySlider.Value = 0;
+            _radar.SetReplayFrame(_session.GetReplayFrameAtOffset(0.0), 0.0);
+        }
+        else
+        {
+            _radar.SetReplayFrame(null);
+            _session.SetPaused(false);
+        }
     }
 
     private void CycleSelectedFlight(int direction)

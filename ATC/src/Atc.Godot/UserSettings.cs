@@ -12,6 +12,8 @@ public sealed class UserSettings
     public RadarPaletteId PaletteId { get; set; } = RadarPaletteId.MilitaryP31;
     public float SweepOpacity { get; set; } = 0.22f;
     public bool SweepEnabled { get; set; } = true;
+    public bool ShowNavaids { get; set; } = true;
+    public bool ShowAirspaces { get; set; } = true;
     public bool ReducedMotion { get; set; }
     public bool Muted { get; set; }
 
@@ -31,6 +33,8 @@ public sealed class UserSettings
                 }
                 settings.SweepOpacity = Mathf.Clamp((float)cfg.GetValue("display", "sweep_opacity", 0.22f), 0.0f, 0.45f);
                 settings.SweepEnabled = (bool)cfg.GetValue("display", "sweep_enabled", true);
+                settings.ShowNavaids = (bool)cfg.GetValue("display", "show_navaids", true);
+                settings.ShowAirspaces = (bool)cfg.GetValue("display", "show_airspaces", true);
                 settings.ReducedMotion = (bool)cfg.GetValue("display", "reduced_motion", false);
                 settings.Muted = (bool)cfg.GetValue("audio", "muted", false);
             }
@@ -52,6 +56,8 @@ public sealed class UserSettings
             cfg.SetValue("display", "palette", (int)PaletteId);
             cfg.SetValue("display", "sweep_opacity", SweepOpacity);
             cfg.SetValue("display", "sweep_enabled", SweepEnabled);
+            cfg.SetValue("display", "show_navaids", ShowNavaids);
+            cfg.SetValue("display", "show_airspaces", ShowAirspaces);
             cfg.SetValue("display", "reduced_motion", ReducedMotion);
             cfg.SetValue("audio", "muted", Muted);
             cfg.Save(SettingsPath);

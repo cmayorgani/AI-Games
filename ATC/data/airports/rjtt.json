@@ -6,23 +6,32 @@
   "region": "Asia-Pacífico y Oceanía",
   "physicalRunwayCount": 4,
   "difficulty": 4,
-  "latLon": [35.5494, 139.7798],
+  "latLon": [
+    35.5494,
+    139.7798
+  ],
   "elevationFeet": 21,
   "magneticVariation": -7.5,
   "transitionAltitudeFeet": 14000,
   "radarRangeNm": 42,
-  "defaultWind": { "directionDeg": 340, "speedKnots": 13 },
+  "defaultWind": {
+    "directionDeg": 340,
+    "speedKnots": 13
+  },
   "runways": [
     {
       "id": "34L",
       "reciprocal": "16R",
-      "thresholdLatLon": [35.5340, 139.7720],
+      "thresholdLatLon": [
+        35.534,
+        139.772
+      ],
       "headingMag": 337,
       "lengthFeet": 9843,
       "tdzeFeet": 6,
       "ils": {
         "ident": "IHA",
-        "frequencyMhz": 111.70,
+        "frequencyMhz": 111.7,
         "glideslopeDeg": 3.0,
         "fafFix": "CREAM",
         "iafFix": "KISAR",
@@ -30,19 +39,25 @@
         "hatFeet": 200,
         "missedHeadingMag": 337,
         "missedAltitudeFeet": 4000,
-        "missedFix": "DYE"
+        "missedFix": "DYE",
+        "outerMarkerNm": 5.4,
+        "middleMarkerNm": 0.6,
+        "category": "CAT IIIB"
       }
     },
     {
       "id": "34R",
       "reciprocal": "16L",
-      "thresholdLatLon": [35.5370, 139.7910],
+      "thresholdLatLon": [
+        35.537,
+        139.791
+      ],
       "headingMag": 337,
       "lengthFeet": 9843,
       "tdzeFeet": 21,
       "ils": {
         "ident": "IHB",
-        "frequencyMhz": 110.50,
+        "frequencyMhz": 110.5,
         "glideslopeDeg": 3.0,
         "fafFix": "CREAM",
         "iafFix": "KISAR",
@@ -50,37 +65,77 @@
         "hatFeet": 200,
         "missedHeadingMag": 337,
         "missedAltitudeFeet": 4000,
-        "missedFix": "DYE"
+        "missedFix": "DYE",
+        "outerMarkerNm": 5.4,
+        "middleMarkerNm": 0.6,
+        "category": "CAT IIIB"
       }
     },
     {
       "id": "05",
       "reciprocal": "23",
-      "thresholdLatLon": [35.5240, 139.7860],
+      "thresholdLatLon": [
+        35.524,
+        139.786
+      ],
       "headingMag": 50,
       "lengthFeet": 8202,
       "tdzeFeet": 15,
-      "ils": null
+      "ils": {
+        "ident": "IHE",
+        "frequencyMhz": 108.9,
+        "glideslopeDeg": 3.0,
+        "fafFix": "KZE",
+        "iafFix": "KZE",
+        "daFeet": 221,
+        "hatFeet": 200,
+        "missedHeadingMag": 46,
+        "missedAltitudeFeet": 4000,
+        "missedFix": "CVC",
+        "outerMarkerNm": 5.0,
+        "middleMarkerNm": 0.6,
+        "category": "CAT I"
+      }
     },
     {
       "id": "04",
       "reciprocal": "22",
-      "thresholdLatLon": [35.5410, 139.7680],
+      "thresholdLatLon": [
+        35.541,
+        139.768
+      ],
       "headingMag": 40,
       "lengthFeet": 8202,
       "tdzeFeet": 20,
-      "ils": null
+      "ils": {
+        "ident": "IHF",
+        "frequencyMhz": 109.3,
+        "glideslopeDeg": 3.0,
+        "fafFix": "KZE",
+        "iafFix": "KZE",
+        "daFeet": 221,
+        "hatFeet": 200,
+        "missedHeadingMag": 44,
+        "missedAltitudeFeet": 4000,
+        "missedFix": "CVC",
+        "outerMarkerNm": 5.0,
+        "middleMarkerNm": 0.6,
+        "category": "CAT I"
+      }
     },
     {
       "id": "16R",
       "reciprocal": "34L",
-      "thresholdLatLon": [35.5600, 139.7640],
+      "thresholdLatLon": [
+        35.56,
+        139.764
+      ],
       "headingMag": 157,
       "lengthFeet": 9843,
       "tdzeFeet": 10,
       "ils": {
         "ident": "IHC",
-        "frequencyMhz": 109.90,
+        "frequencyMhz": 109.9,
         "glideslopeDeg": 3.0,
         "fafFix": "DYE",
         "iafFix": "ARLON",
@@ -88,19 +143,25 @@
         "hatFeet": 200,
         "missedHeadingMag": 157,
         "missedAltitudeFeet": 4000,
-        "missedFix": "KISAR"
+        "missedFix": "KISAR",
+        "outerMarkerNm": 5.3,
+        "middleMarkerNm": 0.6,
+        "category": "CAT II"
       }
     },
     {
       "id": "16L",
       "reciprocal": "34R",
-      "thresholdLatLon": [35.5630, 139.7830],
+      "thresholdLatLon": [
+        35.563,
+        139.783
+      ],
       "headingMag": 157,
       "lengthFeet": 9843,
       "tdzeFeet": 21,
       "ils": {
         "ident": "IHD",
-        "frequencyMhz": 111.10,
+        "frequencyMhz": 111.1,
         "glideslopeDeg": 3.0,
         "fafFix": "DYE",
         "iafFix": "ARLON",
@@ -108,73 +169,240 @@
         "hatFeet": 200,
         "missedHeadingMag": 157,
         "missedAltitudeFeet": 4000,
-        "missedFix": "KISAR"
+        "missedFix": "KISAR",
+        "outerMarkerNm": 5.3,
+        "middleMarkerNm": 0.6,
+        "category": "CAT II"
       }
     },
     {
       "id": "22",
       "reciprocal": "04",
-      "thresholdLatLon": [35.5560, 139.7860],
+      "thresholdLatLon": [
+        35.556,
+        139.786
+      ],
       "headingMag": 220,
       "lengthFeet": 8202,
       "tdzeFeet": 20,
-      "ils": null
+      "ils": {
+        "ident": "IHG",
+        "frequencyMhz": 109.7,
+        "glideslopeDeg": 3.0,
+        "fafFix": "CVC",
+        "iafFix": "CVC",
+        "daFeet": 221,
+        "hatFeet": 200,
+        "missedHeadingMag": 224,
+        "missedAltitudeFeet": 4000,
+        "missedFix": "SYE",
+        "outerMarkerNm": 5.1,
+        "middleMarkerNm": 0.6,
+        "category": "CAT I"
+      }
     },
     {
       "id": "23",
       "reciprocal": "05",
-      "thresholdLatLon": [35.5370, 139.8050],
+      "thresholdLatLon": [
+        35.537,
+        139.805
+      ],
       "headingMag": 230,
       "lengthFeet": 8202,
       "tdzeFeet": 15,
-      "ils": null
+      "ils": {
+        "ident": "IHH",
+        "frequencyMhz": 110.1,
+        "glideslopeDeg": 3.0,
+        "fafFix": "CVC",
+        "iafFix": "CVC",
+        "daFeet": 221,
+        "hatFeet": 200,
+        "missedHeadingMag": 226,
+        "missedAltitudeFeet": 4000,
+        "missedFix": "SYE",
+        "outerMarkerNm": 5.1,
+        "middleMarkerNm": 0.6,
+        "category": "CAT I"
+      }
     }
   ],
   "configurations": [
     {
       "name": "Operación Norte (Lleg 34L/34R · Sal 34R/05)",
-      "arrivals": ["34L", "34R"],
-      "departures": ["34R", "05"],
+      "arrivals": [
+        "34L",
+        "34R"
+      ],
+      "departures": [
+        "34R",
+        "05"
+      ],
       "preferredWindHeadingMag": 337
     },
     {
       "name": "Operación Sur (Lleg 16R/16L · Sal 16L/22)",
-      "arrivals": ["16R", "16L"],
-      "departures": ["16L", "22"],
+      "arrivals": [
+        "16R",
+        "16L"
+      ],
+      "departures": [
+        "16L",
+        "22"
+      ],
       "preferredWindHeadingMag": 157
     }
   ],
   "msaSectors": [
-    { "fromBearing": 0, "toBearing": 180, "minAltitudeFeet": 2400 },
-    { "fromBearing": 180, "toBearing": 360, "minAltitudeFeet": 4500 }
+    {
+      "fromBearing": 0,
+      "toBearing": 180,
+      "minAltitudeFeet": 2400
+    },
+    {
+      "fromBearing": 180,
+      "toBearing": 360,
+      "minAltitudeFeet": 4500
+    }
   ],
   "fixes": [
-    { "id": "HME", "kind": "Vor", "latLon": [35.5494, 139.7798], "frequency": "112.2" },
-    { "id": "KISAR", "kind": "Fix", "latLon": [35.3400, 139.9600] },
-    { "id": "CREAM", "kind": "Fix", "latLon": [35.4200, 139.8600] },
-    { "id": "DYE", "kind": "Fix", "latLon": [35.6900, 139.7200] },
-    { "id": "ARLON", "kind": "Fix", "latLon": [35.8700, 139.6600] },
-    { "id": "STONE", "kind": "Fix", "latLon": [35.4800, 140.2800] }
+    {
+      "id": "HME",
+      "kind": "VorDme",
+      "latLon": [
+        35.5494,
+        139.7798
+      ],
+      "frequency": "112.2",
+      "name": "Haneda VOR/DME"
+    },
+    {
+      "id": "KISAR",
+      "kind": "Fix",
+      "latLon": [
+        35.34,
+        139.96
+      ]
+    },
+    {
+      "id": "CREAM",
+      "kind": "Fix",
+      "latLon": [
+        35.42,
+        139.86
+      ]
+    },
+    {
+      "id": "DYE",
+      "kind": "Fix",
+      "latLon": [
+        35.69,
+        139.72
+      ]
+    },
+    {
+      "id": "ARLON",
+      "kind": "Fix",
+      "latLon": [
+        35.87,
+        139.66
+      ]
+    },
+    {
+      "id": "STONE",
+      "kind": "Fix",
+      "latLon": [
+        35.48,
+        140.28
+      ]
+    },
+    {
+      "id": "KZE",
+      "kind": "VorDme",
+      "latLon": [
+        35.38,
+        139.96
+      ],
+      "frequency": "114.5",
+      "name": "Kisarazu VOR/DME"
+    },
+    {
+      "id": "CVC",
+      "kind": "VorDme",
+      "latLon": [
+        35.69,
+        140.06
+      ],
+      "frequency": "113.3",
+      "name": "Chiba VOR/DME"
+    },
+    {
+      "id": "SYE",
+      "kind": "VorDme",
+      "latLon": [
+        35.42,
+        139.58
+      ],
+      "frequency": "115.7",
+      "name": "Yokohama Approach"
+    }
   ],
   "stars": [
     {
       "id": "KISA1A",
       "name": "KISARAZU 1A ARRIVAL",
-      "runways": ["34L", "34R"],
+      "runways": [
+        "34L",
+        "34R"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "KISAR", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 9000, "maxSpeedKnots": 240 },
-        { "legType": "TF", "fixId": "CREAM", "altitudeConstraint": "At", "altitudeFeet": 3000, "maxSpeedKnots": 185 },
-        { "legType": "VM", "headingMag": 337 }
+        {
+          "legType": "IF",
+          "fixId": "KISAR",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 9000,
+          "maxSpeedKnots": 240
+        },
+        {
+          "legType": "TF",
+          "fixId": "CREAM",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 3000,
+          "maxSpeedKnots": 185
+        },
+        {
+          "legType": "VM",
+          "headingMag": 337
+        }
       ]
     },
     {
       "id": "ARLO1B",
       "name": "ARLON 1B ARRIVAL",
-      "runways": ["16R", "16L"],
+      "runways": [
+        "16R",
+        "16L"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "ARLON", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 10000, "maxSpeedKnots": 240 },
-        { "legType": "TF", "fixId": "DYE", "altitudeConstraint": "At", "altitudeFeet": 3500, "maxSpeedKnots": 185 },
-        { "legType": "VM", "headingMag": 157 }
+        {
+          "legType": "IF",
+          "fixId": "ARLON",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 10000,
+          "maxSpeedKnots": 240
+        },
+        {
+          "legType": "TF",
+          "fixId": "DYE",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 3500,
+          "maxSpeedKnots": 185
+        },
+        {
+          "legType": "VM",
+          "headingMag": 157
+        }
       ]
     }
   ],
@@ -182,10 +410,25 @@
     {
       "id": "STON2",
       "name": "STONE TWO DEPARTURE (Tokyo Bay)",
-      "runways": ["34R", "05", "16L", "22"],
+      "runways": [
+        "34R",
+        "05",
+        "16L",
+        "22"
+      ],
       "legs": [
-        { "legType": "VA", "headingMag": 50, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 2000 },
-        { "legType": "TF", "fixId": "STONE", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 8000 }
+        {
+          "legType": "VA",
+          "headingMag": 50,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 2000
+        },
+        {
+          "legType": "TF",
+          "fixId": "STONE",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 8000
+        }
       ]
     }
   ],
@@ -193,11 +436,33 @@
     {
       "id": "ILS34L",
       "name": "ILS RWY 34L (IHA 111.70)",
-      "runways": ["34L", "34R"],
+      "runways": [
+        "34L",
+        "34R"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "KISAR", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 5000, "maxSpeedKnots": 210 },
-        { "legType": "TF", "fixId": "CREAM", "altitudeConstraint": "At", "altitudeFeet": 2500, "maxSpeedKnots": 180 },
-        { "legType": "CF", "fixId": "HME", "headingMag": 337, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 206, "maxSpeedKnots": 160 }
+        {
+          "legType": "IF",
+          "fixId": "KISAR",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 5000,
+          "maxSpeedKnots": 210
+        },
+        {
+          "legType": "TF",
+          "fixId": "CREAM",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 2500,
+          "maxSpeedKnots": 180
+        },
+        {
+          "legType": "CF",
+          "fixId": "HME",
+          "headingMag": 337,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 206,
+          "maxSpeedKnots": 160
+        }
       ]
     }
   ],
@@ -209,7 +474,10 @@
       "floorFeet": 0,
       "ceilingFeet": 16000,
       "active": true,
-      "center": [35.7485, 139.3486],
+      "center": [
+        35.7485,
+        139.3486
+      ],
       "radiusNm": 7.5
     },
     {
@@ -219,21 +487,96 @@
       "floorFeet": 0,
       "ceilingFeet": 8000,
       "active": true,
-      "center": [35.4546, 139.4502],
+      "center": [
+        35.4546,
+        139.4502
+      ],
       "radiusNm": 4.2
     }
   ],
   "videoMap": {
     "coastlines": [
       [
-        [35.25, 139.68],
-        [35.45, 139.65],
-        [35.56, 139.77],
-        [35.66, 139.82],
-        [35.60, 140.10],
-        [35.30, 139.88]
+        [
+          35.25,
+          139.68
+        ],
+        [
+          35.45,
+          139.65
+        ],
+        [
+          35.56,
+          139.77
+        ],
+        [
+          35.66,
+          139.82
+        ],
+        [
+          35.6,
+          140.1
+        ],
+        [
+          35.3,
+          139.88
+        ]
       ]
     ],
     "terrainContours": []
-  }
+  },
+  "nearbyAirspaces": [
+    {
+      "id": "RJTT-CTR",
+      "name": "Haneda Control Zone",
+      "kind": "Ctr",
+      "floorFeet": 0,
+      "ceilingFeet": 4000,
+      "center": [
+        35.5494,
+        139.7798
+      ],
+      "radiusNm": 11.0,
+      "frequency": "118.1"
+    },
+    {
+      "id": "TYO-TCA",
+      "name": "Tokyo Terminal Control Area",
+      "kind": "Tma",
+      "floorFeet": 2000,
+      "ceilingFeet": 24000,
+      "center": [
+        35.58,
+        139.82
+      ],
+      "radiusNm": 32.0,
+      "frequency": "119.1"
+    },
+    {
+      "id": "RJAA-ADJ",
+      "name": "Narita Corridor (RJAA)",
+      "kind": "AdjacentAirport",
+      "floorFeet": 0,
+      "ceilingFeet": 8000,
+      "center": [
+        35.7647,
+        140.25
+      ],
+      "radiusNm": 7.5,
+      "frequency": "118.2"
+    },
+    {
+      "id": "RJTY-MOA",
+      "name": "Yokota Approach Zone",
+      "kind": "MilitaryMoa",
+      "floorFeet": 0,
+      "ceilingFeet": 12000,
+      "center": [
+        35.7485,
+        139.3485
+      ],
+      "radiusNm": 6.5,
+      "frequency": "122.1"
+    }
+  ]
 }

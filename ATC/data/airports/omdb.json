@@ -6,23 +6,32 @@
   "region": "África y Medio Oriente",
   "physicalRunwayCount": 2,
   "difficulty": 3,
-  "latLon": [25.2528, 55.3644],
+  "latLon": [
+    25.2528,
+    55.3644
+  ],
   "elevationFeet": 62,
   "magneticVariation": 1.8,
   "transitionAltitudeFeet": 13000,
   "radarRangeNm": 42,
-  "defaultWind": { "directionDeg": 300, "speedKnots": 11 },
+  "defaultWind": {
+    "directionDeg": 300,
+    "speedKnots": 11
+  },
   "runways": [
     {
       "id": "30R",
       "reciprocal": "12L",
-      "thresholdLatLon": [25.2420, 55.3880],
+      "thresholdLatLon": [
+        25.242,
+        55.388
+      ],
       "headingMag": 301,
       "lengthFeet": 14275,
       "tdzeFeet": 36,
       "ils": {
         "ident": "IDXB",
-        "frequencyMhz": 109.50,
+        "frequencyMhz": 109.5,
         "glideslopeDeg": 3.0,
         "fafFix": "DIXAM",
         "iafFix": "DARAX",
@@ -30,19 +39,25 @@
         "hatFeet": 200,
         "missedHeadingMag": 301,
         "missedAltitudeFeet": 4000,
-        "missedFix": "RIKET"
+        "missedFix": "RIKET",
+        "outerMarkerNm": 5.5,
+        "middleMarkerNm": 0.6,
+        "category": "CAT IIIB"
       }
     },
     {
       "id": "30L",
       "reciprocal": "12R",
-      "thresholdLatLon": [25.2380, 55.3820],
+      "thresholdLatLon": [
+        25.238,
+        55.382
+      ],
       "headingMag": 301,
       "lengthFeet": 14590,
       "tdzeFeet": 62,
       "ils": {
         "ident": "IDBA",
-        "frequencyMhz": 110.10,
+        "frequencyMhz": 110.1,
         "glideslopeDeg": 3.0,
         "fafFix": "DIXAM",
         "iafFix": "DARAX",
@@ -50,73 +65,240 @@
         "hatFeet": 200,
         "missedHeadingMag": 301,
         "missedAltitudeFeet": 4000,
-        "missedFix": "RIKET"
+        "missedFix": "RIKET",
+        "outerMarkerNm": 5.5,
+        "middleMarkerNm": 0.6,
+        "category": "CAT IIIB"
       }
     },
     {
       "id": "12L",
       "reciprocal": "30R",
-      "thresholdLatLon": [25.2660, 55.3490],
+      "thresholdLatLon": [
+        25.266,
+        55.349
+      ],
       "headingMag": 121,
       "lengthFeet": 14275,
       "tdzeFeet": 32,
-      "ils": null
+      "ils": {
+        "ident": "IDBE",
+        "frequencyMhz": 110.9,
+        "glideslopeDeg": 3.0,
+        "fafFix": "SHJ",
+        "iafFix": "DXB",
+        "daFeet": 219,
+        "hatFeet": 200,
+        "missedHeadingMag": 120,
+        "missedAltitudeFeet": 4000,
+        "missedFix": "ADV",
+        "outerMarkerNm": 5.3,
+        "middleMarkerNm": 0.6,
+        "category": "CAT II"
+      }
     },
     {
       "id": "12R",
       "reciprocal": "30L",
-      "thresholdLatLon": [25.2620, 55.3420],
+      "thresholdLatLon": [
+        25.262,
+        55.342
+      ],
       "headingMag": 121,
       "lengthFeet": 14590,
       "tdzeFeet": 40,
-      "ils": null
+      "ils": {
+        "ident": "IDBW",
+        "frequencyMhz": 111.3,
+        "glideslopeDeg": 3.0,
+        "fafFix": "SHJ",
+        "iafFix": "DXB",
+        "daFeet": 219,
+        "hatFeet": 200,
+        "missedHeadingMag": 120,
+        "missedAltitudeFeet": 4000,
+        "missedFix": "ADV",
+        "outerMarkerNm": 5.3,
+        "middleMarkerNm": 0.6,
+        "category": "CAT II"
+      }
     }
   ],
   "configurations": [
     {
       "name": "Operación 30 (Lleg 30R/30L · Sal 30L/30R)",
-      "arrivals": ["30R", "30L"],
-      "departures": ["30L", "30R"],
+      "arrivals": [
+        "30R",
+        "30L"
+      ],
+      "departures": [
+        "30L",
+        "30R"
+      ],
       "preferredWindHeadingMag": 301
     },
     {
       "name": "Operación 12 (Lleg 12L/12R · Sal 12R/12L)",
-      "arrivals": ["12L", "12R"],
-      "departures": ["12R", "12L"],
+      "arrivals": [
+        "12L",
+        "12R"
+      ],
+      "departures": [
+        "12R",
+        "12L"
+      ],
       "preferredWindHeadingMag": 121
     }
   ],
   "msaSectors": [
-    { "fromBearing": 0, "toBearing": 180, "minAltitudeFeet": 3200 },
-    { "fromBearing": 180, "toBearing": 360, "minAltitudeFeet": 2500 }
+    {
+      "fromBearing": 0,
+      "toBearing": 180,
+      "minAltitudeFeet": 3200
+    },
+    {
+      "fromBearing": 180,
+      "toBearing": 360,
+      "minAltitudeFeet": 2500
+    }
   ],
   "fixes": [
-    { "id": "DXB", "kind": "Vor", "latLon": [25.2528, 55.3644], "frequency": "115.7" },
-    { "id": "DARAX", "kind": "Fix", "latLon": [24.9800, 55.7900] },
-    { "id": "DIXAM", "kind": "Fix", "latLon": [25.1720, 55.5050] },
-    { "id": "RIKET", "kind": "Fix", "latLon": [25.4900, 54.9900] },
-    { "id": "DESDI", "kind": "Fix", "latLon": [25.5600, 55.6600] },
-    { "id": "MIROT", "kind": "Fix", "latLon": [24.9300, 55.2000] }
+    {
+      "id": "DXB",
+      "kind": "VorDme",
+      "latLon": [
+        25.2528,
+        55.3644
+      ],
+      "frequency": "115.7",
+      "name": "Dubai VOR/DME"
+    },
+    {
+      "id": "DARAX",
+      "kind": "Fix",
+      "latLon": [
+        24.98,
+        55.79
+      ]
+    },
+    {
+      "id": "DIXAM",
+      "kind": "Fix",
+      "latLon": [
+        25.172,
+        55.505
+      ]
+    },
+    {
+      "id": "RIKET",
+      "kind": "Fix",
+      "latLon": [
+        25.49,
+        54.99
+      ]
+    },
+    {
+      "id": "DESDI",
+      "kind": "Fix",
+      "latLon": [
+        25.56,
+        55.66
+      ]
+    },
+    {
+      "id": "MIROT",
+      "kind": "Fix",
+      "latLon": [
+        24.93,
+        55.2
+      ]
+    },
+    {
+      "id": "SHJ",
+      "kind": "VorDme",
+      "latLon": [
+        25.3286,
+        55.5172
+      ],
+      "frequency": "112.3",
+      "name": "Sharjah VOR/DME"
+    },
+    {
+      "id": "ADV",
+      "kind": "VorDme",
+      "latLon": [
+        24.92,
+        55.14
+      ],
+      "frequency": "114.25",
+      "name": "Al Maktoum VOR/DME"
+    },
+    {
+      "id": "RKT",
+      "kind": "VorDme",
+      "latLon": [
+        25.56,
+        55.62
+      ],
+      "frequency": "113.6",
+      "name": "Ras Al Khaimah VOR"
+    }
   ],
   "stars": [
     {
       "id": "DARA1E",
       "name": "DARAX 1E ARRIVAL",
-      "runways": ["30R", "30L"],
+      "runways": [
+        "30R",
+        "30L"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "DARAX", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 11000, "maxSpeedKnots": 250 },
-        { "legType": "TF", "fixId": "DIXAM", "altitudeConstraint": "At", "altitudeFeet": 3000, "maxSpeedKnots": 185 },
-        { "legType": "VM", "headingMag": 301 }
+        {
+          "legType": "IF",
+          "fixId": "DARAX",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 11000,
+          "maxSpeedKnots": 250
+        },
+        {
+          "legType": "TF",
+          "fixId": "DIXAM",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 3000,
+          "maxSpeedKnots": 185
+        },
+        {
+          "legType": "VM",
+          "headingMag": 301
+        }
       ]
     },
     {
       "id": "RIKE1E",
       "name": "RIKET 1E ARRIVAL",
-      "runways": ["12L", "12R"],
+      "runways": [
+        "12L",
+        "12R"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "RIKET", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 10000, "maxSpeedKnots": 250 },
-        { "legType": "TF", "fixId": "DXB", "altitudeConstraint": "At", "altitudeFeet": 3500, "maxSpeedKnots": 190 },
-        { "legType": "VM", "headingMag": 121 }
+        {
+          "legType": "IF",
+          "fixId": "RIKET",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 10000,
+          "maxSpeedKnots": 250
+        },
+        {
+          "legType": "TF",
+          "fixId": "DXB",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 3500,
+          "maxSpeedKnots": 190
+        },
+        {
+          "legType": "VM",
+          "headingMag": 121
+        }
       ]
     }
   ],
@@ -124,19 +306,49 @@
     {
       "id": "DESD2G",
       "name": "DESDI 2G DEPARTURE",
-      "runways": ["30L", "30R", "12R", "12L"],
+      "runways": [
+        "30L",
+        "30R",
+        "12R",
+        "12L"
+      ],
       "legs": [
-        { "legType": "VA", "headingMag": 301, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 2000 },
-        { "legType": "TF", "fixId": "DESDI", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 9000 }
+        {
+          "legType": "VA",
+          "headingMag": 301,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 2000
+        },
+        {
+          "legType": "TF",
+          "fixId": "DESDI",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 9000
+        }
       ]
     },
     {
       "id": "MIRO2G",
       "name": "MIROT 2G DEPARTURE",
-      "runways": ["30L", "30R", "12R", "12L"],
+      "runways": [
+        "30L",
+        "30R",
+        "12R",
+        "12L"
+      ],
       "legs": [
-        { "legType": "VA", "headingMag": 121, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 2000 },
-        { "legType": "TF", "fixId": "MIROT", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 8000 }
+        {
+          "legType": "VA",
+          "headingMag": 121,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 2000
+        },
+        {
+          "legType": "TF",
+          "fixId": "MIROT",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 8000
+        }
       ]
     }
   ],
@@ -144,11 +356,33 @@
     {
       "id": "ILS30R",
       "name": "ILS RWY 30R (IDXB 109.50)",
-      "runways": ["30R", "30L"],
+      "runways": [
+        "30R",
+        "30L"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "DARAX", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 6000, "maxSpeedKnots": 210 },
-        { "legType": "TF", "fixId": "DIXAM", "altitudeConstraint": "At", "altitudeFeet": 2600, "maxSpeedKnots": 180 },
-        { "legType": "CF", "fixId": "DXB", "headingMag": 301, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 236, "maxSpeedKnots": 160 }
+        {
+          "legType": "IF",
+          "fixId": "DARAX",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 6000,
+          "maxSpeedKnots": 210
+        },
+        {
+          "legType": "TF",
+          "fixId": "DIXAM",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 2600,
+          "maxSpeedKnots": 180
+        },
+        {
+          "legType": "CF",
+          "fixId": "DXB",
+          "headingMag": 301,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 236,
+          "maxSpeedKnots": 160
+        }
       ]
     }
   ],
@@ -160,7 +394,10 @@
       "floorFeet": 0,
       "ceilingFeet": 4500,
       "active": true,
-      "center": [25.1972, 55.2744],
+      "center": [
+        25.1972,
+        55.2744
+      ],
       "radiusNm": 2.6
     },
     {
@@ -170,20 +407,92 @@
       "floorFeet": 0,
       "ceilingFeet": 6000,
       "active": true,
-      "center": [24.8964, 55.1614],
+      "center": [
+        24.8964,
+        55.1614
+      ],
       "radiusNm": 5.5
     }
   ],
   "videoMap": {
     "coastlines": [
       [
-        [24.92, 54.96],
-        [25.14, 55.19],
-        [25.27, 55.31],
-        [25.44, 55.44],
-        [25.60, 55.62]
+        [
+          24.92,
+          54.96
+        ],
+        [
+          25.14,
+          55.19
+        ],
+        [
+          25.27,
+          55.31
+        ],
+        [
+          25.44,
+          55.44
+        ],
+        [
+          25.6,
+          55.62
+        ]
       ]
     ],
     "terrainContours": []
-  }
+  },
+  "nearbyAirspaces": [
+    {
+      "id": "OMDB-CTR",
+      "name": "Dubai CTR",
+      "kind": "Ctr",
+      "floorFeet": 0,
+      "ceilingFeet": 4500,
+      "center": [
+        25.2532,
+        55.3657
+      ],
+      "radiusNm": 11.0,
+      "frequency": "118.75"
+    },
+    {
+      "id": "EMIR-TMA",
+      "name": "Emirates TMA Dubai",
+      "kind": "Tma",
+      "floorFeet": 2500,
+      "ceilingFeet": 24500,
+      "center": [
+        25.22,
+        55.38
+      ],
+      "radiusNm": 32.0,
+      "frequency": "124.9"
+    },
+    {
+      "id": "OMSJ-ADJ",
+      "name": "Sharjah Int'l (OMSJ)",
+      "kind": "AdjacentAirport",
+      "floorFeet": 0,
+      "ceilingFeet": 3500,
+      "center": [
+        25.3286,
+        55.5172
+      ],
+      "radiusNm": 5.5,
+      "frequency": "118.6"
+    },
+    {
+      "id": "OMDW-ADJ",
+      "name": "Dubai World Central (OMDW)",
+      "kind": "AdjacentAirport",
+      "floorFeet": 0,
+      "ceilingFeet": 4500,
+      "center": [
+        24.8964,
+        55.1614
+      ],
+      "radiusNm": 6.5,
+      "frequency": "118.625"
+    }
+  ]
 }

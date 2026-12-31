@@ -24,7 +24,10 @@ public sealed record IlsData(
     double HatFeet,
     double MissedHeadingMag,
     double MissedAltitudeFeet,
-    string MissedFix);
+    string MissedFix,
+    double OuterMarkerNm = 5.0,
+    double MiddleMarkerNm = 0.6,
+    string Category = "CAT I");
 
 public sealed record RunwayDefinition(
     string Id,
@@ -57,10 +60,14 @@ public sealed record NavFix(
     string Id,
     string Kind,
     double[] LatLon,
-    string? Frequency = null)
+    string? Frequency = null,
+    string? Name = null)
 {
     [JsonIgnore]
     public GeoCoordinate Coordinate => new(LatLon[0], LatLon[1]);
+
+    [JsonIgnore]
+    public bool IsVor => Kind.StartsWith("Vor", StringComparison.OrdinalIgnoreCase);
 }
 
 public sealed record ProcedureLeg(
@@ -91,6 +98,17 @@ public sealed record ExclusionZone(
     double[]? Center = null,
     double? RadiusNm = null);
 
+public sealed record AirspaceZone(
+    string Id,
+    string Name,
+    string Kind,
+    double FloorFeet,
+    double CeilingFeet,
+    double[]? Center = null,
+    double? RadiusNm = null,
+    double[][]? Polygon = null,
+    string? Frequency = null);
+
 public sealed record VideoMapData(
     double[][][]? Coastlines = null,
     double[][][]? TerrainContours = null);
@@ -117,13 +135,17 @@ public sealed record AirportDefinition(
     IReadOnlyList<ExclusionZone> ExclusionZones,
     VideoMapData? VideoMap = null,
     string Region = "Global",
-    int PhysicalRunwayCount = 0)
+    int PhysicalRunwayCount = 0,
+    IReadOnlyList<AirspaceZone>? NearbyAirspaces = null)
 {
     [JsonIgnore]
     public GeoCoordinate Origin => new(LatLon[0], LatLon[1]);
 
     [JsonIgnore]
     public int EffectivePhysicalRunways => PhysicalRunwayCount > 0 ? PhysicalRunwayCount : Math.Max(1, Runways.Count / 2);
+
+    [JsonIgnore]
+    public IReadOnlyList<AirspaceZone> EffectiveNearbyAirspaces => NearbyAirspaces ?? Array.Empty<AirspaceZone>();
 
     public GeoProjection CreateProjection() => new(Origin, MagneticVariation);
 

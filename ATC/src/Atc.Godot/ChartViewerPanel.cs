@@ -272,8 +272,13 @@ public partial class ChartViewerPanel : PanelContainer
                 var rwy = _airport.FindRunway(_procedure.Runways.FirstOrDefault());
                 if (rwy?.Ils != null)
                 {
-                    DrawString(font, new GodotVec2(16, 62), $"LOC {rwy.Ils.Ident} {rwy.Ils.FrequencyMhz:0.00}  ·  CRS {rwy.HeadingMag:000}°  ·  GS {rwy.Ils.GlideslopeDeg:0.0}°  ·  DA {rwy.Ils.DaFeet:0} ft", HorizontalAlignment.Left, -1, 11, accent);
+                    DrawString(font, new GodotVec2(16, 62), $"LOC {rwy.Ils.Ident} {rwy.Ils.FrequencyMhz:0.00} ({rwy.Ils.Category}) · CRS {rwy.HeadingMag:000}° · GS {rwy.Ils.GlideslopeDeg:0.0}° · DA {rwy.Ils.DaFeet:0} ft", HorizontalAlignment.Left, -1, 10, accent);
                 }
+            }
+            else
+            {
+                var vors = _airport.Fixes.Where(f => f.IsVor).Take(5).Select(f => $"{f.Id} {f.Frequency}");
+                DrawString(font, new GodotVec2(16, 62), $"VOR/DME: {string.Join(" · ", vors)}", HorizontalAlignment.Left, -1, 10, accent);
             }
 
             // Plan View área
@@ -332,12 +337,35 @@ public partial class ChartViewerPanel : PanelContainer
             foreach (var rwy in _airport.Runways)
             {
                 var thr = proj.ToLocalNm(rwy.ThresholdCoordinate);
-                var end = thr + Atc.Simulation.Vector2.FromHeading(proj.MagneticToTrue(rwy.HeadingMag), rwy.LengthNm);
+                double trueHdg = proj.MagneticToTrue(rwy.HeadingMag);
+                var end = thr + Atc.Simulation.Vector2.FromHeading(trueHdg, rwy.LengthNm);
                 DrawLine(ToPlan(thr), ToPlan(end), ink, _tab == ChartTab.Ad ? 4.0f : 2.5f);
+                if (rwy.Ils != null && _tab is ChartTab.Iap or ChartTab.Ad)
+                {
+                    var farL = ToPlan(thr - Atc.Simulation.Vector2.FromHeading(trueHdg - 3.0, 9.0));
+                    var farR = ToPlan(thr - Atc.Simulation.Vector2.FromHeading(trueHdg + 3.0, 9.0));
+                    DrawColoredPolygon(new[] { ToPlan(thr), farL, ToPlan(thr - Atc.Simulation.Vector2.FromHeading(trueHdg, 9.0)) }, accent with { A = 0.22f });
+                    DrawLine(ToPlan(thr), farL, accent with { A = 0.6f }, 1.0f);
+                    DrawLine(ToPlan(thr), farR, accent with { A = 0.6f }, 1.0f);
+                }
                 if (_tab == ChartTab.Ad)
                 {
-                    DrawString(font, ToPlan(thr) + new GodotVec2(6, 4), $"RWY {rwy.Id} ({rwy.LengthFeet:0} ft)", HorizontalAlignment.Left, -1, 11, ink);
+                    string ilsTxt = rwy.Ils != null ? $" · {rwy.Ils.Ident} {rwy.Ils.FrequencyMhz:0.00}" : "";
+                    DrawString(font, ToPlan(thr) + new GodotVec2(6, 4), $"RWY {rwy.Id} ({rwy.LengthFeet:0} ft){ilsTxt}", HorizontalAlignment.Left, -1, 10, ink);
                 }
+            }
+
+            // Balizas VOR en el Plan View de la cartilla
+            foreach (var vor in _airport.Fixes.Where(f => f.IsVor))
+            {
+                var pt = ToPlan(proj.ToLocalNm(vor.Coordinate));
+                if (!planRect.HasPoint(pt))
+                {
+                    continue;
+                }
+                _hitFixes.Add((vor.Id, pt));
+                DrawArc(pt, 5.0f, 0, Mathf.Tau, 6, accent with { A = 0.85f }, 1.2f);
+                DrawString(font, pt + new GodotVec2(7, 4), $"{vor.Id} {vor.Frequency}", HorizontalAlignment.Left, -1, 9, accent with { A = 0.85f });
             }
 
             // Procedimiento activo (Plan View)

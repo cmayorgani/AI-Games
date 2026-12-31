@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Atc.Simulation;
 
 public sealed record AirportValidationResult(bool IsValid, IReadOnlyList<string> Errors);
@@ -12,6 +14,11 @@ public static class AirportValidator
     private static readonly HashSet<string> ValidZoneKinds = new(StringComparer.OrdinalIgnoreCase)
     {
         "Prohibited", "Restricted", "Danger", "VolcanicTfr"
+    };
+
+    private static readonly HashSet<string> ValidAirspaceKinds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Ctr", "Tma", "ClassB", "ClassC", "AdjacentAirport", "MilitaryMoa"
     };
 
     public static AirportValidationResult Validate(AirportDefinition airport)
@@ -65,6 +72,16 @@ public static class AirportValidator
 
             if (runway.Ils != null)
             {
+                if (runway.Ils.FrequencyMhz is < 108.10 or > 111.95)
+                {
+                    errors.Add($"Pista {runway.Id}: frecuencia ILS {runway.Ils.FrequencyMhz:0.00} MHz fuera de rango (108.10–111.95).");
+                }
+
+                if (runway.Ils.MiddleMarkerNm <= 0 || runway.Ils.OuterMarkerNm <= runway.Ils.MiddleMarkerNm)
+                {
+                    errors.Add($"Pista {runway.Id}: marcadores OM/MM inválidos (OM={runway.Ils.OuterMarkerNm}, MM={runway.Ils.MiddleMarkerNm}).");
+                }
+
                 if (!fixIds.Contains(runway.Ils.FafFix))
                 {
                     errors.Add($"Pista {runway.Id}: FAF '{runway.Ils.FafFix}' no existe en fixes.");
@@ -133,6 +150,39 @@ public static class AirportValidator
             if (!hasPolygon && !hasCircle)
             {
                 errors.Add($"Zona '{zone.Id}': requiere polígono (>=3 puntos) o círculo válido.");
+            }
+        }
+
+        foreach (var fix in airport.Fixes)
+        {
+            if (fix.IsVor)
+            {
+                if (string.IsNullOrWhiteSpace(fix.Frequency)
+                    || !double.TryParse(fix.Frequency, NumberStyles.Float, CultureInfo.InvariantCulture, out double freqMhz)
+                    || freqMhz is < 108.0 or > 117.95)
+                {
+                    errors.Add($"Baliza VOR '{fix.Id}': frecuencia inválida '{fix.Frequency}' (esperado 108.00–117.95 MHz).");
+                }
+            }
+        }
+
+        foreach (var airspace in airport.EffectiveNearbyAirspaces)
+        {
+            if (!ValidAirspaceKinds.Contains(airspace.Kind))
+            {
+                errors.Add($"Espacio aéreo '{airspace.Id}': tipo '{airspace.Kind}' no reconocido.");
+            }
+
+            if (airspace.FloorFeet > airspace.CeilingFeet)
+            {
+                errors.Add($"Espacio aéreo '{airspace.Id}': piso ({airspace.FloorFeet}) > techo ({airspace.CeilingFeet}).");
+            }
+
+            bool hasPolygon = airspace.Polygon is { Length: >= 3 };
+            bool hasCircle = airspace.Center is { Length: 2 } && airspace.RadiusNm is > 0;
+            if (!hasPolygon && !hasCircle)
+            {
+                errors.Add($"Espacio aéreo '{airspace.Id}': requiere polígono (>=3 puntos) o círculo válido.");
             }
         }
 

@@ -6,23 +6,32 @@
   "region": "Sudamérica",
   "physicalRunwayCount": 2,
   "difficulty": 2,
-  "latLon": [-23.4356, -46.4731],
+  "latLon": [
+    -23.4356,
+    -46.4731
+  ],
   "elevationFeet": 2461,
   "magneticVariation": -21.2,
   "transitionAltitudeFeet": 8000,
   "radarRangeNm": 38,
-  "defaultWind": { "directionDeg": 100, "speedKnots": 10 },
+  "defaultWind": {
+    "directionDeg": 100,
+    "speedKnots": 10
+  },
   "runways": [
     {
       "id": "09R",
       "reciprocal": "27L",
-      "thresholdLatLon": [-23.4400, -46.4890],
+      "thresholdLatLon": [
+        -23.44,
+        -46.489
+      ],
       "headingMag": 95,
       "lengthFeet": 12139,
       "tdzeFeet": 2450,
       "ils": {
         "ident": "IGUR",
-        "frequencyMhz": 109.10,
+        "frequencyMhz": 109.1,
         "glideslopeDeg": 3.0,
         "fafFix": "BGC",
         "iafFix": "CGO",
@@ -30,19 +39,25 @@
         "hatFeet": 200,
         "missedHeadingMag": 95,
         "missedAltitudeFeet": 6000,
-        "missedFix": "BCO"
+        "missedFix": "BCO",
+        "outerMarkerNm": 5.3,
+        "middleMarkerNm": 0.6,
+        "category": "CAT II"
       }
     },
     {
       "id": "09L",
       "reciprocal": "27R",
-      "thresholdLatLon": [-23.4260, -46.4850],
+      "thresholdLatLon": [
+        -23.426,
+        -46.485
+      ],
       "headingMag": 95,
       "lengthFeet": 9843,
       "tdzeFeet": 2461,
       "ils": {
         "ident": "IGRS",
-        "frequencyMhz": 110.70,
+        "frequencyMhz": 110.7,
         "glideslopeDeg": 3.0,
         "fafFix": "BGC",
         "iafFix": "CGO",
@@ -50,74 +65,242 @@
         "hatFeet": 200,
         "missedHeadingMag": 95,
         "missedAltitudeFeet": 6000,
-        "missedFix": "BCO"
+        "missedFix": "BCO",
+        "outerMarkerNm": 5.3,
+        "middleMarkerNm": 0.6,
+        "category": "CAT II"
       }
     },
     {
       "id": "27L",
       "reciprocal": "09R",
-      "thresholdLatLon": [-23.4380, -46.4530],
+      "thresholdLatLon": [
+        -23.438,
+        -46.453
+      ],
       "headingMag": 275,
       "lengthFeet": 12139,
       "tdzeFeet": 2445,
-      "ils": null
+      "ils": {
+        "ident": "IGUL",
+        "frequencyMhz": 111.1,
+        "glideslopeDeg": 3.0,
+        "fafFix": "BCO",
+        "iafFix": "CGO",
+        "daFeet": 2670,
+        "hatFeet": 200,
+        "missedHeadingMag": 274,
+        "missedAltitudeFeet": 6000,
+        "missedFix": "GRU",
+        "outerMarkerNm": 5.2,
+        "middleMarkerNm": 0.6,
+        "category": "CAT I"
+      }
     },
     {
       "id": "27R",
       "reciprocal": "09L",
-      "thresholdLatLon": [-23.4240, -46.4490],
+      "thresholdLatLon": [
+        -23.424,
+        -46.449
+      ],
       "headingMag": 275,
       "lengthFeet": 9843,
       "tdzeFeet": 2445,
-      "ils": null
+      "ils": {
+        "ident": "IGRN",
+        "frequencyMhz": 109.9,
+        "glideslopeDeg": 3.0,
+        "fafFix": "BCO",
+        "iafFix": "CGO",
+        "daFeet": 2665,
+        "hatFeet": 200,
+        "missedHeadingMag": 274,
+        "missedAltitudeFeet": 6000,
+        "missedFix": "GRU",
+        "outerMarkerNm": 5.2,
+        "middleMarkerNm": 0.6,
+        "category": "CAT I"
+      }
     }
   ],
   "configurations": [
     {
       "name": "Operación 09 (Lleg 09R/09L · Sal 09L/09R)",
-      "arrivals": ["09R", "09L"],
-      "departures": ["09L", "09R"],
+      "arrivals": [
+        "09R",
+        "09L"
+      ],
+      "departures": [
+        "09L",
+        "09R"
+      ],
       "preferredWindHeadingMag": 95
     },
     {
       "name": "Operación 27 (Lleg 27L/27R · Sal 27R/27L)",
-      "arrivals": ["27L", "27R"],
-      "departures": ["27R", "27L"],
+      "arrivals": [
+        "27L",
+        "27R"
+      ],
+      "departures": [
+        "27R",
+        "27L"
+      ],
       "preferredWindHeadingMag": 275
     }
   ],
   "msaSectors": [
-    { "fromBearing": 0, "toBearing": 180, "minAltitudeFeet": 6100 },
-    { "fromBearing": 180, "toBearing": 360, "minAltitudeFeet": 5700 }
+    {
+      "fromBearing": 0,
+      "toBearing": 180,
+      "minAltitudeFeet": 6100
+    },
+    {
+      "fromBearing": 180,
+      "toBearing": 360,
+      "minAltitudeFeet": 5700
+    }
   ],
   "fixes": [
-    { "id": "GRU", "kind": "Vor", "latLon": [-23.4356, -46.4731], "frequency": "116.0" },
-    { "id": "CGO", "kind": "Vor", "latLon": [-23.6275, -46.6547], "frequency": "116.9" },
-    { "id": "BCO", "kind": "Vor", "latLon": [-23.2200, -46.1900], "frequency": "112.8" },
-    { "id": "BGC", "kind": "Fix", "latLon": [-23.4300, -46.6600] },
-    { "id": "VUREP", "kind": "Fix", "latLon": [-23.1200, -46.7800] },
-    { "id": "UKBEP", "kind": "Fix", "latLon": [-23.7800, -46.2200] },
-    { "id": "EGIMI", "kind": "Fix", "latLon": [-23.4100, -46.1000] }
+    {
+      "id": "GRU",
+      "kind": "VorDme",
+      "latLon": [
+        -23.4356,
+        -46.4731
+      ],
+      "frequency": "116.0",
+      "name": "Guarulhos VOR/DME"
+    },
+    {
+      "id": "CGO",
+      "kind": "VorDme",
+      "latLon": [
+        -23.6275,
+        -46.6547
+      ],
+      "frequency": "116.9",
+      "name": "Congonhas VOR/DME"
+    },
+    {
+      "id": "BCO",
+      "kind": "VorDme",
+      "latLon": [
+        -23.22,
+        -46.19
+      ],
+      "frequency": "112.8",
+      "name": "Bonsucesso VOR/DME"
+    },
+    {
+      "id": "BGC",
+      "kind": "Fix",
+      "latLon": [
+        -23.43,
+        -46.66
+      ]
+    },
+    {
+      "id": "VUREP",
+      "kind": "Fix",
+      "latLon": [
+        -23.12,
+        -46.78
+      ]
+    },
+    {
+      "id": "UKBEP",
+      "kind": "Fix",
+      "latLon": [
+        -23.78,
+        -46.22
+      ]
+    },
+    {
+      "id": "EGIMI",
+      "kind": "Fix",
+      "latLon": [
+        -23.41,
+        -46.1
+      ]
+    },
+    {
+      "id": "STN",
+      "kind": "VorDme",
+      "latLon": [
+        -23.495,
+        -46.92
+      ],
+      "frequency": "114.3",
+      "name": "Santana VOR/DME"
+    },
+    {
+      "id": "CPN",
+      "kind": "VorDme",
+      "latLon": [
+        -23.16,
+        -46.79
+      ],
+      "frequency": "112.0",
+      "name": "Campinas VOR/DME"
+    }
   ],
   "stars": [
     {
       "id": "VURE1A",
       "name": "VUREP 1A ARRIVAL",
-      "runways": ["09R", "09L"],
+      "runways": [
+        "09R",
+        "09L"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "VUREP", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 11000, "maxSpeedKnots": 240 },
-        { "legType": "TF", "fixId": "BGC", "altitudeConstraint": "At", "altitudeFeet": 5500, "maxSpeedKnots": 190 },
-        { "legType": "VM", "headingMag": 95 }
+        {
+          "legType": "IF",
+          "fixId": "VUREP",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 11000,
+          "maxSpeedKnots": 240
+        },
+        {
+          "legType": "TF",
+          "fixId": "BGC",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 5500,
+          "maxSpeedKnots": 190
+        },
+        {
+          "legType": "VM",
+          "headingMag": 95
+        }
       ]
     },
     {
       "id": "UKBE1A",
       "name": "UKBEP 1A ARRIVAL",
-      "runways": ["27L", "27R"],
+      "runways": [
+        "27L",
+        "27R"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "UKBEP", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 10000, "maxSpeedKnots": 240 },
-        { "legType": "TF", "fixId": "EGIMI", "altitudeConstraint": "At", "altitudeFeet": 5500, "maxSpeedKnots": 190 },
-        { "legType": "VM", "headingMag": 275 }
+        {
+          "legType": "IF",
+          "fixId": "UKBEP",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 10000,
+          "maxSpeedKnots": 240
+        },
+        {
+          "legType": "TF",
+          "fixId": "EGIMI",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 5500,
+          "maxSpeedKnots": 190
+        },
+        {
+          "legType": "VM",
+          "headingMag": 275
+        }
       ]
     }
   ],
@@ -125,10 +308,25 @@
     {
       "id": "BCO1A",
       "name": "BCO 1A DEPARTURE",
-      "runways": ["09L", "09R", "27R", "27L"],
+      "runways": [
+        "09L",
+        "09R",
+        "27R",
+        "27L"
+      ],
       "legs": [
-        { "legType": "VA", "headingMag": 95, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 4200 },
-        { "legType": "TF", "fixId": "BCO", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 9000 }
+        {
+          "legType": "VA",
+          "headingMag": 95,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 4200
+        },
+        {
+          "legType": "TF",
+          "fixId": "BCO",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 9000
+        }
       ]
     }
   ],
@@ -136,11 +334,33 @@
     {
       "id": "ILS09R",
       "name": "ILS RWY 09R (IGUR 109.10)",
-      "runways": ["09R", "09L"],
+      "runways": [
+        "09R",
+        "09L"
+      ],
       "legs": [
-        { "legType": "IF", "fixId": "CGO", "altitudeConstraint": "AtOrAbove", "altitudeFeet": 6500, "maxSpeedKnots": 210 },
-        { "legType": "TF", "fixId": "BGC", "altitudeConstraint": "At", "altitudeFeet": 4800, "maxSpeedKnots": 180 },
-        { "legType": "CF", "fixId": "GRU", "headingMag": 95, "altitudeConstraint": "AtOrAbove", "altitudeFeet": 2650, "maxSpeedKnots": 160 }
+        {
+          "legType": "IF",
+          "fixId": "CGO",
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 6500,
+          "maxSpeedKnots": 210
+        },
+        {
+          "legType": "TF",
+          "fixId": "BGC",
+          "altitudeConstraint": "At",
+          "altitudeFeet": 4800,
+          "maxSpeedKnots": 180
+        },
+        {
+          "legType": "CF",
+          "fixId": "GRU",
+          "headingMag": 95,
+          "altitudeConstraint": "AtOrAbove",
+          "altitudeFeet": 2650,
+          "maxSpeedKnots": 160
+        }
       ]
     }
   ],
@@ -152,7 +372,10 @@
       "floorFeet": 0,
       "ceilingFeet": 6000,
       "active": true,
-      "center": [-23.6261, -46.6564],
+      "center": [
+        -23.6261,
+        -46.6564
+      ],
       "radiusNm": 4.2
     },
     {
@@ -163,10 +386,22 @@
       "ceilingFeet": 5000,
       "active": true,
       "polygon": [
-        [-23.38, -46.68],
-        [-23.38, -46.52],
-        [-23.45, -46.52],
-        [-23.45, -46.68]
+        [
+          -23.38,
+          -46.68
+        ],
+        [
+          -23.38,
+          -46.52
+        ],
+        [
+          -23.45,
+          -46.52
+        ],
+        [
+          -23.45,
+          -46.68
+        ]
       ]
     }
   ],
@@ -174,10 +409,73 @@
     "coastlines": [],
     "terrainContours": [
       [
-        [-23.35, -46.80],
-        [-23.36, -46.45],
-        [-23.30, -46.15]
+        [
+          -23.35,
+          -46.8
+        ],
+        [
+          -23.36,
+          -46.45
+        ],
+        [
+          -23.3,
+          -46.15
+        ]
       ]
     ]
-  }
+  },
+  "nearbyAirspaces": [
+    {
+      "id": "SBGR-CTR",
+      "name": "CTR Guarulhos",
+      "kind": "Ctr",
+      "floorFeet": 2459,
+      "ceilingFeet": 6500,
+      "center": [
+        -23.4356,
+        -46.4731
+      ],
+      "radiusNm": 10.0,
+      "frequency": "118.4"
+    },
+    {
+      "id": "SP-TMA",
+      "name": "TMA São Paulo",
+      "kind": "Tma",
+      "floorFeet": 4500,
+      "ceilingFeet": 24500,
+      "center": [
+        -23.51,
+        -46.58
+      ],
+      "radiusNm": 28.0,
+      "frequency": "120.4"
+    },
+    {
+      "id": "SBSP-ADJ",
+      "name": "Congonhas (SBSP)",
+      "kind": "AdjacentAirport",
+      "floorFeet": 2631,
+      "ceilingFeet": 6000,
+      "center": [
+        -23.6267,
+        -46.6558
+      ],
+      "radiusNm": 6.0,
+      "frequency": "118.05"
+    },
+    {
+      "id": "SBKP-ADJ",
+      "name": "Corredor Campo de Marte / SBKP",
+      "kind": "AdjacentAirport",
+      "floorFeet": 2369,
+      "ceilingFeet": 5000,
+      "center": [
+        -23.5091,
+        -46.6378
+      ],
+      "radiusNm": 4.2,
+      "frequency": "118.7"
+    }
+  ]
 }
