@@ -79,7 +79,10 @@ public static class HubCatalog
             "airline-tycoon-icon.svg", "AirlineTycoon-Linux.x86_64", "AirlineTycoon-Windows.exe", "AirlineTycoon", "airline_tycoon_settings.cfg"),
         new HubGameEntry("carrier-ops", "CARRIER-OPS", "Carrier Ops — Portaaviones", "1.0.0", GameCategory.Simulacion,
             "Cubierta de vuelo, radar CATCC, LSO La Bola, CIC, catapultas vapor/EMALS, CASE I/III y defensa SAM.",
-            "carrier-ops-icon.svg", "CarrierOps-Linux.x86_64", "CarrierOps-Windows.exe", "CarrierOps", "carrier_ops_settings.cfg")
+            "carrier-ops-icon.svg", "CarrierOps-Linux.x86_64", "CarrierOps-Windows.exe", "CarrierOps", "carrier_ops_settings.cfg"),
+        new HubGameEntry("dune-2000", "DUNE-2000", "Dune 2000 — Guerra por la Especia", "1.0.0", GameCategory.Simulacion,
+            "RTS clásico: Atreides/Harkonnen/Ordos, 20 mapas grandes, losas, energía, Carryalls, gusano Shai-Hulud y campaña.",
+            "dune-2000-icon.svg", "Dune2000-Linux.x86_64", "Dune2000-Windows.exe", "Dune2000", "dune_2000_settings.cfg")
     };
 
     public static string CategoryLabel(GameCategory cat) => cat switch

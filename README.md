@@ -1,17 +1,18 @@
 # AI-Games — Serie v1.0.0
 
-Colección de **18 juegos de escritorio** + **AI-Games Hub** estandarizados en versión **1.0.0** sobre **Godot 4.5 .NET**, **C# / .NET 8** y **xUnit**, con instaladores nativos para **Linux (`.deb`)** y **Windows 11 (`.zip` / Inno Setup `.exe`)**, accesibilidad para baja visión (zoom global `100%–200%`, 3 paletas incluyendo alto contraste), audio procedural y guía integrada (`F1`).
+Colección de **19 juegos de escritorio** + **AI-Games Hub** estandarizados en versión **1.0.0** sobre **Godot 4.5 .NET**, **C# / .NET 8** y **xUnit**, con instaladores nativos para **Linux (`.deb`)** y **Windows 11 (`.zip` / Inno Setup `.exe`)**, accesibilidad para baja visión (zoom global `100%–200%`, 3 paletas incluyendo alto contraste), audio procedural y guía integrada (`F1`).
 
 ## Lanzador Gráfico
 
-- **[AI-Games Hub](AI-GAMES-HUB/README.md)** (`1.0.0`) — Lanzador de escritorio con filtros, búsqueda e iconos SVG para los 18 juegos (`./AI-GAMES-HUB/scripts/build.sh all`).
+- **[AI-Games Hub](AI-GAMES-HUB/README.md)** (`1.0.0`) — Lanzador de escritorio con filtros, búsqueda e iconos SVG para los 19 juegos (`./AI-GAMES-HUB/scripts/build.sh all`).
 
-## Juegos incluidos (18)
+## Juegos incluidos (19)
 
 | Juego | Versión | Contenido destacado | Compilar / Probar | Instaladores | Créditos |
 |---|---|---|---|---|---|
 | **[ATC](ATC/README.md)** | `1.0.0` | Radar militar PPI, 13 aeropuertos reales, VOR/ILS, handoffs `CON/HO`, autocompletado `Tab`, consola texto | `./ATC/scripts/build.sh all` | `atc_1.0.0_amd64.deb` · `ATC-Windows-1.0.0-x64.zip` | [CREDITS](ATC/CREDITS.md) |
-| **[Carrier Ops](CARRIER-OPS/README.md)** | `1.0.0` | Portaaviones: Cubierta, Radar CATCC, LSO La Bola, CIC, vapor/EMALS, CASE I/III, SAM/CIWS | `./CARRIER-OPS/scripts/build.sh all` | `carrier-ops_1.0.0_amd64.deb` · `CarrierOps-Windows-1.0.0-x64.zip` | [CREDITS](CARRIER-OPS/CREDITS.md) |
+| **[Carrier Ops](CARRIER-OPS/README.md)** | `1.0.0` | Portaaviones: Cubierta, Radar CATCC, LSO La Bola, CIC, 5 portaaviones, 13 aeronaves, campaña | `./CARRIER-OPS/scripts/build.sh all` | `carrier-ops_1.0.0_amd64.deb` · `CarrierOps-Windows-1.0.0-x64.zip` | [CREDITS](CARRIER-OPS/CREDITS.md) |
+| **[Dune 2000](DUNE-2000/README.md)** | `1.0.0` | RTS clásico: Atreides/Harkonnen/Ordos, 20 mapas grandes (`80×60`–`104×76`), losas, Carryalls, gusano Shai-Hulud y campaña | `./DUNE-2000/scripts/build.sh all` | `dune-2000_1.0.0_amd64.deb` · `Dune2000-Windows-1.0.0-x64.zip` | [CREDITS](DUNE-2000/CREDITS.md) |
 | **[Skyline CEO](AIRLINE-TYCOON/README.md)** | `1.0.0` | Gestión global de aerolíneas: 50 aeropuertos, 14 modelos, leasing, Jet-A1 hedge, 4 rivales IA, guardado JSON | `./AIRLINE-TYCOON/scripts/build.sh all` | `airline-tycoon_1.0.0_amd64.deb` · `AirlineTycoon-Windows-1.0.0-x64.zip` | [CREDITS](AIRLINE-TYCOON/CREDITS.md) |
 | **[ASTEROIDES](ASTEROIDES/README.md)** | `1.0.0` | Física real 0G, 4 direcciones + `Espacio`, fragmentación multi-tamaño, oleadas | `./ASTEROIDES/scripts/build.sh all` | `asteroides_1.0.0_amd64.deb` · `Asteroides-Windows-1.0.0-x64.zip` | [CREDITS](ASTEROIDES/CREDITS.md) |
 | **[BrickBreaker](BRICKBREAKER/README.md)** | `1.0.0` | 20 niveles, rebote ±65° + *English*, 5 tipos de ladrillo, 7 cápsulas (`M/L/C/W/S/F/E`) | `./BRICKBREAKER/scripts/build.sh all` | `brickbreaker_1.0.0_amd64.deb` · `BrickBreaker-Windows-1.0.0-x64.zip` | [CREDITS](BRICKBREAKER/CREDITS.md) |
@@ -38,7 +39,7 @@ Colección de **18 juegos de escritorio** + **AI-Games Hub** estandarizados en v
 
 ## Lanzador en Linux
 
-Desde la raíz del repositorio puedes iniciar **AI-Games Hub** o cualquiera de los 18 juegos nativos con:
+Desde la raíz del repositorio puedes iniciar **AI-Games Hub** o cualquiera de los 19 juegos nativos con:
 
 ```bash
 ./lanzar-linux.sh

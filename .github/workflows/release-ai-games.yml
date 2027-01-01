@@ -24,6 +24,8 @@ jobs:
             slug: atc
           - dir: CARRIER-OPS
             slug: carrier-ops
+          - dir: DUNE-2000
+            slug: dune-2000
           - dir: ASTEROIDES
             slug: asteroides
           - dir: BRICKBREAKER
@@ -104,6 +106,11 @@ jobs:
             bin: CarrierOps
             slug: carrier-ops
             iss: carrier-ops-setup.iss
+          - dir: DUNE-2000
+            sln: Dune2000.sln
+            bin: Dune2000
+            slug: dune-2000
+            iss: dune-2000-setup.iss
           - dir: ASTEROIDES
             sln: Asteroides.sln
             bin: Asteroides

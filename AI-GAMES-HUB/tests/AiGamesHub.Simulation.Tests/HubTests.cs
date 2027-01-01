@@ -5,20 +5,20 @@ namespace AiGamesHub.Simulation.Tests;
 public sealed class HubTests
 {
     [Fact]
-    public void Catalog_ContainsAllEighteenGamesWithUniqueSlugs()
+    public void Catalog_ContainsAllNineteenGamesWithUniqueSlugs()
     {
-        Assert.Equal(18, HubCatalog.Games.Count);
-        Assert.Equal(18, HubCatalog.Games.Select(g => g.Slug).Distinct().Count());
+        Assert.Equal(19, HubCatalog.Games.Count);
+        Assert.Equal(19, HubCatalog.Games.Select(g => g.Slug).Distinct().Count());
     }
 
     [Fact]
     public void Filter_ByCategoryReturnsExpectedGroups()
     {
-        Assert.Equal(5, HubFilter.Filter(HubCatalog.Games, GameCategory.Simulacion, null).Count);
+        Assert.Equal(6, HubFilter.Filter(HubCatalog.Games, GameCategory.Simulacion, null).Count);
         Assert.Equal(2, HubFilter.Filter(HubCatalog.Games, GameCategory.Carreras, null).Count);
         Assert.Equal(3, HubFilter.Filter(HubCatalog.Games, GameCategory.Puzzle, null).Count);
         Assert.Equal(8, HubFilter.Filter(HubCatalog.Games, GameCategory.Arcade, null).Count);
-        Assert.Equal(18, HubFilter.Filter(HubCatalog.Games, GameCategory.Todos, null).Count);
+        Assert.Equal(19, HubFilter.Filter(HubCatalog.Games, GameCategory.Todos, null).Count);
     }
 
     [Fact]

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1E100A"/>
+      <stop offset="48%" stop-color="#6B2B14"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="60%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+    <linearGradient id="dune1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#92400E"/>
+    </linearGradient>
+    <linearGradient id="dune2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#B45309"/>
+      <stop offset="100%" stop-color="#451A03"/>
+    </linearGradient>
+    <radialGradient id="spice" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="45%" stop-color="#F97316"/>
+      <stop offset="100%" stop-color="#9A3412" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="44" fill="url(#sky)" stroke="#F59E0B" stroke-width="5"/>
+  <!-- Twin suns / Arrakis moon -->
+  <circle cx="128" cy="96" r="50" fill="url(#sun)" opacity="0.92"/>
+  <circle cx="174" cy="60" r="14" fill="#FDE68A" opacity="0.85"/>
+  <!-- Distant cliff plateau -->
+  <path d="M18 148 L52 126 L86 128 L108 148 Z" fill="#3B1A0B" opacity="0.88"/>
+  <path d="M168 148 L194 124 L224 126 L240 148 Z" fill="#3B1A0B" opacity="0.88"/>
+  <!-- Dunes -->
+  <path d="M8 168 Q68 130 132 162 T248 154 L248 248 L8 248 Z" fill="url(#dune1)"/>
+  <path d="M8 196 Q84 162 152 194 T248 182 L248 248 L8 248 Z" fill="url(#dune2)"/>
+  <!-- Spice glow & star emblem -->
+  <ellipse cx="128" cy="204" rx="58" ry="18" fill="url(#spice)"/>
+  <!-- Stylized sandworm arc emerging -->
+  <path d="M104 196 C100 156, 118 118, 128 116 C138 118, 156 156, 152 196" fill="#2A1208" stroke="#D97706" stroke-width="3"/>
+  <circle cx="128" cy="134" r="16" fill="#120703" stroke="#F59E0B" stroke-width="3"/>
+  <polygon points="128,120 124,132 132,132" fill="#FEF3C7"/>
+  <polygon points="128,148 124,136 132,136" fill="#FEF3C7"/>
+  <polygon points="114,134 126,130 126,138" fill="#FEF3C7"/>
+  <polygon points="142,134 130,130 130,138" fill="#FEF3C7"/>
+  <!-- Outer corner spice crystal star -->
+  <path d="M128 24 L133 38 L148 42 L133 46 L128 60 L123 46 L108 42 L123 38 Z" fill="#FDE68A"/>
+  <!-- Subtle crest ring -->
+  <circle cx="128" cy="128" r="98" fill="none" stroke="#FDE68A" stroke-opacity="0.22" stroke-width="2" stroke-dasharray="10 8"/>
+  <!-- Label band -->
+  <rect x="60" y="206" width="136" height="28" rx="14" fill="#1C0A04" stroke="#F59E0B" stroke-width="2"/>
+  <text x="128" y="226" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" letter-spacing="2" fill="#FDE68A">DUNE 2000</text>
+</svg>
