@@ -11,6 +11,7 @@ namespace Atc.GodotUi;
 public partial class RadarCanvas : Control
 {
     private readonly ColorRect _sweepRect = new();
+    private readonly List<(Flight Flight, Rect2 Rect)> _dataBlockHitRects = new();
     private ShaderMaterial? _sweepMaterial;
 
     private AtcSession? _session;
@@ -325,6 +326,7 @@ public partial class RadarCanvas : Control
                         {
                             _selected = hit;
                             _contextFlight = hit;
+                            QueueRedraw();
                             FlightSelected?.Invoke(hit);
                             _contextMenu.SetItemDisabled(_contextMenu.GetItemIndex(9), !_session.HasPendingReadbackError(hit));
                             var screenPt = GetScreenPosition() + mb.Position;
@@ -352,6 +354,7 @@ public partial class RadarCanvas : Control
                     if (hit != null)
                     {
                         _selected = hit;
+                        QueueRedraw();
                         FlightSelected?.Invoke(hit);
                         _isVectorDragging = true;
                         _dragMousePos = mb.Position;
@@ -885,6 +888,7 @@ public partial class RadarCanvas : Control
 
     private void DrawFlights(Font font)
     {
+        _dataBlockHitRects.Clear();
         if (_session == null)
         {
             return;
@@ -1149,6 +1153,7 @@ public partial class RadarCanvas : Control
 
         var rect = new Rect2(pt + chosen, boxSize);
         usedRects.Add(rect);
+        _dataBlockHitRects.Add((flight, rect));
 
         // Leader line
         var anchor = rect.Position + new GodotVec2(chosen.X >= 0 ? 0 : boxSize.X, boxSize.Y * 0.5f);
@@ -1241,7 +1246,7 @@ public partial class RadarCanvas : Control
         }
 
         Flight? nearest = null;
-        float best = 24f;
+        float best = 30f;
         foreach (var flight in _session.Flights)
         {
             if (!flight.IsActive)
@@ -1255,7 +1260,20 @@ public partial class RadarCanvas : Control
                 nearest = flight;
             }
         }
-        return nearest;
+        if (nearest != null)
+        {
+            return nearest;
+        }
+
+        for (int i = _dataBlockHitRects.Count - 1; i >= 0; i--)
+        {
+            var (flight, rect) = _dataBlockHitRects[i];
+            if (flight.IsActive && rect.Grow(4f).HasPoint(screenPos))
+            {
+                return flight;
+            }
+        }
+        return null;
     }
 
     private GodotVec2 ScopeCenter() => Size * 0.5f + _panOffset;

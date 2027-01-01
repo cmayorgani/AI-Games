@@ -3,7 +3,7 @@
 **Serie:** AI-Games Series (`v1.0.0`)  
 **Autor:** Carlos Mayorga Hernández ([@cmayorgani](https://github.com/cmayorgani))  
 **Repositorio:** [github.com/cmayorgani/AI-Games](https://github.com/cmayorgani/AI-Games)  
-**Licencia:** MIT — Copyright (c) 2026 Carlos Mayorga Hernández — AI-Games Series (MIT)
+**Licencia:** GNU GPL-3.0 — Copyright (c) 2026 Carlos Mayorga Hernández — AI-Games Series (GPL-3.0)
 
 ## Herramientas y stack
 

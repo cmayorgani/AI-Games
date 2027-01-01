@@ -78,31 +78,31 @@ public partial class Main : Control
         _topStatus.AddThemeFontSizeOverride("font_size", 13);
         topBar.AddChild(_topStatus);
 
-        var zoomOutBtn = new Button { Text = "A-", TooltipText = "Reducir zoom (Ctrl+-)" };
+        var zoomOutBtn = new Button { Text = "A-", TooltipText = "Reducir zoom (Ctrl+-)", FocusMode = FocusModeEnum.None };
         zoomOutBtn.Pressed += () => StepUiScale(-0.25f);
         topBar.AddChild(zoomOutBtn);
 
-        _zoomCycleBtn = new Button { Text = "Zoom 100%", TooltipText = "Cambiar zoom global (100%–200%)" };
+        _zoomCycleBtn = new Button { Text = "Zoom 100%", TooltipText = "Cambiar zoom global (100%–200%)", FocusMode = FocusModeEnum.None };
         _zoomCycleBtn.Pressed += CycleUiScale;
         topBar.AddChild(_zoomCycleBtn);
 
-        var zoomInBtn = new Button { Text = "A+", TooltipText = "Aumentar zoom (Ctrl++)" };
+        var zoomInBtn = new Button { Text = "A+", TooltipText = "Aumentar zoom (Ctrl++)", FocusMode = FocusModeEnum.None };
         zoomInBtn.Pressed += () => StepUiScale(0.25f);
         topBar.AddChild(zoomInBtn);
 
-        _aiOverlayBtn = new Button { Text = "IA Overlay (T)", TooltipText = "Mostrar u ocultar objetivos de IA en vivo" };
+        _aiOverlayBtn = new Button { Text = "IA Overlay (T)", TooltipText = "Mostrar u ocultar objetivos de IA en vivo", FocusMode = FocusModeEnum.None };
         _aiOverlayBtn.Pressed += () => ToggleAiTargets(!_settings.ShowAiTargets);
         topBar.AddChild(_aiOverlayBtn);
 
-        var pauseBtn = new Button { Text = "Pausa", TooltipText = "Pausar partida (P / Esc)" };
+        var pauseBtn = new Button { Text = "Pausa", TooltipText = "Pausar partida (P / Esc)", FocusMode = FocusModeEnum.None };
         pauseBtn.Pressed += OpenPauseSettings;
         topBar.AddChild(pauseBtn);
 
-        var helpBtn = new Button { Text = "Instrucciones (?)", TooltipText = "Guía e IA de fantasmas (F1)" };
+        var helpBtn = new Button { Text = "Instrucciones (?)", TooltipText = "Guía e IA de fantasmas (F1)", FocusMode = FocusModeEnum.None };
         helpBtn.Pressed += ToggleInstructions;
         topBar.AddChild(helpBtn);
 
-        var settingsBtn = new Button { Text = "Ajustes", TooltipText = "Opciones visuales y audio" };
+        var settingsBtn = new Button { Text = "Ajustes", TooltipText = "Opciones visuales y audio", FocusMode = FocusModeEnum.None };
         settingsBtn.Pressed += OpenPauseSettings;
         topBar.AddChild(settingsBtn);
 
@@ -114,6 +114,7 @@ public partial class Main : Control
     {
         if (!_overlays.HasActiveOverlay && !_paused)
         {
+            PollHeldDirection();
             _session.Step(delta);
             DrainAudio();
 
@@ -139,6 +140,65 @@ public partial class Main : Control
         {
             _hudRefreshTimer = 0.0;
             UpdateTopBar();
+        }
+    }
+
+    public override void _Input(InputEvent @event)
+    {
+        if (_overlays.HasActiveOverlay || _paused)
+        {
+            return;
+        }
+
+        if (@event is not InputEventKey key || !key.Pressed || key.Echo || key.CtrlPressed)
+        {
+            return;
+        }
+
+        Direction? dir = KeyToDirection(key.Keycode) ?? KeyToDirection(key.PhysicalKeycode);
+
+        if (dir.HasValue)
+        {
+            _session.SetDesiredDirection(dir.Value);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
+        if (key.Keycode is Key.Space or Key.Enter or Key.KpEnter && _session.Phase == SessionPhase.Ready)
+        {
+            _session.StartPlaying();
+            GetViewport().SetInputAsHandled();
+        }
+    }
+
+    private static Direction? KeyToDirection(Key k) => k switch
+    {
+        Key.Up or Key.W or Key.Kp8 => Direction.Up,
+        Key.Down or Key.S or Key.Kp2 => Direction.Down,
+        Key.Left or Key.A or Key.Kp4 => Direction.Left,
+        Key.Right or Key.D or Key.Kp6 => Direction.Right,
+        _ => null
+    };
+
+    private static bool Held(Key k) => Input.IsKeyPressed(k) || Input.IsPhysicalKeyPressed(k);
+
+    private void PollHeldDirection()
+    {
+        bool up = Held(Key.Up) || Held(Key.W) || Held(Key.Kp8);
+        bool down = Held(Key.Down) || Held(Key.S) || Held(Key.Kp2);
+        bool left = Held(Key.Left) || Held(Key.A) || Held(Key.Kp4);
+        bool right = Held(Key.Right) || Held(Key.D) || Held(Key.Kp6);
+
+        int count = (up ? 1 : 0) + (down ? 1 : 0) + (left ? 1 : 0) + (right ? 1 : 0);
+        if (count != 1)
+        {
+            return;
+        }
+
+        Direction heldDir = up ? Direction.Up : down ? Direction.Down : left ? Direction.Left : Direction.Right;
+        if (_session.Phase == SessionPhase.Ready || (_session.Player.BufferedDir == null && heldDir != _session.Player.Dir))
+        {
+            _session.SetDesiredDirection(heldDir);
         }
     }
 
@@ -236,22 +296,6 @@ public partial class Main : Control
         {
             return;
         }
-
-        // Direcciones con Flechas o WASD (con input buffering en PacManSession)
-        Direction? dir = key.Keycode switch
-        {
-            Key.Up or Key.W => Direction.Up,
-            Key.Down or Key.S => Direction.Down,
-            Key.Left or Key.A => Direction.Left,
-            Key.Right or Key.D => Direction.Right,
-            _ => null
-        };
-
-        if (dir.HasValue)
-        {
-            _session.SetDesiredDirection(dir.Value);
-            GetViewport().SetInputAsHandled();
-        }
     }
 
     private void DrainAudio()
@@ -344,6 +388,7 @@ public partial class Main : Control
     {
         _summaryShown = false;
         _paused = false;
+        GetViewport()?.GuiReleaseFocus();
         _session.Restart(_settings.LastMazeId);
         _mazeCanvas.BindSession(_session);
         _audio.PlaySelect();
@@ -374,6 +419,7 @@ public partial class Main : Control
             {
                 _paused = false;
                 _summaryShown = false;
+                GetViewport()?.GuiReleaseFocus();
                 _session.Restart(_settings.LastMazeId);
                 _mazeCanvas.BindSession(_session);
                 _audio.PlaySelect();
@@ -412,7 +458,11 @@ public partial class Main : Control
                 _audio.Muted = muted;
             },
             onUiScaleChanged: scale => ApplyUiScale(scale, save: true),
-            onResume: () => _paused = false,
+            onResume: () =>
+            {
+                _paused = false;
+                GetViewport()?.GuiReleaseFocus();
+            },
             onRestart: DoRestart,
             onMainMenu: ShowMainMenu);
     }

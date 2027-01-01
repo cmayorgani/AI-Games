@@ -118,6 +118,16 @@ public static class WorldCatalog
     public static AircraftModelSpec? FindModel(string? code) =>
         AircraftModels.FirstOrDefault(m => string.Equals(m.Code, code, StringComparison.OrdinalIgnoreCase));
 
+    public static (string Label, int Level) GetScenarioDifficulty(ScenarioSpec sc) => sc.Id switch
+    {
+        "rescate" => ("Extrema", 4),
+        "petroleo" => ("Difícil", 3),
+        "atlantico" => ("Difícil", 3),
+        "carga" => ("Media", 2),
+        "lowcost" => ("Media", 2),
+        _ => ("Fácil", 1)
+    };
+
     public static double HaversineKm(WorldAirport a, WorldAirport b)
     {
         const double R = 6371.0;

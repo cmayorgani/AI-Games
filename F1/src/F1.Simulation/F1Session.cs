@@ -844,6 +844,10 @@ public sealed class F1Session
                     if (impactSpeed > 6.0)
                     {
                         double dmg = Math.Clamp((impactSpeed - 6.0) * 0.014, 0.025, 0.22);
+                        a.BodyDamage = Math.Clamp(a.BodyDamage + dmg * 0.5, 0.0, 1.0);
+                        b.BodyDamage = Math.Clamp(b.BodyDamage + dmg * 0.5, 0.0, 1.0);
+                        a.ImpactFlash = 1.0;
+                        b.ImpactFlash = 1.0;
                         bool aNoseHit = Vec2.FromAngle(a.HeadingRad).Dot(normal) > 0.2;
                         bool bNoseHit = Vec2.FromAngle(b.HeadingRad).Dot(-normal) > 0.2;
 
@@ -960,6 +964,28 @@ public sealed class F1Session
         double angleErr = NormalizeAngle(desiredAngle - car.HeadingRad);
         double steer = Math.Clamp(angleErr * 2.35, -1.0, 1.0);
 
+        // Errores ocasionales de la IA (más probables con desgaste, lluvia y poca habilidad)
+        bool inMistake = false;
+        if (LightsOut && Mode != RaceMode.Clasificacion && !car.InPitLane && ElapsedRaceTime > 8.0)
+        {
+            if (car.AiMistakeTimer > 0.0)
+            {
+                car.AiMistakeTimer -= dt;
+                inMistake = true;
+                steer = Math.Clamp(steer + car.AiMistakeSteer, -1.0, 1.0);
+            }
+            else
+            {
+                double skillGap = Math.Clamp(1.08 - car.Profile.PaceSkill, 0.0, 0.3);
+                double chancePerSec = 0.0016 + skillGap * 0.01 + car.AverageWear * 0.00004 + Wetness * 0.004;
+                if (_rng.NextDouble() < chancePerSec * dt)
+                {
+                    car.AiMistakeTimer = 0.5 + _rng.NextDouble() * 0.6;
+                    car.AiMistakeSteer = (_rng.NextDouble() < 0.5 ? -1.0 : 1.0) * (0.35 + _rng.NextDouble() * 0.3);
+                }
+            }
+        }
+
         // Mirar curvatura por delante para calcular velocidad segura en curva
         double maxCurv = 0.0;
         for (int step = 1; step <= 4; step++)
@@ -1001,6 +1027,7 @@ public sealed class F1Session
         }
 
         double throttle = car.SpeedKmh < safeSpeedKmh ? 1.0 : 0.35;
+        if (inMistake) throttle *= 0.4;
         if (Mode != RaceMode.Clasificacion && ElapsedRaceTime < 3.5)
         {
             double ramp = 0.68 + 0.22 * Math.Clamp(ElapsedRaceTime / 3.5, 0.0, 1.0);
@@ -1218,6 +1245,7 @@ public sealed class F1Session
         double freshTemp = TireCatalog.Get(car.Compound).OptimalTempMinC - 2.0;
         car.ResetWheels(freshTemp);
         car.FrontWingHealth = 1.0;
+        car.BodyDamage = 0.0;
         car.PitStops++;
         car.LastPitLap = car.Lap;
         if (car.IsPlayer)

@@ -4,14 +4,18 @@ public enum CarrierClassId
 {
     NimitzCvn68,
     FordCvn78,
-    QueenElizabethR08
+    QueenElizabethR08,
+    CharlesDeGaulleR91,
+    LiaoningCv16
 }
 
 public enum LaunchSystem
 {
     SteamCatobar,
     EmalsCatobar,
-    SkiJumpStovl
+    SkiJumpStovl,
+    SteamCatobarFrench,
+    SkiJumpStobar
 }
 
 public enum AircraftRole
@@ -21,7 +25,14 @@ public enum AircraftRole
     Awacs,
     ElectronicWarfare,
     Tanker,
-    AswHelo
+    AswHelo,
+    StovlStrike,
+    NavalMultirole,
+    StobarFighter,
+    CargoCod,
+    FighterTwin,
+    UtilityHelo,
+    StobarLight
 }
 
 public enum AircraftStatus
@@ -41,7 +52,8 @@ public enum AircraftStatus
 public enum CaseProcedure
 {
     CaseI,
-    CaseIII
+    CaseIII,
+    CaseII
 }
 
 public enum LsoGrade
@@ -51,14 +63,49 @@ public enum LsoGrade
     Fair,
     NoGrade,
     Bolter,
-    WaveOff
+    WaveOff,
+    Cut,
+    RampStrike
+}
+
+public enum Difficulty
+{
+    Cadete,
+    Aviador,
+    Almirante
+}
+
+public enum EmergencyKind
+{
+    None,
+    HydraulicFailure,
+    EngineFire,
+    LowFuel,
+    Damaged
+}
+
+public enum MissionKind
+{
+    General,
+    CombatAirPatrol,
+    Strike,
+    SearchAndRescue,
+    Refueling,
+    AntiSurface
+}
+
+public enum CycleType
+{
+    Launch,
+    Recovery
 }
 
 public enum CarrierGameMode
 {
     Academia,
     Misiones,
-    Sandbox
+    Sandbox,
+    Campana
 }
 
 public enum CarrierAudioEvent
@@ -149,7 +196,15 @@ public sealed record MissionSpec(
     int RequiredThreatKills,
     bool SpawnFireEvent,
     double TimeLimitSeconds,
-    string ObjectiveText);
+    string ObjectiveText,
+    MissionKind Kind = MissionKind.General,
+    int RequiredRefuels = 0,
+    int RequiredStrikeLaunches = 0,
+    int RequiredSubKills = 0,
+    int RequiredSarSorties = 0,
+    double VisibilityNm = 10.0,
+    double CeilingFeet = 5000.0,
+    double StartHour = 8.0);
 
 public sealed record CatapultState(
     int Number,
@@ -171,7 +226,9 @@ public sealed record CarrierAircraft(
     double LineupError,
     double DeckTimerSec,
     LsoGrade? LastGrade,
-    int? CaughtWire);
+    int? CaughtWire,
+    EmergencyKind Emergency = EmergencyKind.None,
+    double EmergencyTimerSec = 0.0);
 
 public sealed record ThreatContact(
     int Id,
@@ -219,7 +276,8 @@ public sealed record CarrierSnapshot(
     IReadOnlyList<string> Log,
     IReadOnlyList<CarrierAudioEvent> AudioEvents,
     string LastLsoCall,
-    string ObjectiveStatus);
+    string ObjectiveStatus,
+    CarrierExtras? Extras = null);
 
 public sealed record CarrierSummary(
     CarrierOutcome Outcome,
@@ -233,4 +291,42 @@ public sealed record CarrierSummary(
     int BoltersCount,
     int ThreatsDestroyed,
     int AircraftLost,
-    int Score);
+    int Score,
+    double LsoAverage = 0.0);
+
+public sealed record WeatherState(double VisibilityNm, double CeilingFeet, int SeaState, bool Night);
+
+public sealed record FlightCycle(int Index, CycleType Type, double StartHour, double EndHour, double CharlieHour);
+
+public sealed record LsoLogEntry(string Callsign, LsoGrade Grade, int? Wire, double GlideslopeError, double LineupError, double AtSeconds);
+
+public sealed record NextActionRecommendation(
+    string Urgency,
+    string ActionKey,
+    string Title,
+    string Detail,
+    string SuggestedView,
+    string Command);
+
+public sealed record CarrierExtras(
+    Difficulty Difficulty,
+    WeatherState Weather,
+    double ClockHours,
+    CaseProcedure RequiredCase,
+    FlightCycle? CurrentCycle,
+    FlightCycle? NextCycle,
+    double DeckRollDeg,
+    int ShipHits,
+    int SubsDestroyed,
+    int Refuels,
+    int OnTimeOps,
+    double LsoAverage,
+    IReadOnlyList<LsoLogEntry> LsoLog,
+    int LastLaunchCatapult = 0,
+    double LastLaunchAgeSec = 999.0,
+    bool JammingActive = false,
+    int StrikeLaunches = 0,
+    int SarSorties = 0,
+    double AswCooldownSec = 0.0,
+    IReadOnlyList<FlightCycle>? Schedule = null,
+    NextActionRecommendation? RecommendedAction = null);

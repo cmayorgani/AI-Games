@@ -131,7 +131,9 @@ public partial class ScreenStackOverlays : Control
         lengthSelect.AddItem("Sprint (3 vueltas)");
         lengthSelect.AddItem("Rápida (5 vueltas)");
         lengthSelect.AddItem("Media (12 vueltas)");
-        lengthSelect.AddItem("Completa (vueltas reales)");
+        lengthSelect.AddItem("Distancia real 100% (vueltas reales)");
+        lengthSelect.AddItem("Larga (25% de la distancia real)");
+        lengthSelect.AddItem("Muy larga (50% de la distancia real)");
         lengthSelect.Select(1);
         card.AddChild(new Label { Text = "Duración de carrera:" });
         card.AddChild(lengthSelect);
@@ -211,7 +213,7 @@ public partial class ScreenStackOverlays : Control
             if (filtered.Count == 0) return;
             var circuit = filtered[Math.Clamp(circuitSelect.Selected, 0, filtered.Count - 1)];
             var mode = (RaceMode)Math.Clamp(modeSelect.Selected, 0, 3);
-            var len = (RaceLengthPreset)Math.Clamp(lengthSelect.Selected, 0, 3);
+            var len = (RaceLengthPreset)Math.Clamp(lengthSelect.Selected, 0, 5);
             var weather = weatherOptions[Math.Clamp(weatherSelect.Selected, 0, weatherOptions.Length - 1)];
             var tire = (TireCompound)Math.Clamp(tireSelect.Selected, 0, 4);
             string driverCode = TeamCatalog.Drivers[Math.Clamp(driverSelect.Selected, 0, TeamCatalog.Drivers.Count - 1)].Code;
@@ -241,12 +243,14 @@ public partial class ScreenStackOverlays : Control
         float currentUiScale,
         bool showRacingLine,
         CameraViewMode cameraMode,
+        bool rotateWithCar,
         bool reducedMotion,
         bool muted,
         Action<F1PaletteId> onPaletteChanged,
         Action<float> onUiScaleChanged,
         Action<bool> onRacingLineChanged,
         Action<CameraViewMode> onCameraModeChanged,
+        Action<bool> onRotateWithCarChanged,
         Action<bool> onReducedMotionChanged,
         Action<bool> onMutedChanged,
         Action onResume,
@@ -266,22 +270,38 @@ public partial class ScreenStackOverlays : Control
         palSelect.AddItem(GameTheme.HighContrast.Name);
         palSelect.Select((int)currentPalette);
         palSelect.ItemSelected += idx => onPaletteChanged((F1PaletteId)(int)idx);
-        card.AddChild(new Label { Text = "Paleta visual:" });
+        card.AddChild(new Label { Text = "Paleta visual:", AutowrapMode = TextServer.AutowrapMode.Word, CustomMinimumSize = new GodotVec2(10, 0) });
         card.AddChild(palSelect);
 
         var lineCheck = new CheckBox { Text = "Mostrar trazada ideal en pista", ButtonPressed = showRacingLine };
         lineCheck.Toggled += pressed => onRacingLineChanged(pressed);
         card.AddChild(lineCheck);
 
+        var camModes = new[]
+        {
+            CameraViewMode.TopDown2DRacing,
+            CameraViewMode.Arcade2D,
+            CameraViewMode.MapaCircuito,
+            CameraViewMode.Arcade3D
+        };
         var camSelect = new OptionButton();
-        camSelect.AddItem("Arcade 3D (Vista trasera tipo OutRun / Monaco GP)");
+        camSelect.AddItem("2D Racing (Cenital UR2D / GeneRally · por defecto)");
         camSelect.AddItem("Arcade 2D (Cenital cercana con monoplazas grandes)");
         camSelect.AddItem("Mapa del Circuito (Panorámica completa)");
-        camSelect.AddItem("2D Racing (Cenital Ultimate Racing 2D / GeneRally)");
-        camSelect.Select((int)cameraMode);
-        camSelect.ItemSelected += idx => onCameraModeChanged((CameraViewMode)(int)idx);
-        card.AddChild(new Label { Text = "Vista de cámara (V):" });
+        camSelect.AddItem("Arcade 3D (Vista trasera tipo OutRun / Monaco GP)");
+        int selCam = Array.IndexOf(camModes, cameraMode);
+        camSelect.Select(selCam >= 0 ? selCam : 0);
+        camSelect.ItemSelected += idx => onCameraModeChanged(camModes[Math.Clamp((int)idx, 0, camModes.Length - 1)]);
+        card.AddChild(new Label { Text = "Vista de cámara (V):", AutowrapMode = TextServer.AutowrapMode.Word, CustomMinimumSize = new GodotVec2(10, 0) });
         card.AddChild(camSelect);
+
+        var rotateCheck = new CheckBox
+        {
+            Text = "Orientación cenital: rotar con el coche (O) — si se desactiva, norte arriba (GeneRally)",
+            ButtonPressed = rotateWithCar
+        };
+        rotateCheck.Toggled += pressed => onRotateWithCarChanged(pressed);
+        card.AddChild(rotateCheck);
 
         var rmCheck = new CheckBox { Text = "Movimiento reducido (detiene animaciones)", ButtonPressed = reducedMotion };
         rmCheck.Toggled += pressed => onReducedMotionChanged(pressed);
@@ -324,24 +344,24 @@ public partial class ScreenStackOverlays : Control
 
     public void ShowInstructions()
     {
-        var (backdrop, card) = CreateModal("INSTRUCCIONES DE PILOTAJE", "Guía rápida de controles, DRS, ERS, neumáticos y boxes");
+        var (backdrop, card) = CreateModal("INSTRUCCIONES DE PILOTAJE", "Guía rápida de controles, vista 2D Racing, DRS, ERS, neumáticos y boxes");
         var text = new Label
         {
             AutowrapMode = TextServer.AutowrapMode.Word,
+            CustomMinimumSize = new GodotVec2(10, 0),
             Text =
-                "• Conducción (1P): ↑↓←→ o WASD (acelerar, frenar y girar).\n" +
-                "• Modo 2 Jugadores Local: P1 con WASD (E/Espacio ERS, F DRS, B BOX, R reincorporar) y P2 con Flechas (Shift Der./Enter ERS, / o Ctrl Der. DRS, M BOX, Retroceso reincorporar). La cámara 2D Racing ajusta zoom y centro automáticamente para encuadrar a ambos.\n" +
-                "• ERS Overtake: Mantener Espacio o E para potencia máxima MGU-K.\n" +
-                "• Mapa ERS: Q cambia entre BUILD (recarga), BALANCED y OVERTAKE.\n" +
-                "• DRS y Rebufo: F activa/desactiva el DRS en zonas verdes (< 1.0 s). Ir detrás de otro coche (< 35 m, < 22°) activa rebufo aerodinámico (estela cian, menor drag y más velocidad punta).\n" +
-                "• Alerón delantero y Boxes: Los golpes fuertes contra muros u otros monoplazas dañan el alerón delantero (leve subviraje). Pulsa B para pedir BOXES (~2.6 s): cambia el compuesto, restaura desgaste al 0% y repara el alerón al 100%. Teclas 1–5 eligen compuesto (1=Blando, 2=Medio, 3=Duro, 4=Intermedio, 5=Lluvia).\n" +
-                "• Contrarreloj (Ghost Lap): Corre en solitario; tu mejor vuelta se graba y se reproduce como coche fantasma translúcido.\n" +
-                "• Clasificación a 1 vuelta (Qualy): Calcula la parrilla inicial de 20 coches según tu vuelta y tiempos simulados de la IA.\n" +
-                "• Neumáticos y lluvia: Blando (S) agarra más en seco pero desgasta más rápido; Medio (M) equilibra; Duro (H) dura más. En lluvia monta Intermedio (4) o Lluvia (5).\n" +
-                "• Campeonato (24 GP): Puntuación oficial F1 (25, 18, 15, 12, 10, 8, 6, 4, 2, 1) para Pilotos (20) y Constructores (10). El progreso se guarda automáticamente.\n" +
-                "• Cámara: V cicla entre Arcade 3D, 2D Racing (cenital estilo UR2D/GeneRally con look-ahead y marcas de neumático), Arcade 2D y Mapa del Circuito. Rueda del ratón hace zoom en vistas 2D, doble clic restablece.\n" +
-                "• Reincorporación: R devuelve el monoplaza al centro de la trazada.\n" +
-                "• Accesibilidad: Ctrl++ / Ctrl+- / Ctrl+0 ajustan el zoom global de interfaz (100%–200%). F1 abre o cierra estas instrucciones. P o Esc abren Pausa.\n\n" +
+                "• Conducción (1P): ↑↓←→ o WASD (acelerar, frenar y girar). Física a paso fijo independiente del framerate.\n" +
+                "• Vista cenital 2D Racing (por defecto): estilo Ultimate Racing 2D / GeneRally con zoom dinámico según la velocidad, asfalto texturizado, pianos rojo/blanco, grava, césped, barreras de neumáticos, tribunas, parrilla pintada y garajes por escudería.\n" +
+                "• Orientación de cámara (O): alterna entre fija (norte arriba, estilo GeneRally) o rotada con el monoplaza. Tecla V cicla entre 2D Racing, Arcade 2D, Mapa del Circuito y Arcade 3D.\n" +
+                "• Superficies y recuperación: asfalto y pit ofrecen agarre óptimo; pianos algo menor; grava y césped frenan y sueltan polvo. Si sales de pista y te quedas atascado, la recuperación suave te devuelve al asfalto (también manual con R).\n" +
+                "• Modo 2 Jugadores Local: P1 con WASD (E/Espacio ERS, F DRS, B BOX, R reincorporar) y P2 con Flechas (Enter ERS, / DRS, M BOX, Retroceso reincorporar). La cámara 2D Racing ajusta zoom y centro automáticamente para encuadrar a ambos.\n" +
+                "• ERS Overtake: Mantener Espacio o E para potencia máxima MGU-K. Q cambia entre BUILD, BALANCED y OVERTAKE.\n" +
+                "• DRS y Rebufo: F activa/desactiva el DRS en zonas verdes (< 1.0 s). Ir detrás de otro coche (< 35 m, < 22°) activa rebufo aerodinámico.\n" +
+                "• Daño y Boxes: Los choques fuertes dañan el alerón delantero y la carrocería (subviraje y menor velocidad punta, chispas y humo). Pulsa B para pedir BOXES (~2.6 s): cambia el compuesto, restaura desgaste al 0% y repara alerón y chasis al 100%. Teclas 1–5 eligen compuesto (1=Blando, 2=Medio, 3=Duro, 4=Intermedio, 5=Lluvia).\n" +
+                "• Carrera larga: Elige Sprint (3v), Rápida (5v), Media (12v), Larga (25%), Muy larga (50%) o Distancia real (100%). La IA gestiona desgaste, paradas y puede cometer errores ocasionales.\n" +
+                "• Contrarreloj (Ghost Lap) y Qualy: graba tu mejor vuelta fantasma en Contrarreloj y clasifica a 1 vuelta para definir la parrilla de 20 coches.\n" +
+                "• Campeonato (24 GP): Puntuación oficial F1 (25–18–15–12–10–8–6–4–2–1) para Pilotos (20) y Constructores (10).\n" +
+                "• Accesibilidad: Ctrl++ / Ctrl+- / Ctrl+0 ajustan el zoom global de interfaz (100%–200%), 3 paletas (incluyendo Alto Contraste). F1 abre o cierra estas instrucciones. P o Esc abren Pausa.\n\n" +
                 "Consejo táctico: En Ciudad de México (2240 m) la menor densidad del aire aumenta la velocidad punta pero reduce carga aerodinámica en curvas."
         };
         text.AddThemeFontSizeOverride("font_size", 13);
@@ -357,14 +377,15 @@ public partial class ScreenStackOverlays : Control
 
     public void ShowCredits()
     {
-        var (backdrop, card) = CreateModal("CRÉDITOS — F1 GRAN PREMIO TÁCTICO", "AI-Games Series · v1.0.0 · Licencia MIT");
+        var (backdrop, card) = CreateModal("CRÉDITOS — F1 GRAN PREMIO TÁCTICO", "AI-Games Series · v1.0.0 · GNU GPL-3.0");
         var text = new Label
         {
             AutowrapMode = TextServer.AutowrapMode.Word,
+            CustomMinimumSize = new GodotVec2(10, 0),
             Text =
                 "Autor: Carlos Mayorga Hernández (@cmayorgani)\n" +
                 "Repositorio: https://github.com/cmayorgani/AI-Games\n" +
-                "Licencia: MIT — Copyright (c) 2026 Carlos Mayorga Hernández — AI-Games Series (MIT)\n\n" +
+                "Licencia: GNU GPL-3.0 — Copyright (c) 2026 Carlos Mayorga Hernández — AI-Games Series (GPL-3.0)\n\n" +
                 "Herramientas: Godot 4.5 .NET · C# .NET 8 · xUnit · Google Antigravity / Google Gemini\n\n" +
                 "Nota: Las 10 escuderías y 20 pilotos se representan con sus colores y dorsales característicos. " +
                 "Los 24 circuitos representan trazados esquemáticos inspirados en datos públicos del calendario."
@@ -627,7 +648,8 @@ public partial class ScreenStackOverlays : Control
         {
             Text = title,
             HorizontalAlignment = HorizontalAlignment.Center,
-            AutowrapMode = TextServer.AutowrapMode.Word
+            AutowrapMode = TextServer.AutowrapMode.Word,
+            CustomMinimumSize = new GodotVec2(10, 0)
         };
         h.AddThemeFontSizeOverride("font_size", 18);
         card.AddChild(h);
@@ -636,7 +658,8 @@ public partial class ScreenStackOverlays : Control
         {
             Text = subtitle,
             HorizontalAlignment = HorizontalAlignment.Center,
-            AutowrapMode = TextServer.AutowrapMode.Word
+            AutowrapMode = TextServer.AutowrapMode.Word,
+            CustomMinimumSize = new GodotVec2(10, 0)
         };
         sub.AddThemeFontSizeOverride("font_size", 12);
         sub.Modulate = _palette.TextMuted;

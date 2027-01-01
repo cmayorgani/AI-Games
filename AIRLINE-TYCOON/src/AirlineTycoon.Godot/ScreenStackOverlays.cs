@@ -6,49 +6,160 @@ using GodotVec2 = global::Godot.Vector2;
 
 namespace AirlineTycoon.GodotUi;
 
-public partial class ScreenStackOverlays : Control
+public sealed partial class ScreenStackOverlays : Control
 {
     private AirlinePalette _palette = GameTheme.EjecutivoNocturno;
     private readonly Stack<(Control Backdrop, bool IsInstructions)> _stack = new();
     private Control? _gameRoot;
+    private float _uiScale = 1.0f;
+    private Action? _refreshTop;
 
     public bool HasActiveOverlay => _stack.Count > 0;
     public bool IsInstructionsOnTop => _stack.Count > 0 && _stack.Peek().IsInstructions;
 
-    public override void _Ready() { SetAnchorsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; Visible = false; }
+    public override void _Ready()
+    {
+        SetAnchorsPreset(LayoutPreset.FullRect);
+        MouseFilter = MouseFilterEnum.Ignore;
+        Visible = false;
+    }
+
     public void AttachGameRoot(Control root) => _gameRoot = root;
-    public void ApplyPalette(AirlinePalette p) => _palette = p;
-    public void ClearAll() { while (_stack.Count > 0) _stack.Pop().Backdrop.QueueFree(); UpdateVis(); }
-    public void PopTop() { if (_stack.Count == 0) return; _stack.Pop().Backdrop.QueueFree(); if (_stack.Count > 0) _stack.Peek().Backdrop.Visible = true; UpdateVis(); }
+
+    public void ApplyPalette(AirlinePalette p)
+    {
+        _palette = p;
+        // Reconstruir suavemente el menú si es lo que está visible (para ver swatches y bordes en vivo)
+        if (_stack.Count > 0 && !_stack.Peek().IsInstructions && _refreshTop != null)
+        {
+            _refreshTop.Invoke();
+        }
+    }
+
+    public void ApplyUiScale(float scale)
+    {
+        _uiScale = scale;
+        foreach (var entry in _stack)
+        {
+            FitBackdropCards(entry.Backdrop);
+        }
+    }
+
+    private void FitBackdropCards(Control backdrop)
+    {
+        GodotVec2 vp = GetViewportRect().Size;
+        float maxW = Math.Max(300f, vp.X - 48f);
+        float maxH = Math.Max(240f, vp.Y - 40f);
+        foreach (Node ch in backdrop.GetChildren())
+        {
+            if (ch is CenterContainer center)
+            {
+                foreach (Node cc in center.GetChildren())
+                {
+                    if (cc is PanelContainer card)
+                    {
+                        float targetW = Math.Min((float)card.GetMeta("target_w", 760f), maxW);
+                        card.CustomMinimumSize = new GodotVec2(targetW, 0);
+                        foreach (Node inner in card.GetChildren())
+                        {
+                            if (inner is ScrollContainer sc)
+                                sc.CustomMinimumSize = new GodotVec2(targetW - 36f, Math.Min(maxH - 36f, (float)sc.GetMeta("target_h", 680f)));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    public void ClearAll()
+    {
+        _refreshTop = null;
+        while (_stack.Count > 0) _stack.Pop().Backdrop.QueueFree();
+        UpdateVis();
+    }
+
+    public void PopTop()
+    {
+        if (_stack.Count == 0) return;
+        _stack.Pop().Backdrop.QueueFree();
+        if (_stack.Count > 0) _stack.Peek().Backdrop.Visible = true;
+        UpdateVis();
+    }
 
     private void PushModal(Control card, bool isInstructions = false)
     {
         if (_stack.Count > 0) _stack.Peek().Backdrop.Visible = false;
-        var bd = new ColorRect { Color = new Color(0, 0, 0, 0.76f), MouseFilter = MouseFilterEnum.Stop };
+        var bd = new ColorRect
+        {
+            Color = new Color(_palette.Bg.R, _palette.Bg.G, _palette.Bg.B, 0.80f),
+            MouseFilter = MouseFilterEnum.Stop
+        };
         bd.SetAnchorsPreset(LayoutPreset.FullRect);
-        var center = new CenterContainer(); center.SetAnchorsPreset(LayoutPreset.FullRect);
-        bd.AddChild(center); center.AddChild(card); AddChild(bd);
-        _stack.Push((bd, isInstructions)); UpdateVis();
+        var center = new CenterContainer();
+        center.SetAnchorsPreset(LayoutPreset.FullRect);
+        bd.AddChild(center);
+        center.AddChild(card);
+        AddChild(bd);
+        _stack.Push((bd, isInstructions));
+        FitBackdropCards(bd);
+        UpdateVis();
     }
 
     private void UpdateVis()
     {
         Visible = _stack.Count > 0;
         MouseFilter = Visible ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
-        if (_gameRoot != null) _gameRoot.Modulate = Visible ? new Color(0.55f, 0.55f, 0.55f) : Colors.White;
+        if (_gameRoot != null)
+            _gameRoot.Modulate = Visible ? new Color(0.55f, 0.55f, 0.55f) : Colors.White;
     }
 
-    private PanelContainer Card(float w)
+    private (PanelContainer Card, VBoxContainer Body) MakeScrollCard(float targetW, float targetH)
     {
-        var p = new PanelContainer { CustomMinimumSize = new GodotVec2(w, 0) };
-        p.AddThemeStyleboxOverride("panel", GameTheme.MakeBox(_palette.Surface, _palette.Border, 2, 10, 18));
-        return p;
+        int bw = _palette.Id == AirlinePaletteId.AltoContraste ? 3 : 2;
+        var p = new PanelContainer();
+        p.SetMeta("target_w", targetW);
+        p.AddThemeStyleboxOverride("panel", GameTheme.MakeBox(_palette.Surface, _palette.Accent, bw, 12, 16, 14));
+
+        var sc = new ScrollContainer
+        {
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        sc.SetMeta("target_h", targetH);
+        var body = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        body.AddThemeConstantOverride("separation", 10);
+        sc.AddChild(body);
+        p.AddChild(sc);
+        return (p, body);
     }
 
-    private Label Title(string txt)
+    private Label Title(string txt, int size = 24)
     {
-        var l = new Label { Text = txt, HorizontalAlignment = HorizontalAlignment.Center };
-        l.AddThemeFontSizeOverride("font_size", 22); l.AddThemeColorOverride("font_color", _palette.Accent);
+        var l = new Label
+        {
+            Text = txt,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            CustomMinimumSize = new GodotVec2(10, 0)
+        };
+        l.AddThemeFontSizeOverride("font_size", size);
+        l.AddThemeColorOverride("font_color", _palette.Accent);
+        return l;
+    }
+
+    private static Label WrapLabel(string txt, int size = 14, Color? color = null, HorizontalAlignment align = HorizontalAlignment.Left)
+    {
+        var l = new Label
+        {
+            Text = txt,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            CustomMinimumSize = new GodotVec2(10, 0),
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            HorizontalAlignment = align
+        };
+        l.AddThemeFontSizeOverride("font_size", size);
+        if (color.HasValue) l.AddThemeColorOverride("font_color", color.Value);
         return l;
     }
 
@@ -63,133 +174,314 @@ public partial class ScreenStackOverlays : Control
         Action onCredits,
         Action onQuit)
     {
-        ClearAll();
-        var card = Card(620f);
-        var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", 8); card.AddChild(box);
-        box.AddChild(Title("SKYLINE CEO — GESTIÓN DE AEROLÍNEAS"));
-        box.AddChild(new Label { Text = "v1.0.0 · 50 aeropuertos reales · 14 modelos · 4 rivales IA · Guardado JSON", HorizontalAlignment = HorizontalAlignment.Center });
+        // Guardar estado seleccionado para refrescos de paleta
+        string curName = "Skyline Global";
+        string curCode = "SK";
+        AirlineGameMode curMode = AirlineGameMode.StartupGlobal;
+        BusinessModel curModel = BusinessModel.FullService;
+        string curHub = "MMMX";
+        int curScenIdx = 0;
 
-        if (hasSave)
+        void Render()
         {
-            var cont = new Button { Text = "▶ Continuar partida guardada", CustomMinimumSize = new GodotVec2(0, 40) };
-            cont.Pressed += onContinueSave;
-            box.AddChild(cont);
+            while (_stack.Count > 0) _stack.Pop().Backdrop.QueueFree();
+            var (card, box) = MakeScrollCard(860f, 760f);
+
+            // Cabecera con logo vectorial procedural
+            var logo = new AirlineLogoView { CustomMinimumSize = new GodotVec2(120, 86), SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+            logo.ApplyPalette(_palette);
+            box.AddChild(logo);
+
+            box.AddChild(Title("SKYLINE CEO — GESTIÓN GLOBAL DE AEROLÍNEAS", 24));
+            box.AddChild(WrapLabel(
+                "v1.0.0 · 50 aeropuertos reales · 14 modelos vectoriales · Rutas geodésicas · 4 rivales IA · Guardado JSON",
+                14, _palette.TextMuted, HorizontalAlignment.Center));
+
+            if (hasSave)
+            {
+                var cont = new Button
+                {
+                    Text = "▶ Continuar partida guardada",
+                    CustomMinimumSize = new GodotVec2(0, 44),
+                    FocusMode = FocusModeEnum.None
+                };
+                cont.AddThemeStyleboxOverride("normal", GameTheme.MakeBox(_palette.Profit, _palette.Border, 2, 8, 12, 8));
+                cont.AddThemeColorOverride("font_color", GameTheme.ContrastTextOn(_palette.Profit, _palette));
+                cont.Pressed += onContinueSave;
+                box.AddChild(cont);
+            }
+
+            // Identidad de la aerolínea
+            var idRow = new HFlowContainer();
+            idRow.AddThemeConstantOverride("h_separation", 8);
+            idRow.AddThemeConstantOverride("v_separation", 6);
+            var nameEdit = new LineEdit { Text = curName, PlaceholderText = "Nombre de aerolínea", SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new GodotVec2(220, 0) };
+            var codeEdit = new LineEdit { Text = curCode, PlaceholderText = "IATA", CustomMinimumSize = new GodotVec2(90, 0), MaxLength = 3 };
+            nameEdit.TextChanged += txt => curName = txt;
+            codeEdit.TextChanged += txt => curCode = txt;
+            idRow.AddChild(nameEdit);
+            idRow.AddChild(codeEdit);
+            box.AddChild(idRow);
+
+            // Modo y modelo
+            var modeRow = new HFlowContainer();
+            modeRow.AddThemeConstantOverride("h_separation", 8);
+            modeRow.AddThemeConstantOverride("v_separation", 6);
+            var modeOpt = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new GodotVec2(200, 0) };
+            modeOpt.AddItem("Startup Global (Carrera)", 0);
+            modeOpt.AddItem("Escenarios / Desafíos (6)", 1);
+            modeOpt.AddItem("Sandbox ($900M)", 2);
+            modeOpt.Selected = (int)curMode;
+
+            var modelOpt = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new GodotVec2(200, 0) };
+            modelOpt.AddItem("Full-Service (5 Estrellas)", 0);
+            modelOpt.AddItem("Low-Cost (Bajo Costo)", 1);
+            modelOpt.AddItem("Carga / Mixta", 2);
+            modelOpt.Selected = (int)curModel;
+            modelOpt.ItemSelected += idx => curModel = (BusinessModel)(int)idx;
+
+            var hubOpt = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new GodotVec2(220, 0) };
+            string[] startHubs = { "MMMX", "MNMG", "KJFK", "LEMD", "EGKK", "EHAM", "OMDB", "SBGR", "SKBO", "RJTT", "WSSS", "YSSY" };
+            int hubSel = 0;
+            for (int i = 0; i < startHubs.Length; i++)
+            {
+                var a = WorldCatalog.FindAirport(startHubs[i]);
+                hubOpt.AddItem($"{startHubs[i]} — {a?.City} ({a?.Country})");
+                if (startHubs[i] == curHub) hubSel = i;
+            }
+            hubOpt.Selected = hubSel;
+            hubOpt.ItemSelected += idx => curHub = startHubs[(int)idx];
+
+            modeRow.AddChild(modeOpt);
+            modeRow.AddChild(modelOpt);
+            modeRow.AddChild(hubOpt);
+            box.AddChild(modeRow);
+
+            // Tarjetas de escenarios con badge de dificultad
+            var scenContainer = new VBoxContainer { Visible = curMode == AirlineGameMode.Escenarios };
+            scenContainer.AddThemeConstantOverride("separation", 6);
+            scenContainer.AddChild(WrapLabel("SELECCIONA UN ESCENARIO:", 13, _palette.Accent));
+            var scenGrid = new GridContainer { Columns = GetViewportRect().Size.X < 1050 ? 1 : 2 };
+            scenGrid.AddThemeConstantOverride("h_separation", 8);
+            scenGrid.AddThemeConstantOverride("v_separation", 8);
+            scenContainer.AddChild(scenGrid);
+
+            var scenarioCards = new List<PanelContainer>();
+            for (int i = 0; i < WorldCatalog.Scenarios.Count; i++)
+            {
+                int idx = i;
+                var sc = WorldCatalog.Scenarios[i];
+                var (diffLabel, diffLevel) = WorldCatalog.GetScenarioDifficulty(sc);
+                Color diffCol = diffLevel switch
+                {
+                    4 => _palette.Loss,
+                    3 => _palette.Warn,
+                    2 => _palette.Accent,
+                    _ => _palette.Profit
+                };
+
+                var scCard = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+                bool selected = idx == curScenIdx;
+                scCard.AddThemeStyleboxOverride("panel", GameTheme.MakeBox(
+                    selected ? _palette.SurfaceAlt : _palette.CardBg,
+                    selected ? _palette.Accent : _palette.Border,
+                    selected ? 2 : 1, 8, 10, 8));
+                scenarioCards.Add(scCard);
+
+                var sb = new VBoxContainer();
+                sb.AddThemeConstantOverride("separation", 3);
+                var head = new HBoxContainer();
+                head.AddChild(WrapLabel(sc.Title, 14, _palette.Text));
+                var badge = new Label { Text = $"{new string('★', diffLevel)} {diffLabel}" };
+                badge.AddThemeFontSizeOverride("font_size", 12);
+                badge.AddThemeColorOverride("font_color", diffCol);
+                head.AddChild(badge);
+                sb.AddChild(head);
+
+                sb.AddChild(WrapLabel(sc.ObjectiveText, 12, _palette.TextMuted));
+                sb.AddChild(WrapLabel($"Hub {sc.StartHubIcao} · ${sc.StartCashUsd / 1_000_000}M · {sc.MaxDays:0} días", 11, _palette.Accent));
+
+                var pickBtn = new Button { Text = selected ? "✓ Seleccionado" : "Elegir escenario", FocusMode = FocusModeEnum.None };
+                pickBtn.AddThemeFontSizeOverride("font_size", 12);
+                pickBtn.Pressed += () =>
+                {
+                    curScenIdx = idx;
+                    Render();
+                };
+                sb.AddChild(pickBtn);
+                scCard.AddChild(sb);
+                scenGrid.AddChild(scCard);
+            }
+            box.AddChild(scenContainer);
+
+            modeOpt.ItemSelected += idx =>
+            {
+                curMode = (AirlineGameMode)(int)idx;
+                scenContainer.Visible = curMode == AirlineGameMode.Escenarios;
+            };
+
+            // Paletas con vista previa de colores + zoom accesible
+            var accRow = new HFlowContainer();
+            accRow.AddThemeConstantOverride("h_separation", 8);
+            accRow.AddThemeConstantOverride("v_separation", 6);
+
+            foreach (var pid in new[] { AirlinePaletteId.EjecutivoNocturno, AirlinePaletteId.DiurnoCarta, AirlinePaletteId.AltoContraste })
+            {
+                var pal = GameTheme.Get(pid);
+                bool active = settings.PaletteId == pid;
+                var pb = new Button
+                {
+                    Text = pal.Id == AirlinePaletteId.AltoContraste ? "Alto Contraste" : pal.Name,
+                    FocusMode = FocusModeEnum.None
+                };
+                pb.AddThemeFontSizeOverride("font_size", 13);
+                pb.AddThemeStyleboxOverride("normal", GameTheme.MakeBox(pal.Surface, active ? pal.Accent : pal.Border, active ? 3 : 1, 6, 10, 6));
+                pb.AddThemeColorOverride("font_color", pal.Text);
+                pb.Pressed += () => onPalette(pid);
+                accRow.AddChild(pb);
+            }
+
+            var zoomOpt = new OptionButton { FocusMode = FocusModeEnum.None };
+            foreach (float z in new[] { 1.0f, 1.25f, 1.5f, 1.75f, 2.0f })
+                zoomOpt.AddItem($"Zoom UI {Mathf.RoundToInt(z * 100f)}%");
+            zoomOpt.Selected = Math.Clamp(Mathf.RoundToInt((settings.UiScale - 1.0f) / 0.25f), 0, 4);
+            zoomOpt.ItemSelected += idx => onZoom(1.0f + ((int)idx * 0.25f));
+            accRow.AddChild(zoomOpt);
+            box.AddChild(accRow);
+
+            // Botón principal
+            var play = new Button
+            {
+                Text = "▶ Fundar Aerolínea y Despegar",
+                CustomMinimumSize = new GodotVec2(0, 48),
+                FocusMode = FocusModeEnum.None
+            };
+            play.AddThemeFontSizeOverride("font_size", 18);
+            play.AddThemeStyleboxOverride("normal", GameTheme.MakeBox(_palette.Accent, _palette.Text, 2, 8, 14, 10));
+            play.AddThemeColorOverride("font_color", GameTheme.ContrastTextOn(_palette.Accent, _palette));
+            play.Pressed += () =>
+            {
+                var sc = curMode == AirlineGameMode.Escenarios ? WorldCatalog.Scenarios[curScenIdx] : null;
+                onStart(curName, curCode, curHub, curModel, curMode, sc);
+            };
+            box.AddChild(play);
+
+            var bot = new HFlowContainer();
+            bot.AddThemeConstantOverride("h_separation", 8);
+            bot.AddThemeConstantOverride("v_separation", 6);
+            var hBtn = new Button { Text = "Instrucciones (F1)", SizeFlagsHorizontal = SizeFlags.ExpandFill, FocusMode = FocusModeEnum.None };
+            hBtn.Pressed += onInstructions;
+            var cBtn = new Button { Text = "Créditos", SizeFlagsHorizontal = SizeFlags.ExpandFill, FocusMode = FocusModeEnum.None };
+            cBtn.Pressed += onCredits;
+            var qBtn = new Button { Text = "Salir", SizeFlagsHorizontal = SizeFlags.ExpandFill, FocusMode = FocusModeEnum.None };
+            qBtn.Pressed += onQuit;
+            bot.AddChild(hBtn);
+            bot.AddChild(cBtn);
+            bot.AddChild(qBtn);
+            box.AddChild(bot);
+
+            PushModal(card);
         }
 
-        var nameEdit = new LineEdit { Text = "Skyline Global", PlaceholderText = "Nombre de aerolínea" };
-        var codeEdit = new LineEdit { Text = "SK", PlaceholderText = "IATA" };
-        var idRow = new HBoxContainer(); idRow.AddThemeConstantOverride("separation", 8);
-        nameEdit.SizeFlagsHorizontal = SizeFlags.ExpandFill; codeEdit.CustomMinimumSize = new GodotVec2(80, 0);
-        idRow.AddChild(nameEdit); idRow.AddChild(codeEdit);
-        box.AddChild(idRow);
-
-        AirlineGameMode mode = AirlineGameMode.StartupGlobal;
-        BusinessModel model = BusinessModel.FullService;
-        string hub = "MMMX";
-        int scenIdx = 0;
-
-        var modeOpt = new OptionButton();
-        modeOpt.AddItem("Startup Global (Carrera)", 0);
-        modeOpt.AddItem("Escenarios / Desafíos (6)", 1);
-        modeOpt.AddItem("Sandbox ($900M)", 2);
-        var scenOpt = new OptionButton { Visible = false };
-        foreach (var sc in WorldCatalog.Scenarios) scenOpt.AddItem(sc.Title);
-        modeOpt.ItemSelected += idx => { mode = (AirlineGameMode)(int)idx; scenOpt.Visible = mode == AirlineGameMode.Escenarios; };
-        scenOpt.ItemSelected += idx => scenIdx = (int)idx;
-        box.AddChild(modeOpt); box.AddChild(scenOpt);
-
-        var modelOpt = new OptionButton();
-        modelOpt.AddItem("Full-Service (5 Estrellas)", 0);
-        modelOpt.AddItem("Low-Cost (Bajo Costo)", 1);
-        modelOpt.AddItem("Carga / Mixta", 2);
-        modelOpt.ItemSelected += idx => model = (BusinessModel)(int)idx;
-        box.AddChild(modelOpt);
-
-        var hubOpt = new OptionButton();
-        string[] startHubs = { "MMMX", "MNMG", "KJFK", "LEMD", "EGKK", "EHAM", "OMDB", "SBGR", "SKBO", "RJTT", "WSSS", "YSSY" };
-        foreach (var h in startHubs)
-        {
-            var a = WorldCatalog.FindAirport(h);
-            hubOpt.AddItem($"{h} — {a?.City} ({a?.Country})");
-        }
-        hubOpt.ItemSelected += idx => hub = startHubs[(int)idx];
-        box.AddChild(hubOpt);
-
-        var palOpt = new OptionButton();
-        palOpt.AddItem("Ejecutivo Nocturno", 0);
-        palOpt.AddItem("Radar Aviación P31", 1);
-        palOpt.AddItem("Alto Contraste (Baja Visión)", 2);
-        palOpt.Selected = (int)settings.PaletteId;
-        palOpt.ItemSelected += idx => onPalette((AirlinePaletteId)(int)idx);
-        box.AddChild(palOpt);
-
-        var play = new Button { Text = "▶ Fundar Aerolínea", CustomMinimumSize = new GodotVec2(0, 44) };
-        play.AddThemeStyleboxOverride("normal", GameTheme.MakeBox(_palette.Accent, _palette.Text, 2, 6, 8));
-        play.AddThemeColorOverride("font_color", _palette.Bg);
-        play.Pressed += () =>
-        {
-            var sc = mode == AirlineGameMode.Escenarios ? WorldCatalog.Scenarios[scenIdx] : null;
-            onStart(nameEdit.Text, codeEdit.Text, hub, model, mode, sc);
-        };
-        box.AddChild(play);
-
-        var bot = new HBoxContainer(); bot.AddThemeConstantOverride("separation", 8);
-        var hBtn = new Button { Text = "Instrucciones (F1)", SizeFlagsHorizontal = SizeFlags.ExpandFill }; hBtn.Pressed += onInstructions;
-        var cBtn = new Button { Text = "Créditos", SizeFlagsHorizontal = SizeFlags.ExpandFill }; cBtn.Pressed += onCredits;
-        var qBtn = new Button { Text = "Salir", SizeFlagsHorizontal = SizeFlags.ExpandFill }; qBtn.Pressed += onQuit;
-        bot.AddChild(hBtn); bot.AddChild(cBtn); bot.AddChild(qBtn);
-        box.AddChild(bot);
-
-        PushModal(card); play.GrabFocus();
+        _refreshTop = Render;
+        Render();
     }
 
     public void ShowInstructions()
     {
         if (IsInstructionsOnTop) return;
-        var card = Card(640f);
-        var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", 10); card.AddChild(box);
-        box.AddChild(Title("Instrucciones — Skyline CEO"));
-        var body = new Label
-        {
-            Text =
-                "• Clic en aeropuertos del mapa para seleccionar Origen y Destino; rueda del ratón para zoom, arrastrar para mover y doble clic para recentrar.\n" +
-                "• Pestaña Rutas: abre nuevas rutas (calcula distancia Haversine real), asigna aviones libres y cierra rutas poco rentables.\n" +
-                "• Pestaña Flota: haz leasing o compra cualquiera de los 14 modelos reales (ATR 72 hasta A380 y 777F) y realiza mantenimiento Check.\n" +
-                "• Pestaña Finanzas: gestiona préstamos, cobertura Jet-A1 (hedging), marketing y guardado de partida en JSON.\n" +
-                "• Velocidad: Pausa / 1x / 5x / 20x / 60x · Zoom global: Ctrl++/-/0 (100%–200%) · F1: Ayuda · Esc: Pausa/Menú.",
-            AutowrapMode = TextServer.AutowrapMode.Word
-        };
-        box.AddChild(body);
-        var close = new Button { Text = "Cerrar (F1 / Esc)" }; close.Pressed += PopTop; box.AddChild(close);
-        PushModal(card, isInstructions: true); close.GrabFocus();
+        var (card, box) = MakeScrollCard(700f, 640f);
+        box.AddChild(Title("Instrucciones — Skyline CEO", 22));
+        box.AddChild(WrapLabel(
+            "MAPA MUNDIAL (Proyección Miller y geodésicas):\n" +
+            "• Arrastra para moverte y usa la rueda del ratón (o los botones − / + / Reset) para hacer zoom centrado.\n" +
+            "• Pasa el ratón sobre un aeropuerto para ver el tooltip con IATA/ICAO, pista, slots, demanda y cierres.\n" +
+            "• Haz clic en un aeropuerto para abrir su tarjeta de detalle y fijar Origen, Destino o abrir un Hub.\n" +
+            "• Activa o desactiva Día/Noche (terminador solar UTC), rutas de Rivales IA y Etiquetas inteligentes anti-solape.\n" +
+            "• El grosor y color de cada arco reflejan ocupación y rentabilidad: verde (ganancias), ámbar (límite), rojo (pérdidas).\n\n" +
+            "GESTIÓN Y GRÁFICAS:\n" +
+            "• Siguiente paso recomendado: la tarjeta asesora te indica la prioridad actual y te lleva directo a la pestaña.\n" +
+            "• Vista previa de ruta en el mapa: al elegir origen y destino verás el arco punteado con semáforo de rentabilidad, flota libre y botón '+ Abrir Ruta'.\n" +
+            "• Rutas: calcula distancia Haversine real, compara rentabilidad en barras, ajusta tarifas ±10% y asigna aviones.\n" +
+            "• Flota: siluetas vectoriales por categoría (Regional, Pasillo Único, Doble Pasillo, Carguero), barras de alcance/capacidad/eficiencia y mantenimiento.\n" +
+            "• Finanzas: gráficas de evolución de caja, ingresos vs gastos, donut de gastos diarios y medidor Jet-A1 con cobertura (hedging).\n\n" +
+            "ACCESIBILIDAD Y ATAJOS:\n" +
+            "• 3 paletas: Ejecutivo Nocturno, Carta Diurna (clara) y Alto Contraste (Baja Visión).\n" +
+            "• Zoom global de interfaz 100%–200%: botones A- / Zoom / A+ o Ctrl + + / - / 0.\n" +
+            "• F1: Ayuda · Esc: Cerrar ventana / Menú · Velocidad: Pausa / 1x / 5x / 20x / 60x.",
+            14, _palette.Text));
+        var close = new Button { Text = "Cerrar (F1 / Esc)", CustomMinimumSize = new GodotVec2(0, 40), FocusMode = FocusModeEnum.None };
+        close.Pressed += PopTop;
+        box.AddChild(close);
+        PushModal(card, isInstructions: true);
     }
 
     public void ShowCredits()
     {
-        var card = Card(520f);
-        var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", 10); card.AddChild(box);
-        box.AddChild(Title("Créditos — Skyline CEO"));
-        box.AddChild(new Label
-        {
-            Text = "Autor: Carlos Mayorga Hernández (@cmayorgani)\nSerie AI-Games (#17) · Licencia GNU GPL-3.0\nGodot 4.5 .NET · C# / .NET 8 · xUnit · Google Antigravity",
-            HorizontalAlignment = HorizontalAlignment.Center
-        });
-        var close = new Button { Text = "Volver" }; close.Pressed += PopTop; box.AddChild(close);
-        PushModal(card); close.GrabFocus();
+        var (card, box) = MakeScrollCard(540f, 360f);
+        box.AddChild(Title("Créditos — Skyline CEO", 22));
+        box.AddChild(WrapLabel(
+            "Autor: Carlos Mayorga Hernández (@cmayorgani)\n" +
+            "Serie AI-Games (#17) · Licencia GNU GPL-3.0\n\n" +
+            "Motor: Godot 4.5 .NET · C# / .NET 8 · xUnit\n" +
+            "Gráficos 100% procedurales vectoriales (sin assets externos).",
+            15, _palette.Text, HorizontalAlignment.Center));
+        var close = new Button { Text = "Volver", CustomMinimumSize = new GodotVec2(0, 40), FocusMode = FocusModeEnum.None };
+        close.Pressed += PopTop;
+        box.AddChild(close);
+        PushModal(card);
     }
 
-    public void ShowSummary(AirlineSummary sum, Action onMenu)
+    public void ShowSummary(AirlineSummary sum, IReadOnlyList<DailyHistoryEntry> history, Action onMenu)
     {
+        _refreshTop = null;
         ClearAll();
-        var card = Card(520f);
-        var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", 10); card.AddChild(box);
-        box.AddChild(Title(sum.Outcome == ScenarioOutcome.Victoria ? "¡Escenario Completado!" : "Fin de Gestión"));
-        box.AddChild(new Label
+        bool victory = sum.Outcome == ScenarioOutcome.Victoria;
+        var (card, box) = MakeScrollCard(660f, 600f);
+
+        var emblem = new BadgeEmblemView { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+        emblem.Configure(victory, _palette);
+        box.AddChild(emblem);
+
+        box.AddChild(Title(victory ? "¡Escenario Completado!" : "Fin de Gestión", 24));
+        box.AddChild(WrapLabel(sum.Reason, 15, _palette.TextMuted, HorizontalAlignment.Center));
+
+        var grid = new GridContainer { Columns = 2 };
+        grid.AddThemeConstantOverride("h_separation", 8);
+        grid.AddThemeConstantOverride("v_separation", 8);
+
+        var kVal = new KpiCardView(KpiIconKind.Valuation, "Valoración final");
+        kVal.UpdateData($"${sum.FinalValuationUsd / 1_000_000.0:0.0}M", _palette, _palette.Accent);
+        var kCash = new KpiCardView(KpiIconKind.Cash, "Caja final");
+        kCash.UpdateData($"${sum.FinalCashUsd / 1_000_000.0:0.0}M", _palette, sum.FinalCashUsd >= 0 ? _palette.Profit : _palette.Loss);
+        var kFleet = new KpiCardView(KpiIconKind.Fleet, "Flota / Rutas");
+        kFleet.UpdateData($"{sum.FleetSize} aviones / {sum.TotalRoutes} rutas", _palette, _palette.Text);
+        var kRep = new KpiCardView(KpiIconKind.Reputation, "Reputación / Días");
+        kRep.UpdateData($"{sum.FinalReputation:0.0} · D{sum.DaysElapsed:0}", _palette, _palette.HubGold);
+
+        grid.AddChild(kVal);
+        grid.AddChild(kCash);
+        grid.AddChild(kFleet);
+        grid.AddChild(kRep);
+        box.AddChild(grid);
+
+        if (history.Count >= 2)
         {
-            Text = $"{sum.Reason}\nValoración: ${sum.FinalValuationUsd:N0}\nEfectivo: ${sum.FinalCashUsd:N0}\nRutas: {sum.TotalRoutes} · Flota: {sum.FleetSize} · Días: {sum.DaysElapsed:0}",
-            HorizontalAlignment = HorizontalAlignment.Center
-        });
-        var btn = new Button { Text = "Menú Principal" }; btn.Pressed += onMenu; box.AddChild(btn);
-        PushModal(card); btn.GrabFocus();
+            var chart = new CashHistoryChart(showRevCost: false);
+            chart.UpdateData(history, _palette);
+            box.AddChild(chart);
+        }
+
+        var btn = new Button
+        {
+            Text = "Volver al Menú Principal",
+            CustomMinimumSize = new GodotVec2(0, 44),
+            FocusMode = FocusModeEnum.None
+        };
+        btn.AddThemeStyleboxOverride("normal", GameTheme.MakeBox(_palette.Accent, _palette.Text, 2, 8, 12, 8));
+        btn.AddThemeColorOverride("font_color", GameTheme.ContrastTextOn(_palette.Accent, _palette));
+        btn.Pressed += onMenu;
+        box.AddChild(btn);
+        PushModal(card);
     }
 }

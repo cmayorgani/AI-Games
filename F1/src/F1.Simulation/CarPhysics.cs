@@ -1,6 +1,66 @@
 namespace F1.Simulation;
 
 /// <summary>
+/// Suavizador progresivo de dirección para teclado (flechas / WASD):
+/// evita saltos binarios ±1 en un solo fotograma manteniendo respuesta rápida al soltar o contravolantear.
+/// </summary>
+public sealed class KeyboardSteeringSmoother
+{
+    public const double RampInRatePerSec = 3.4;
+    public const double SelfCenterRatePerSec = 7.5;
+    public const double CounterSteerRatePerSec = 8.5;
+
+    private double _linearSteer;
+
+    public double CurrentSteer => ApplyResponseCurve(_linearSteer);
+
+    public double Update(double rawTarget, double dt)
+    {
+        double target = Math.Clamp(rawTarget, -1.0, 1.0);
+        if (dt <= 0.0)
+        {
+            return CurrentSteer;
+        }
+
+        double rate;
+        if (Math.Abs(target) < 1e-4)
+        {
+            rate = SelfCenterRatePerSec;
+        }
+        else if (target * _linearSteer < 0.0)
+        {
+            rate = CounterSteerRatePerSec;
+        }
+        else
+        {
+            rate = RampInRatePerSec;
+        }
+
+        double maxDelta = rate * dt;
+        double delta = target - _linearSteer;
+        if (Math.Abs(delta) <= maxDelta)
+        {
+            _linearSteer = target;
+        }
+        else
+        {
+            _linearSteer += Math.Sign(delta) * maxDelta;
+        }
+
+        _linearSteer = Math.Clamp(_linearSteer, -1.0, 1.0);
+        return CurrentSteer;
+    }
+
+    public void Reset() => _linearSteer = 0.0;
+
+    private static double ApplyResponseCurve(double s)
+    {
+        double abs = Math.Abs(s);
+        return Math.Sign(s) * (0.45 * abs + 0.55 * abs * abs);
+    }
+}
+
+/// <summary>
 /// Física 2D top-down Pacejka-lite con carga aerodinámica v², densidad por altitud,
 /// ventana térmica y desgaste de 5 compuestos, MGU-K ERS, DRS, rebufo y pit limiter.
 /// </summary>
@@ -13,7 +73,7 @@ public static class CarPhysics
     public const double DrsDragMultiplier = 0.72;
     public const double SlipstreamDragMultiplier = 0.84;
     public const double PitSpeedLimitKmh = 80.0;
-    public const double MaxSteerAngleRad = 0.56;
+    public const double MaxSteerAngleRad = 0.48;
     public const double WheelbaseM = 3.6;
 
     // Velocidades máximas aproximadas por marcha (km/h)
@@ -221,7 +281,12 @@ public static class CarPhysics
 
         double downforceN = ComputeDownforceN(speedMs, airDensity, car.Team.AeroRating);
         double normalLoadN = mass * Gravity + downforceN;
-        double tireGrip = ComputeTireGrip(car, wetness);
+        var proj = spline.ProjectPoint(car.Position);
+        double halfTrack = circuit.TrackWidthM * 0.5;
+        var surface = SurfaceModel.Classify(proj.LateralOffsetM, halfTrack, car.InPitLane, proj.Curvature);
+        car.Surface = surface;
+        double surfaceGrip = SurfaceModel.GripMultiplier(surface, wetness);
+        double tireGrip = ComputeTireGrip(car, wetness) * surfaceGrip;
 
         // Fuerza del motor (suavizada en salida para control progresivo de marchas 1→4)
         double altitudeEngineFactor = 0.96 + 0.04 * airDensity;
@@ -268,13 +333,14 @@ public static class CarPhysics
         double speedFactor = manoeuvring
             ? Math.Clamp(Math.Max(speedMs, 5.5) / 18.0, 0.32, 1.0)
             : Math.Clamp(speedMs / 18.0, 0.15, 1.0);
-        double highSpeedSteerLimit = Math.Clamp(1.0 - speedMs / 135.0, 0.48, 1.0);
+        double highSpeedSteerLimit = Math.Clamp(1.0 - speedMs / 95.0, 0.24, 1.0);
         // Daño en el alerón delantero provoca subviraje leve
         double wingHealth = Math.Clamp(car.FrontWingHealth, 0.0, 1.0);
         double wingSteerFactor = 0.78 + 0.22 * wingHealth;
         double steerAngle = steer * MaxSteerAngleRad * highSpeedSteerLimit * wingSteerFactor;
         double angularVel = (effectiveSteerV / WheelbaseM) * Math.Tan(steerAngle) * (0.85 + 0.15 * tireGrip);
-        angularVel = Math.Clamp(angularVel, -3.4 * speedFactor, 3.4 * speedFactor);
+        double maxYawRate = Math.Clamp(2.45 - (speedMs / 95.0) * 1.25, 1.15, 2.45) * speedFactor * wingSteerFactor;
+        angularVel = Math.Clamp(angularVel, -maxYawRate, maxYawRate);
         car.HeadingRad += angularVel * dt;
 
         forward = Vec2.FromAngle(car.HeadingRad);
@@ -293,31 +359,63 @@ public static class CarPhysics
         double latDamp = vLat == 0.0 ? 0.0 : -Math.Sign(vLat) * fLatMag;
         vLat += (latDamp / mass) * dt;
 
-        // Evitar oscilaciones laterales numéricas en baja velocidad
+        // Evitar oscilaciones laterales numéricas en baja velocidad y dar sobreviraje controlable al acelerar en curva
         if (Math.Abs(vLat) < 0.08 && Math.Abs(steer) < 0.05)
         {
             vLat = 0.0;
         }
         else
         {
-            vLat *= Math.Clamp(1.0 - (6.8 * tireGrip) * dt, 0.0, 1.0);
+            double latDampRate = (throttle > 0.7 && Math.Abs(steer) > 0.45 && speedMs > 18.0) ? 5.0 : 6.8;
+            vLat *= Math.Clamp(1.0 - (latDampRate * tireGrip) * dt, 0.0, 1.0);
         }
 
-        // Frenar fuera de pista (escapatorias de grava/hierba) sin atascar el coche por debajo de ~58 km/h
-        var proj = spline.ProjectPoint(car.Position);
-        double halfTrack = circuit.TrackWidthM * 0.5;
-        bool offTrack = !car.InPitLane && Math.Abs(proj.LateralOffsetM) > halfTrack + 1.8;
+        // Frenar fuera de pista (escapatorias de grava/hierba) sin atascar el coche
+        bool offTrack = SurfaceModel.IsOffTrack(surface);
         if (offTrack)
         {
-            if (vLong > 16.0)
+            double cruiseMs = surface == SurfaceType.Gravel ? 22.0 : 17.0;
+            double resist = SurfaceModel.ExtraResistance(surface);
+            if (vLong > cruiseMs)
             {
-                vLong -= (vLong - 16.0) * Math.Clamp(1.35 * dt, 0.0, 0.35);
+                vLong -= (vLong - cruiseMs) * Math.Clamp(resist * dt, 0.0, 0.35);
             }
             vLat *= Math.Clamp(1.0 - 2.0 * dt, 0.5, 1.0);
+            car.OffTrackSeconds += dt;
+            if (car.SpeedKmh < 25.0 && !reversing) car.StuckSeconds += dt; else car.StuckSeconds = 0.0;
+        }
+        else
+        {
+            car.OffTrackSeconds = 0.0;
+            car.StuckSeconds = 0.0;
+        }
+
+        // Recuperación suave: nunca se queda atascado fuera de pista (no interrumpe marcha atrás manual)
+        if (!car.InPitLane && !reversing && (car.StuckSeconds > 1.6 || car.OffTrackSeconds > 7.0))
+        {
+            car.Recovering = true;
+        }
+        if (car.Recovering && !(reversing && car.StuckSeconds < 3.0))
+        {
+            double targetLat = Math.Sign(proj.LateralOffsetM) * Math.Max(0.0, halfTrack - 2.5);
+            double err = proj.LateralOffsetM - targetLat;
+            double pull = Math.Clamp(Math.Abs(err), 0.0, 6.0);
+            car.Position -= proj.Normal * (Math.Sign(err) * pull * Math.Min(1.0, 1.4 * dt));
+            double yawDiff = NormalizeAngle(proj.Tangent.AngleRad - car.HeadingRad);
+            car.HeadingRad += yawDiff * Math.Clamp(3.0 * dt, 0.0, 0.3);
+            double crawl = 14.0;
+            if (vLong < crawl) vLong += 9.0 * dt;
+            vLat *= Math.Clamp(1.0 - 4.0 * dt, 0.0, 1.0);
+            if (Math.Abs(err) < 0.6 && Math.Abs(yawDiff) < 0.35)
+            {
+                car.Recovering = false;
+                car.OffTrackSeconds = 0.0;
+                car.StuckSeconds = 0.0;
+            }
         }
 
         // Pit limiter & banderas (con ligero bono de velocidad punta por rebufo)
-        double baseTopSpeedKmh = car.InSlipstream ? 386.0 : 372.0;
+        double baseTopSpeedKmh = (car.InSlipstream ? 386.0 : 372.0) * (1.0 - 0.12 * Math.Clamp(car.BodyDamage, 0.0, 1.0));
         double maxSpeedKmh = car.InPitLane ? PitSpeedLimitKmh : Math.Min(baseTopSpeedKmh, flagSpeedCapKmh);
         double maxSpeedMs = maxSpeedKmh / 3.6;
         if (vLong > maxSpeedMs)
@@ -360,6 +458,8 @@ public static class CarPhysics
                         car.Velocity *= impactDamp;
                         double wingDamage = Math.Clamp((outComp - 8.0) * 0.012, 0.02, 0.18);
                         car.FrontWingHealth = Math.Clamp(car.FrontWingHealth - wingDamage, 0.0, 1.0);
+                        car.BodyDamage = Math.Clamp(car.BodyDamage + wingDamage * 0.6, 0.0, 1.0);
+                        car.ImpactFlash = 1.0;
                     }
                 }
 
@@ -395,6 +495,7 @@ public static class CarPhysics
             }
         }
 
+        car.ImpactFlash = Math.Max(0.0, car.ImpactFlash - 2.5 * dt);
         car.SpeedKmh = car.Velocity.Length * 3.6;
         car.SlipAngleDeg = Math.Abs(slipRad * 180.0 / Math.PI);
 

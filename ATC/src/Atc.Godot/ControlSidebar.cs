@@ -9,6 +9,7 @@ namespace Atc.GodotUi;
 
 public partial class ControlSidebar : PanelContainer
 {
+    private VBoxContainer _vbox = null!;
     private Label _flightHeader = null!;
     private Label _flightDetails = null!;
     private Label _commandPromptLabel = null!;
@@ -16,6 +17,7 @@ public partial class ControlSidebar : PanelContainer
     private Button _sendCommandBtn = null!;
     private Label _commandFeedback = null!;
     private Label _commandHintLabel = null!;
+    private ScrollContainer _cardsScroll = null!;
     private GridContainer _stripList = null!;
     private Label _amanLabel = null!;
     private Button _maximizeBtn = null!;
@@ -55,12 +57,14 @@ public partial class ControlSidebar : PanelContainer
 
     public override void _Ready()
     {
+        ClipContents = true;
         CustomMinimumSize = new GodotVec2(260, 0);
         SizeFlagsVertical = SizeFlags.ExpandFill;
 
-        var vbox = new VBoxContainer();
-        vbox.AddThemeConstantOverride("separation", 6);
-        AddChild(vbox);
+        _vbox = new VBoxContainer();
+        _vbox.AddThemeConstantOverride("separation", 6);
+        AddChild(_vbox);
+        var vbox = _vbox;
 
         var headerRow = new HBoxContainer();
         headerRow.AddThemeConstantOverride("separation", 6);
@@ -77,7 +81,8 @@ public partial class ControlSidebar : PanelContainer
         _flightDetails = new Label
         {
             Text = "Haz clic en un blanco o en una tira EFS.",
-            AutowrapMode = TextServer.AutowrapMode.Word
+            AutowrapMode = TextServer.AutowrapMode.Word,
+            CustomMinimumSize = new GodotVec2(10, 0)
         };
         _flightDetails.AddThemeFontSizeOverride("font_size", 12);
         vbox.AddChild(_flightDetails);
@@ -113,7 +118,8 @@ public partial class ControlSidebar : PanelContainer
         _commandFeedback = new Label
         {
             Text = "Pulsa / o Enter para escribir comandos. Ayuda completa en F1.",
-            AutowrapMode = TextServer.AutowrapMode.Word
+            AutowrapMode = TextServer.AutowrapMode.Word,
+            CustomMinimumSize = new GodotVec2(10, 0)
         };
         _commandFeedback.AddThemeFontSizeOverride("font_size", 11);
         vbox.AddChild(_commandFeedback);
@@ -121,7 +127,8 @@ public partial class ControlSidebar : PanelContainer
         _commandHintLabel = new Label
         {
             Text = "Comandos (/): A/FL · H/L/R · S · DCT · HOLD · ILS · DESP · GA · SQ · CON · HO · FIX · CFG · Tab autocompletar · (F1 ayuda)",
-            AutowrapMode = TextServer.AutowrapMode.Word
+            AutowrapMode = TextServer.AutowrapMode.Word,
+            CustomMinimumSize = new GodotVec2(10, 0)
         };
         _commandHintLabel.AddThemeFontSizeOverride("font_size", 10);
         vbox.AddChild(_commandHintLabel);
@@ -131,23 +138,32 @@ public partial class ControlSidebar : PanelContainer
         _amanLabel = new Label
         {
             Text = "AMAN · Sin llegadas en secuencia",
-            AutowrapMode = TextServer.AutowrapMode.Word
+            AutowrapMode = TextServer.AutowrapMode.Word,
+            CustomMinimumSize = new GodotVec2(10, 0)
         };
         _amanLabel.AddThemeFontSizeOverride("font_size", 10);
         vbox.AddChild(_amanLabel);
 
         vbox.AddChild(new HSeparator());
 
-        var stripsTitle = new Label { Text = "TARJETAS DE VUELO  ·  Azul: Entrante · Blanco: Saliente" };
+        var stripsTitle = new Label
+        {
+            Text = "TARJETAS DE VUELO  ·  Azul: Entrante · Blanco: Saliente",
+            AutowrapMode = TextServer.AutowrapMode.Word,
+            CustomMinimumSize = new GodotVec2(10, 0)
+        };
         stripsTitle.AddThemeFontSizeOverride("font_size", 11);
         vbox.AddChild(stripsTitle);
 
-        var scroll = new ScrollContainer
+        _cardsScroll = new ScrollContainer
         {
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            VerticalScrollMode = ScrollContainer.ScrollMode.Auto,
+            CustomMinimumSize = new GodotVec2(0, 110)
         };
-        scroll.MouseExited += () =>
+        _cardsScroll.MouseExited += () =>
         {
             _hoveredFlight = null;
             CardHovered?.Invoke(null, default);
@@ -159,8 +175,32 @@ public partial class ControlSidebar : PanelContainer
         };
         _stripList.AddThemeConstantOverride("h_separation", 6);
         _stripList.AddThemeConstantOverride("v_separation", 4);
-        scroll.AddChild(_stripList);
-        vbox.AddChild(scroll);
+        _cardsScroll.AddChild(_stripList);
+        vbox.AddChild(_cardsScroll);
+    }
+
+    public void ApplyUiScale(float uiScale)
+    {
+        bool compact = uiScale >= 1.5f;
+        if (_vbox != null)
+        {
+            _vbox.AddThemeConstantOverride("separation", compact ? 4 : 6);
+        }
+        if (_commandHintLabel != null)
+        {
+            _commandHintLabel.Visible = uiScale < 1.25f;
+        }
+        if (_amanLabel != null)
+        {
+            _amanLabel.AutowrapMode = compact ? TextServer.AutowrapMode.Off : TextServer.AutowrapMode.Word;
+            _amanLabel.ClipText = compact;
+        }
+        if (_commandFeedback != null)
+        {
+            _commandFeedback.AutowrapMode = compact ? TextServer.AutowrapMode.Off : TextServer.AutowrapMode.Word;
+            _commandFeedback.ClipText = compact;
+        }
+        CallDeferred(nameof(ScrollToSelectedCard));
     }
 
     public void SetMaximized(bool maximized, bool notify = false)
@@ -188,8 +228,26 @@ public partial class ControlSidebar : PanelContainer
     public void SetSelected(Flight? flight)
     {
         _selected = flight;
+        UpdateDetailsLabel();
         UpdateCommandPrompt();
         RebuildStrips();
+        CallDeferred(nameof(ScrollToSelectedCard));
+    }
+
+    private void ScrollToSelectedCard()
+    {
+        if (_cardsScroll == null || _selected == null)
+        {
+            return;
+        }
+        foreach (var (flight, btn, _) in _cardButtons)
+        {
+            if (ReferenceEquals(flight, _selected) && GodotObject.IsInstanceValid(btn))
+            {
+                _cardsScroll.EnsureControlVisible(btn);
+                break;
+            }
+        }
     }
 
     public void FocusCommandInput()
@@ -467,6 +525,7 @@ public partial class ControlSidebar : PanelContainer
                 btn.Pressed += () =>
                 {
                     _selected = flight;
+                    UpdateDetailsLabel();
                     UpdateCommandPrompt();
                     FlightSelected?.Invoke(flight);
                     RebuildStrips();
@@ -575,6 +634,7 @@ public partial class ControlSidebar : PanelContainer
         if (selected)
         {
             overlay.Configure(borderColor, _reducedMotion);
+            overlay.QueueRedraw();
         }
     }
 

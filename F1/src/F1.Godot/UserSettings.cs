@@ -22,7 +22,8 @@ public sealed class UserSettings
     public bool ReducedMotion { get; set; }
     public bool Muted { get; set; }
     public bool ShowRacingLine { get; set; } = true;
-    public CameraViewMode CameraMode { get; set; } = CameraViewMode.Arcade3D;
+    public CameraViewMode CameraMode { get; set; } = CameraViewMode.TopDown2DRacing;
+    public bool TopDownRotateWithCar { get; set; }
     public WeatherCondition PreferredWeather { get; set; } = WeatherCondition.Dry;
     public string ChampionshipJson { get; set; } = "";
 
@@ -40,11 +41,12 @@ public sealed class UserSettings
                 {
                     settings.PaletteId = (F1PaletteId)pal;
                 }
-                int cam = (int)cfg.GetValue("display", "camera_mode", (int)CameraViewMode.Arcade3D);
+                int cam = (int)cfg.GetValue("display", "camera_mode_v2", (int)CameraViewMode.TopDown2DRacing);
                 if (Enum.IsDefined(typeof(CameraViewMode), cam))
                 {
                     settings.CameraMode = (CameraViewMode)cam;
                 }
+                settings.TopDownRotateWithCar = (bool)cfg.GetValue("display", "topdown_rotate_with_car", false);
                 settings.ReducedMotion = (bool)cfg.GetValue("display", "reduced_motion", false);
                 settings.ShowRacingLine = (bool)cfg.GetValue("display", "show_racing_line", true);
                 int weather = (int)cfg.GetValue("display", "preferred_weather", (int)WeatherCondition.Dry);
@@ -79,7 +81,8 @@ public sealed class UserSettings
             var cfg = new ConfigFile();
             cfg.SetValue("display", "ui_scale", UiScale);
             cfg.SetValue("display", "palette", (int)PaletteId);
-            cfg.SetValue("display", "camera_mode", (int)CameraMode);
+            cfg.SetValue("display", "camera_mode_v2", (int)CameraMode);
+            cfg.SetValue("display", "topdown_rotate_with_car", TopDownRotateWithCar);
             cfg.SetValue("display", "reduced_motion", ReducedMotion);
             cfg.SetValue("display", "show_racing_line", ShowRacingLine);
             cfg.SetValue("display", "preferred_weather", (int)PreferredWeather);

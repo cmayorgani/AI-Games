@@ -146,6 +146,51 @@ public sealed record ScenarioSpec(
 
 public sealed record ActionResult(bool Accepted, string Message);
 
+public sealed record AdvisorRecommendation(
+    string Id,
+    string Title,
+    string Description,
+    string ActionLabel,
+    string TargetTab,
+    string Severity);
+
+public sealed record RoutePreview(
+    bool Valid,
+    string? InvalidReason,
+    string OriginIcao,
+    string DestIcao,
+    double DistanceKm,
+    int MinRunwayMeters,
+    double EstimatedDemandIndex,
+    double SuggestedEconomyPriceUsd,
+    double SuggestedBusinessPriceUsd,
+    double SuggestedCargoRateUsd,
+    int EligibleFleetCount,
+    int FreeEligibleFleetCount,
+    string? BestFreeAircraftReg,
+    long ProjectedDailyProfitUsd,
+    RouteVisualTier ProjectedTier,
+    string? FitWarning);
+
+public sealed record DailyHistoryEntry(
+    double Day,
+    long CashUsd,
+    long RevenueUsd,
+    long CostUsd,
+    long ProfitUsd,
+    long ValuationUsd,
+    double FuelPriceUsd);
+
+public sealed record ExpenseBreakdown(
+    long FuelUsd,
+    long LandingAndCrewUsd,
+    long LeasingUsd,
+    long MaintenanceUsd,
+    long InterestUsd)
+{
+    public long TotalUsd => FuelUsd + LandingAndCrewUsd + LeasingUsd + MaintenanceUsd + InterestUsd;
+}
+
 public sealed record AirlineSaveData(
     string AirlineName,
     string AirlineCode,
@@ -164,7 +209,9 @@ public sealed record AirlineSaveData(
     List<RivalAirline> Rivals,
     List<WorldEvent> Events,
     FuelHedgeContract? ActiveHedge,
-    int NextId);
+    int NextId,
+    List<DailyHistoryEntry>? History = null,
+    ExpenseBreakdown? LastExpenses = null);
 
 public sealed record AirlineSnapshot(
     string AirlineName,
@@ -193,7 +240,10 @@ public sealed record AirlineSnapshot(
     IReadOnlyList<WorldEvent> Events,
     IReadOnlyList<string> Log,
     IReadOnlyList<AirlineAudioEvent> AudioEvents,
-    string ObjectiveStatus);
+    string ObjectiveStatus,
+    IReadOnlyList<DailyHistoryEntry> History,
+    ExpenseBreakdown LastExpenses,
+    AdvisorRecommendation RecommendedStep);
 
 public sealed record AirlineSummary(
     ScenarioOutcome Outcome,

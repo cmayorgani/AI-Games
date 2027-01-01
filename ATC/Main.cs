@@ -928,7 +928,10 @@ public partial class Main : Control
         {
             _zoomCycleBtn.Text = $"Zoom {(int)MathF.Round(_uiScale * 100f)}%";
         }
+        _sidebar?.ApplyUiScale(_uiScale);
+        _radioLog?.SetCompactHeight(_uiScale);
         UpdateSidebarWidth();
+        CallDeferred(nameof(UpdateSidebarWidth));
         _radar?.QueueRedraw();
         if (save)
         {

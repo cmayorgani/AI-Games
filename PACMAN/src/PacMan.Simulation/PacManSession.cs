@@ -14,7 +14,7 @@ public sealed class PacManSession
     public const double FrightenedGhostSpeedMultiplier = 0.55;
     public const double EatenGhostSpeedMultiplier = 1.85;
     public const double FrightenedFlashThresholdSeconds = 2.0;
-    public const double ReadyDelaySeconds = 1.4;
+    public const double ReadyDelaySeconds = 2.2;
     public const double DeathDelaySeconds = 1.3;
     public const double LevelClearDelaySeconds = 1.6;
     public const double BonusFruitDurationSeconds = 9.5;
@@ -158,8 +158,6 @@ public sealed class PacManSession
 
     public void SetDesiredDirection(Direction dir)
     {
-        Player.BufferedDir = dir;
-
         // Permitir iniciar la partida desde Ready con cualquier dirección.
         if (Phase == SessionPhase.Ready)
         {
@@ -171,6 +169,15 @@ public sealed class PacManSession
         if (dir == Player.Dir.Opposite() && Phase == SessionPhase.Playing)
         {
             Player.Dir = dir;
+            Player.BufferedDir = null;
+        }
+        else if (dir == Player.Dir)
+        {
+            Player.BufferedDir = null;
+        }
+        else
+        {
+            Player.BufferedDir = dir;
         }
     }
 
@@ -330,8 +337,8 @@ public sealed class PacManSession
 
     private void ResetEntitiesToSpawn()
     {
-        double playerSpeed = Math.Min(9.2, 7.2 + (Level - 1) * 0.25);
-        double ghostSpeed = Math.Min(8.8, 6.7 + (Level - 1) * 0.25);
+        double playerSpeed = Math.Min(7.2, 5.4 + (Level - 1) * 0.2);
+        double ghostSpeed = Math.Min(6.8, 5.0 + (Level - 1) * 0.2);
 
         Player.Pos = Maze.Definition.PacManSpawn;
         Player.PrevPos = Player.Pos;
@@ -559,7 +566,8 @@ public sealed class PacManSession
             double dyCenter = Player.Pos.Row - Player.VisualY;
             double distToCenter = Math.Abs(dxCenter) + Math.Abs(dyCenter);
 
-            if (Player.BufferedDir.HasValue && distToCenter < 0.06)
+            if (Player.BufferedDir.HasValue && (distToCenter < 0.06 ||
+                (distToCenter < 0.34 && Player.BufferedDir.Value.IsPerpendicular(Player.Dir))))
             {
                 var desired = Player.BufferedDir.Value;
                 var (bdc, bdr) = desired.Delta();

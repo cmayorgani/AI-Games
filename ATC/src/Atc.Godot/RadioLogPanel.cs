@@ -71,6 +71,11 @@ public partial class RadioLogPanel : PanelContainer
         vbox.AddChild(_logLabel);
     }
 
+    public void SetCompactHeight(float uiScale)
+    {
+        CustomMinimumSize = new Godot.Vector2(0, uiScale >= 1.5f ? 62f : 96f);
+    }
+
     public void ApplyPalette(RadarPalette palette)
     {
         _palette = palette;

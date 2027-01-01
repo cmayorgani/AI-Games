@@ -46,12 +46,13 @@ public partial class ScreenStackOverlays : Control
 
         if (_stack.Count > 0)
         {
-            SetSubtreeInteractive(_stack.Peek(), true);
+            SetSubtreeInteractive(_stack.Peek(), true, allowButtonFocus: true);
         }
         else if (_gameRoot != null)
         {
-            SetSubtreeInteractive(_gameRoot, true);
+            SetSubtreeInteractive(_gameRoot, true, allowButtonFocus: false);
             MouseFilter = MouseFilterEnum.Ignore;
+            GetViewport()?.GuiReleaseFocus();
         }
     }
 
@@ -64,9 +65,10 @@ public partial class ScreenStackOverlays : Control
         }
         if (_gameRoot != null)
         {
-            SetSubtreeInteractive(_gameRoot, true);
+            SetSubtreeInteractive(_gameRoot, true, allowButtonFocus: false);
         }
         MouseFilter = MouseFilterEnum.Ignore;
+        GetViewport()?.GuiReleaseFocus();
     }
 
     public void ShowMainMenu(
@@ -87,12 +89,14 @@ public partial class ScreenStackOverlays : Control
         var sub = new Label
         {
             Text = $"Elige un laberinto 28×31 y domina la IA clásica de 1980 · Récord: {highScore:N0} pts",
-            AutowrapMode = TextServer.AutowrapMode.WordSmart
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new GodotVec2(10, 0)
         };
         sub.AddThemeColorOverride("font_color", _palette.TextMuted);
         card.AddChild(sub);
 
-        var mazeGrid = new GridContainer { Columns = 2 };
+        var mazeGrid = new GridContainer { Columns = Size.X >= 840f ? 2 : 1 };
         mazeGrid.AddThemeConstantOverride("h_separation", 8);
         mazeGrid.AddThemeConstantOverride("v_separation", 8);
         card.AddChild(mazeGrid);
@@ -120,7 +124,8 @@ public partial class ScreenStackOverlays : Control
             var btn = new Button
             {
                 Text = $"{maze.Name}\n{maze.TotalDots} bolas · {maze.TotalEnergizers} energizers · {maze.TunnelRows.Count} túnel(es)\n{maze.Subtitle}",
-                CustomMinimumSize = new GodotVec2(310, 78),
+                AutowrapMode = TextServer.AutowrapMode.WordSmart,
+                CustomMinimumSize = new GodotVec2(240, 72),
                 SizeFlagsHorizontal = SizeFlags.ExpandFill,
                 Alignment = HorizontalAlignment.Left
             };
@@ -159,9 +164,7 @@ public partial class ScreenStackOverlays : Control
             Text = "▶  INICIAR PARTIDA",
             CustomMinimumSize = new GodotVec2(210, 44)
         };
-        startBtn.AddThemeStyleboxOverride("normal", GameTheme.MakeBox(_palette.Primary, _palette.Primary, 2, 8, 16, 10));
-        startBtn.AddThemeColorOverride("font_color", _palette.Background);
-        startBtn.AddThemeColorOverride("font_hover_color", _palette.Background);
+        ApplyPrimaryButtonStyle(startBtn, 16, 10);
         startBtn.Pressed += () =>
         {
             ClearAll();
@@ -176,6 +179,8 @@ public partial class ScreenStackOverlays : Control
         var creditsBtn = new Button { Text = "Créditos", CustomMinimumSize = new GodotVec2(120, 44) };
         creditsBtn.Pressed += onShowCredits;
         actions.AddChild(creditsBtn);
+
+        startBtn.CallDeferred(Control.MethodName.GrabFocus);
     }
 
     public void ShowPauseSettings(
@@ -249,8 +254,7 @@ public partial class ScreenStackOverlays : Control
         card.AddChild(actions);
 
         var resumeBtn = new Button { Text = "Reanudar (Esc)", CustomMinimumSize = new GodotVec2(140, 40) };
-        resumeBtn.AddThemeStyleboxOverride("normal", GameTheme.MakeBox(_palette.Primary, _palette.Primary, 2, 8, 12, 8));
-        resumeBtn.AddThemeColorOverride("font_color", _palette.Background);
+        ApplyPrimaryButtonStyle(resumeBtn, 12, 8);
         resumeBtn.Pressed += () =>
         {
             Pop();
@@ -348,7 +352,9 @@ public partial class ScreenStackOverlays : Control
                 $"Frutas recogidas: {summary.FruitsEaten}\n" +
                 $"Tiempo jugado: {summary.ElapsedSeconds:F1} s\n" +
                 $"Semilla determinista: {summary.Seed}",
-            AutowrapMode = TextServer.AutowrapMode.WordSmart
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new GodotVec2(10, 0)
         };
         card.AddChild(stats);
 
@@ -357,8 +363,7 @@ public partial class ScreenStackOverlays : Control
         card.AddChild(actions);
 
         var retryBtn = new Button { Text = "Jugar de nuevo (R)", CustomMinimumSize = new GodotVec2(170, 42) };
-        retryBtn.AddThemeStyleboxOverride("normal", GameTheme.MakeBox(_palette.Primary, _palette.Primary, 2, 8, 14, 8));
-        retryBtn.AddThemeColorOverride("font_color", _palette.Background);
+        ApplyPrimaryButtonStyle(retryBtn, 14, 8);
         retryBtn.Pressed += () =>
         {
             ClearAll();
@@ -405,6 +410,18 @@ public partial class ScreenStackOverlays : Control
         return row;
     }
 
+    private void ApplyPrimaryButtonStyle(Button button, int padH, int padV)
+    {
+        button.AddThemeStyleboxOverride("normal", GameTheme.MakeBox(_palette.Primary, _palette.Primary, 2, 8, padH, padV));
+        button.AddThemeStyleboxOverride("hover", GameTheme.MakeBox(_palette.Primary.Lightened(0.10f), _palette.TextPrimary, 2, 8, padH, padV));
+        button.AddThemeStyleboxOverride("focus", GameTheme.MakeBox(_palette.Primary, _palette.Accent, 2, 8, padH, padV));
+        button.AddThemeStyleboxOverride("pressed", GameTheme.MakeBox(_palette.Primary.Darkened(0.12f), _palette.TextPrimary, 2, 8, padH, padV));
+        button.AddThemeColorOverride("font_color", _palette.Background);
+        button.AddThemeColorOverride("font_hover_color", _palette.Background);
+        button.AddThemeColorOverride("font_focus_color", _palette.Background);
+        button.AddThemeColorOverride("font_pressed_color", _palette.Background);
+    }
+
     private void AddSection(VBoxContainer card, string heading, string body)
     {
         var h = new Label { Text = heading };
@@ -415,7 +432,9 @@ public partial class ScreenStackOverlays : Control
         var b = new Label
         {
             Text = body,
-            AutowrapMode = TextServer.AutowrapMode.WordSmart
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new GodotVec2(10, 0)
         };
         card.AddChild(b);
     }
@@ -424,11 +443,11 @@ public partial class ScreenStackOverlays : Control
     {
         if (_stack.Count > 0)
         {
-            SetSubtreeInteractive(_stack.Peek(), false);
+            SetSubtreeInteractive(_stack.Peek(), false, allowButtonFocus: false);
         }
         else if (_gameRoot != null)
         {
-            SetSubtreeInteractive(_gameRoot, false);
+            SetSubtreeInteractive(_gameRoot, false, allowButtonFocus: false);
         }
 
         MouseFilter = MouseFilterEnum.Stop;
@@ -454,14 +473,13 @@ public partial class ScreenStackOverlays : Control
         var center = new CenterContainer
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ExpandFill,
-            CustomMinimumSize = new GodotVec2(0, 620)
+            SizeFlagsVertical = SizeFlags.ExpandFill
         };
         scroll.AddChild(center);
 
         var panel = new PanelContainer
         {
-            CustomMinimumSize = new GodotVec2(Math.Min(maxWidth, 740), 0)
+            CustomMinimumSize = new GodotVec2(Mathf.Min(maxWidth, Mathf.Max(340f, Size.X - 48f)), 0)
         };
         panel.AddThemeStyleboxOverride("panel", GameTheme.MakeBox(_palette.Surface, _palette.Border, 2, 12, 20, 18));
         center.AddChild(panel);
@@ -470,7 +488,13 @@ public partial class ScreenStackOverlays : Control
         vbox.AddThemeConstantOverride("separation", 12);
         panel.AddChild(vbox);
 
-        var titleLbl = new Label { Text = title };
+        var titleLbl = new Label
+        {
+            Text = title,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new GodotVec2(10, 0)
+        };
         titleLbl.AddThemeFontSizeOverride("font_size", 20);
         titleLbl.AddThemeColorOverride("font_color", _palette.Primary);
         vbox.AddChild(titleLbl);
@@ -479,7 +503,7 @@ public partial class ScreenStackOverlays : Control
         return (panel, vbox);
     }
 
-    private static void SetSubtreeInteractive(Node node, bool interactive)
+    private static void SetSubtreeInteractive(Node node, bool interactive, bool allowButtonFocus = true)
     {
         if (node is Control ctrl)
         {
@@ -488,7 +512,7 @@ public partial class ScreenStackOverlays : Control
                 ctrl.MouseFilter = MouseFilterEnum.Ignore;
                 ctrl.FocusMode = FocusModeEnum.None;
             }
-            else if (interactive)
+            else if (interactive && allowButtonFocus)
             {
                 ctrl.FocusMode = ctrl is BaseButton or CheckBox ? FocusModeEnum.All : FocusModeEnum.None;
             }
@@ -500,7 +524,7 @@ public partial class ScreenStackOverlays : Control
 
         foreach (Node child in node.GetChildren())
         {
-            SetSubtreeInteractive(child, interactive);
+            SetSubtreeInteractive(child, interactive, allowButtonFocus);
         }
     }
 }

@@ -83,7 +83,9 @@ public enum RaceLengthPreset
     Sprint3 = 0,
     Rapida5 = 1,
     Media12 = 2,
-    Completa = 3
+    Completa = 3,
+    Distancia25 = 4,
+    Distancia50 = 5
 }
 
 public sealed record TireSpec(
@@ -168,6 +170,8 @@ public sealed record CircuitDefinition(
         RaceLengthPreset.Rapida5 => 5,
         RaceLengthPreset.Media12 => 12,
         RaceLengthPreset.Completa => Laps,
+        RaceLengthPreset.Distancia25 => Math.Max(3, (int)Math.Round(Laps * 0.25)),
+        RaceLengthPreset.Distancia50 => Math.Max(5, (int)Math.Round(Laps * 0.5)),
         _ => 5
     };
 }
@@ -373,6 +377,17 @@ public sealed class CarState
     public double AiLaunchDelay { get; set; }
     public double YellowTimer { get; set; }
 
+    public SurfaceType Surface { get; set; } = SurfaceType.Asphalt;
+    public double OffTrackSeconds { get; set; }
+    public double StuckSeconds { get; set; }
+    public bool Recovering { get; set; }
+    /// <summary>Daño de carrocería acumulado (0 = intacto, 1 = destrozado). Reduce velocidad punta.</summary>
+    public double BodyDamage { get; set; }
+    /// <summary>Destello de impacto 1→0 para chispas en el render.</summary>
+    public double ImpactFlash { get; set; }
+    public double AiMistakeTimer { get; set; }
+    public double AiMistakeSteer { get; set; }
+
     public IEnumerable<WheelState> Wheels
     {
         get
@@ -436,3 +451,49 @@ public sealed record RaceSummary(
     string FastestLapCode,
     double FastestLapTime,
     IReadOnlyList<StandingEntry> Classification);
+
+public enum SurfaceType
+{
+    Asphalt = 0,
+    Kerb = 1,
+    Gravel = 2,
+    Grass = 3,
+    Pit = 4
+}
+
+/// <summary>Clasificación de superficies por desplazamiento lateral y agarre asociado.</summary>
+public static class SurfaceModel
+{
+    public const double KerbWidthM = 1.3;
+    public const double GravelWidthM = 6.0;
+    public const double KerbCurvatureThreshold = 0.0028;
+
+    public static SurfaceType Classify(double lateralOffsetM, double halfTrackM, bool inPitLane, double curvature)
+    {
+        if (inPitLane) return SurfaceType.Pit;
+        double a = Math.Abs(lateralOffsetM);
+        if (a <= halfTrackM) return SurfaceType.Asphalt;
+        if (a <= halfTrackM + KerbWidthM) return Math.Abs(curvature) >= KerbCurvatureThreshold ? SurfaceType.Kerb : SurfaceType.Asphalt;
+        if (a <= halfTrackM + GravelWidthM) return SurfaceType.Gravel;
+        return SurfaceType.Grass;
+    }
+
+    public static bool IsOffTrack(SurfaceType s) => s is SurfaceType.Gravel or SurfaceType.Grass;
+
+    public static double GripMultiplier(SurfaceType s, double wetness) => s switch
+    {
+        SurfaceType.Asphalt => 1.0,
+        SurfaceType.Pit => 1.0,
+        SurfaceType.Kerb => 0.93 - 0.10 * Math.Clamp(wetness, 0.0, 1.0),
+        SurfaceType.Gravel => 0.52,
+        SurfaceType.Grass => 0.40 - 0.08 * Math.Clamp(wetness, 0.0, 1.0),
+        _ => 1.0
+    };
+
+    public static double ExtraResistance(SurfaceType s) => s switch
+    {
+        SurfaceType.Gravel => 1.9,
+        SurfaceType.Grass => 1.35,
+        _ => 0.0
+    };
+}

@@ -4,11 +4,18 @@ namespace CarrierOps.Simulation;
 
 public static class CarrierCommandParser
 {
+    public const string AllCommandsHelp =
+        "R <0..360> · V <nudos> · ALVIENTO · SUBIR [id] · CAT [id] [cat] · LANZAR [cat] · " +
+        "RECUPERAR [id] · WAVEOFF · CISTERNA · DEFENSA · ASW · BOMBEROS · " +
+        "CASO <I|II|III> · CLIMA <visMN> <techoFt> <mar0-9> · HORA <0..24> · " +
+        "DIFICULTAD <CADETE|AVIADOR|ALMIRANTE> · EMERGENCIA [id] <HIDR|FUEGO|FUEL|DANO> · " +
+        "VELSIM <1..8> · PAUSA · HORARIO · LSO · ESTADO · AYUDA";
+
     public static CarrierCommandResult Execute(string rawInput, CarrierSession session, int? selectedAircraftId = null)
     {
         if (string.IsNullOrWhiteSpace(rawInput))
         {
-            return new CarrierCommandResult(false, "Escribe una orden (ej: ALVIENTO · R 270 · V 25 · SUBIR · CAT · LANZAR · RECUPERAR · DEFENSA).");
+            return new CarrierCommandResult(false, "Escribe una orden (ej: ALVIENTO · SUBIR · CAT · LANZAR · RECUPERAR · DEFENSA · ASW).");
         }
 
         string[] tokens = rawInput.Split(new[] { ' ', '\t', ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -114,6 +121,16 @@ public static class CarrierCommandParser
                         break;
                     }
 
+                case "ASW":
+                case "TORPEDO":
+                case "SUB":
+                    {
+                        var r = session.NeutralizeSubmarine();
+                        if (!r.Accepted) return r;
+                        done.Add(r.Message);
+                        break;
+                    }
+
                 case "BOMBEROS":
                 case "FIRE":
                     {
@@ -123,8 +140,134 @@ public static class CarrierCommandParser
                         break;
                     }
 
+                case "CASO":
+                case "CASE":
+                    {
+                        if (i >= tokens.Length) return new CarrierCommandResult(false, "Uso: CASO <I|II|III|1|2|3>");
+                        string val = tokens[i++].ToUpperInvariant();
+                        CaseProcedure? cp = val switch
+                        {
+                            "1" or "I" or "CASEI" => CaseProcedure.CaseI,
+                            "2" or "II" or "CASEII" => CaseProcedure.CaseII,
+                            "3" or "III" or "CASEIII" => CaseProcedure.CaseIII,
+                            _ => null
+                        };
+                        if (cp == null) return new CarrierCommandResult(false, "Uso: CASO <I|II|III|1|2|3>");
+                        done.Add(session.SetCase(cp.Value).Message);
+                        break;
+                    }
+
+                case "CLIMA":
+                case "WEATHER":
+                    {
+                        if (i + 2 >= tokens.Length ||
+                            !double.TryParse(tokens[i++], NumberStyles.Float, CultureInfo.InvariantCulture, out double vis) ||
+                            !double.TryParse(tokens[i++], NumberStyles.Float, CultureInfo.InvariantCulture, out double ceil) ||
+                            !int.TryParse(tokens[i++], NumberStyles.Integer, CultureInfo.InvariantCulture, out int sea))
+                            return new CarrierCommandResult(false, "Uso: CLIMA <visMN> <techoFt> <mar0-9>");
+                        session.SetWeather(vis, ceil, sea);
+                        done.Add($"Clima {vis:0.#}MN/{ceil:0}ft/Mar{Math.Clamp(sea, 0, 9)} (req {session.RequiredCase})");
+                        break;
+                    }
+
+                case "HORA":
+                case "TIME":
+                    {
+                        if (i >= tokens.Length || !double.TryParse(tokens[i++], NumberStyles.Float, CultureInfo.InvariantCulture, out double hr))
+                            return new CarrierCommandResult(false, "Uso: HORA <0..24>");
+                        session.SetClockHours(hr);
+                        done.Add($"Hora {session.FormatClock()} ({(session.Weather.Night ? "Noche" : "Día")})");
+                        break;
+                    }
+
+                case "DIFICULTAD":
+                case "DIFF":
+                    {
+                        if (i >= tokens.Length) return new CarrierCommandResult(false, "Uso: DIFICULTAD <CADETE|AVIADOR|ALMIRANTE>");
+                        string dv = tokens[i++].ToUpperInvariant();
+                        Difficulty? d = dv switch
+                        {
+                            "CADETE" or "1" or "EASY" => Difficulty.Cadete,
+                            "AVIADOR" or "2" or "NORMAL" => Difficulty.Aviador,
+                            "ALMIRANTE" or "3" or "HARD" => Difficulty.Almirante,
+                            _ => null
+                        };
+                        if (d == null) return new CarrierCommandResult(false, "Uso: DIFICULTAD <CADETE|AVIADOR|ALMIRANTE>");
+                        session.SetDifficulty(d.Value);
+                        done.Add($"Dificultad: {d.Value}");
+                        break;
+                    }
+
+                case "EMERGENCIA":
+                case "MAYDAY":
+                    {
+                        int? aid = TryReadOptionalInt(tokens, ref i) ?? selectedAircraftId;
+                        if (!aid.HasValue)
+                        {
+                            var air = session.Aircraft.FirstOrDefault(a => a.Status is AircraftStatus.Airborne or AircraftStatus.MarshalStack or AircraftStatus.FinalApproach or AircraftStatus.BingoFuel);
+                            aid = air?.Id;
+                        }
+                        if (!aid.HasValue || i >= tokens.Length)
+                            return new CarrierCommandResult(false, "Uso: EMERGENCIA [id] <HIDR|FUEGO|FUEL|DANO>");
+                        string ev = tokens[i++].ToUpperInvariant();
+                        EmergencyKind kind = ev switch
+                        {
+                            "HIDR" or "HYD" or "HIDRAULICA" => EmergencyKind.HydraulicFailure,
+                            "FUEGO" or "FIRE" or "MOTOR" => EmergencyKind.EngineFire,
+                            "FUEL" or "COMBUSTIBLE" or "BINGO" => EmergencyKind.LowFuel,
+                            "DANO" or "DAÑO" or "DAMAGE" => EmergencyKind.Damaged,
+                            _ => EmergencyKind.None
+                        };
+                        if (kind == EmergencyKind.None) return new CarrierCommandResult(false, "Tipo inválido. Usa: HIDR, FUEGO, FUEL o DANO.");
+                        var r = session.DeclareEmergency(aid.Value, kind);
+                        if (!r.Accepted) return r;
+                        done.Add(r.Message);
+                        break;
+                    }
+
+                case "VELSIM":
+                case "SPEED":
+                    {
+                        if (i >= tokens.Length || !double.TryParse(tokens[i++], NumberStyles.Float, CultureInfo.InvariantCulture, out double sc))
+                            return new CarrierCommandResult(false, "Uso: VELSIM <1..8>");
+                        session.SetTimeScale(sc);
+                        done.Add($"Velocidad sim x{session.TimeScale:0.#}");
+                        break;
+                    }
+
+                case "PAUSA":
+                case "PAUSE":
+                    session.SetPaused(!session.Paused);
+                    done.Add(session.Paused ? "Simulación EN PAUSA" : "Simulación REANUDADA");
+                    break;
+
+                case "CONTINUAR":
+                case "RESUME":
+                    session.SetPaused(false);
+                    done.Add("Simulación REANUDADA");
+                    break;
+
+                case "HORARIO":
+                case "SCHEDULE":
+                    done.Add(session.GetScheduleSummary());
+                    break;
+
+                case "LSO":
+                    done.Add(session.GetLsoSummary());
+                    break;
+
+                case "ESTADO":
+                case "STATUS":
+                    done.Add($"HDG {session.ShipHeadingDeg:000}° · WOD {session.WindOverDeckKnots:0}kt · {session.CaseMode} (req {session.RequiredCase}) · Impactos {session.ShipHits}/3 · AWACS +{session.AwacsBonusRangeNm}MN · EW {(session.JammingActive ? "ACTIVO" : "OFF")}");
+                    break;
+
+                case "AYUDA":
+                case "HELP":
+                    done.Add(AllCommandsHelp);
+                    break;
+
                 default:
-                    return new CarrierCommandResult(false, $"Comando no reconocido: '{raw}'. Pulsa F1 para ayuda.");
+                    return new CarrierCommandResult(false, $"Comando no reconocido: '{raw}'. Escribe AYUDA o pulsa F1.");
             }
         }
 

@@ -349,4 +349,39 @@ public class PacManSessionTests
         Assert.Equal(777, a.LastSummary.Seed);
         Assert.Equal("classic", a.LastSummary.MazeId);
     }
+
+    [Fact]
+    public void DesiredDirectionDuringReadyImmediatelyStartsAndEatsDots()
+    {
+        var session = new PacManSession(MazeCatalog.Classic, seed: 1980);
+        Assert.Equal(SessionPhase.Ready, session.Phase);
+        var startPos = session.Player.Pos;
+
+        session.SetDesiredDirection(Direction.Right);
+        Assert.Equal(SessionPhase.Playing, session.Phase);
+        Assert.Equal(Direction.Right, session.Player.Dir);
+        Assert.Null(session.Player.BufferedDir);
+
+        for (int i = 0; i < 30; i++)
+        {
+            session.Step(0.02);
+        }
+
+        Assert.True(session.Player.Pos.Col > startPos.Col, $"Expected player to move right from {startPos}, got {session.Player.Pos}");
+        Assert.True(session.Score > 0, $"Expected score > 0 after moving right, got {session.Score}");
+    }
+
+    [Fact]
+    public void OppositeDirectionReversesImmediatelyAndClearsBuffer()
+    {
+        var session = new PacManSession(MazeCatalog.Classic, seed: 1980);
+        session.StartPlaying();
+        session.Player.Dir = Direction.Left;
+        session.Player.BufferedDir = Direction.Up;
+
+        session.SetDesiredDirection(Direction.Right);
+
+        Assert.Equal(Direction.Right, session.Player.Dir);
+        Assert.Null(session.Player.BufferedDir);
+    }
 }

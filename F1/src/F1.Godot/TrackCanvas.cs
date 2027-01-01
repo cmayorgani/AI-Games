@@ -19,14 +19,69 @@ public partial class TrackCanvas : Control
     private const int RoadSegments = 110;
     private const float SegmentStepM = 4.5f;
     private const float Close2DPixelsPerMeter = 10.5f;
-    private const float TopDown2DRacingPixelsPerMeter = 7.4f;
-    private const int MaxSkidSegments = 900;
+    private const float TopDown2DRacingPixelsPerMeter = 8.8f;
+    private const int MaxSkidSegments = 2200;
+    private const int MaxParticles = 420;
 
     private struct SkidSegment
     {
         public Vec2 From;
         public Vec2 To;
         public float Intensity;
+        public Color BaseColor;
+    }
+
+    private enum ParticleKind : byte
+    {
+        Smoke = 0,
+        Dust = 1,
+        Spark = 2,
+        Spray = 3
+    }
+
+    private struct Particle
+    {
+        public Vec2 Pos;
+        public Vec2 Vel;
+        public float Age;
+        public float Life;
+        public float Size;
+        public Color Color;
+        public ParticleKind Kind;
+    }
+
+    private struct DecorDot
+    {
+        public Vec2 Pos;
+        public float Size;
+        public bool Alt;
+    }
+
+    private struct GrandstandDef
+    {
+        public Vec2 Center;
+        public Vec2 Tangent;
+        public Vec2 Normal;
+        public float LengthM;
+        public float DepthM;
+        public int Seed;
+    }
+
+    private struct GarageDef
+    {
+        public Vec2 Center;
+        public Vec2 BoxCenter;
+        public Vec2 Tangent;
+        public Vec2 Normal;
+        public int TeamIndex;
+        public float LengthM;
+        public float DepthM;
+    }
+
+    private struct TireStackDef
+    {
+        public Vec2 Pos;
+        public bool IsRed;
     }
 
     private struct ProjectedStrip
@@ -67,7 +122,9 @@ public partial class TrackCanvas : Control
     private float _speedLinePhase;
     private float _blinkTimer;
     private float _zoom = 1.0f;
+    private float _speedZoom = 1.0f;
     private float _dynamic2PZoom = 1.0f;
+    private float _camAngleRad;
     private float _skyParallax;
     private GodotVec2 _camCenter;
     private float _basePixelsPerMeter = 1.0f;
@@ -75,9 +132,23 @@ public partial class TrackCanvas : Control
     private readonly ProjectedStrip[] _strips = new ProjectedStrip[RoadSegments];
     private readonly List<SkidSegment> _skidMarks = new(MaxSkidSegments);
     private readonly Dictionary<string, (Vec2 RearLeft, Vec2 RearRight)> _lastRearTirePos = new();
+    private readonly List<Particle> _particles = new(MaxParticles);
+    private readonly List<DecorDot> _asphaltGrain = new();
+    private readonly List<DecorDot> _gravelPebbles = new();
+    private readonly List<DecorDot> _grassTufts = new();
+    private readonly List<GrandstandDef> _grandstands = new();
+    private readonly List<GarageDef> _garages = new();
+    private readonly List<TireStackDef> _tireStacks = new();
+    private readonly Random _fxRng = new(4242);
+    private float _fxAccum;
+    private int _lastRadioSeenCount;
+    private float _raceBannerTimer;
+    private string _raceBannerText = "";
+    private Color _raceBannerColor = Colors.White;
 
     public bool ShowRacingLine { get; set; } = true;
-    public CameraViewMode CameraMode { get; set; } = CameraViewMode.Arcade3D;
+    public CameraViewMode CameraMode { get; set; } = CameraViewMode.TopDown2DRacing;
+    public bool RotateWithCar { get; set; }
     public bool ReducedMotion { get; set; }
     public float CameraZoom => _zoom;
 
@@ -105,11 +176,22 @@ public partial class TrackCanvas : Control
         _session = session;
         _focusedCar = session?.PlayerCar;
         _zoom = 1.0f;
+        _speedZoom = 1.0f;
         _dynamic2PZoom = 1.0f;
+        _camAngleRad = 0.0f;
         _skyParallax = 0.0f;
         _skidMarks.Clear();
+        _particles.Clear();
         _lastRearTirePos.Clear();
+        _lastRadioSeenCount = 0;
+        _raceBannerTimer = 0.0f;
+        _raceBannerText = "";
+        BuildDecorCache(session);
         RecomputeBaseScale();
+        if (session != null && _focusedCar != null)
+        {
+            _camCenter = new GodotVec2((float)_focusedCar.Position.X, (float)_focusedCar.Position.Y);
+        }
         QueueRedraw();
     }
 
@@ -129,7 +211,12 @@ public partial class TrackCanvas : Control
     {
         CameraMode = mode;
         _zoom = 1.0f;
+        _speedZoom = 1.0f;
         _dynamic2PZoom = 1.0f;
+        if (mode != CameraViewMode.TopDown2DRacing)
+        {
+            _camAngleRad = 0.0f;
+        }
         RecomputeBaseScale();
         QueueRedraw();
     }
@@ -184,8 +271,158 @@ public partial class TrackCanvas : Control
         }
 
         RecordSkidMarks();
+        UpdateEffects(dt);
+        UpdateRaceBanner(dt);
         UpdateCameraTarget(dt);
         QueueRedraw();
+    }
+
+    private void UpdateRaceBanner(float dt)
+    {
+        if (_session == null) return;
+        if (_session.RadioLog.Count > _lastRadioSeenCount)
+        {
+            var latest = _session.RadioLog[_session.RadioLog.Count - 1];
+            _lastRadioSeenCount = _session.RadioLog.Count;
+            _raceBannerText = $"{latest.Sender}: {latest.Text}";
+            _raceBannerColor = latest.Severity == "WARN" ? _palette.Warning : _palette.SecondaryAccent;
+            _raceBannerTimer = 4.0f;
+        }
+        else if (_raceBannerTimer > 0.0f)
+        {
+            _raceBannerTimer = Math.Max(0.0f, _raceBannerTimer - dt);
+        }
+    }
+
+    private void BuildDecorCache(F1Session? session)
+    {
+        _asphaltGrain.Clear();
+        _gravelPebbles.Clear();
+        _grassTufts.Clear();
+        _grandstands.Clear();
+        _garages.Clear();
+        _tireStacks.Clear();
+        if (session == null) return;
+
+        var spline = session.Spline;
+        var circuit = session.Circuit;
+        var rng = new Random(circuit.Id.GetHashCode(StringComparison.Ordinal) ^ 0x2D5F);
+        double halfTrack = circuit.TrackWidthM * 0.5;
+        int n = spline.Samples.Count;
+
+        // 1. Grano sutil de asfalto, piedrecillas de grava y mata de césped
+        for (int i = 0; i < n; i++)
+        {
+            var s = spline.Samples[i];
+            for (int k = 0; k < 2; k++)
+            {
+                double off = (rng.NextDouble() * 2.0 - 1.0) * (halfTrack * 0.88);
+                double along = (rng.NextDouble() - 0.5) * 6.0;
+                _asphaltGrain.Add(new DecorDot
+                {
+                    Pos = s.Position + s.Normal * off + s.Tangent * along,
+                    Size = 0.25f + (float)rng.NextDouble() * 0.35f,
+                    Alt = rng.NextDouble() > 0.45
+                });
+            }
+
+            if (i % 2 == 0)
+            {
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    double gOff = side * (halfTrack + 1.8 + rng.NextDouble() * 5.2);
+                    double gAlong = (rng.NextDouble() - 0.5) * 8.0;
+                    _gravelPebbles.Add(new DecorDot
+                    {
+                        Pos = s.Position + s.Normal * gOff + s.Tangent * gAlong,
+                        Size = 0.32f + (float)rng.NextDouble() * 0.42f,
+                        Alt = rng.NextDouble() > 0.5
+                    });
+
+                    double grOff = side * (halfTrack + 12.0 + rng.NextDouble() * 24.0);
+                    _grassTufts.Add(new DecorDot
+                    {
+                        Pos = s.Position + s.Normal * grOff + s.Tangent * gAlong,
+                        Size = 0.55f + (float)rng.NextDouble() * 0.70f,
+                        Alt = rng.NextDouble() > 0.5
+                    });
+                }
+            }
+
+            // 2. Barreras de neumáticos en curvas pronunciadas
+            if (Math.Abs(s.Curvature) > 0.0052 && i % 2 == 0)
+            {
+                double outerSide = s.Curvature >= 0 ? -1.0 : 1.0;
+                _tireStacks.Add(new TireStackDef
+                {
+                    Pos = s.Position + s.Normal * (outerSide * (halfTrack + 9.2)),
+                    IsRed = ((i / 2) % 2) == 0
+                });
+            }
+        }
+
+        // 3. Garajes de los 10 equipos junto a la calle de boxes
+        double pitStart = circuit.PitEntryT;
+        double pitSpan = TrackSpline.ForwardDeltaT(circuit.PitEntryT, circuit.PitExitT);
+        double pitSide = circuit.PitLaneSide;
+        double pitLaneDist = circuit.TrackWidthM * 0.92;
+        for (int t = 0; t < TeamCatalog.Teams.Count; t++)
+        {
+            double frac = 0.20 + 0.60 * ((double)t / Math.Max(1, TeamCatalog.Teams.Count - 1));
+            double normT = TrackSpline.WrapT(pitStart + pitSpan * frac);
+            var s = spline.SampleAt(normT);
+            double boxDist = pitLaneDist;
+            double garageDist = pitLaneDist + Math.Max(7.0, circuit.TrackWidthM * 0.48);
+            _garages.Add(new GarageDef
+            {
+                Center = s.Position + s.Normal * (pitSide * garageDist),
+                BoxCenter = s.Position + s.Normal * (pitSide * boxDist),
+                Tangent = s.Tangent,
+                Normal = s.Normal * pitSide,
+                TeamIndex = t,
+                LengthM = 8.4f,
+                DepthM = 5.4f
+            });
+        }
+
+        // 4. Tribunas en la recta de meta y en 3 curvas destacadas
+        double oppositeSide = -circuit.PitLaneSide;
+        var sMain = spline.SampleAt(0.015);
+        _grandstands.Add(new GrandstandDef
+        {
+            Center = sMain.Position + sMain.Normal * (oppositeSide * (halfTrack + 17.5)),
+            Tangent = sMain.Tangent,
+            Normal = sMain.Normal * oppositeSide,
+            LengthM = 62.0f,
+            DepthM = 11.5f,
+            Seed = 101
+        });
+        var sMain2 = spline.SampleAt(0.955);
+        _grandstands.Add(new GrandstandDef
+        {
+            Center = sMain2.Position + sMain2.Normal * (oppositeSide * (halfTrack + 17.5)),
+            Tangent = sMain2.Tangent,
+            Normal = sMain2.Normal * oppositeSide,
+            LengthM = 46.0f,
+            DepthM = 10.5f,
+            Seed = 202
+        });
+
+        double[] probeTs = { 0.24, 0.52, 0.76 };
+        for (int g = 0; g < probeTs.Length; g++)
+        {
+            var sg = spline.SampleAt(probeTs[g]);
+            double side = sg.Curvature >= 0 ? -1.0 : 1.0;
+            _grandstands.Add(new GrandstandDef
+            {
+                Center = sg.Position + sg.Normal * (side * (halfTrack + 18.0)),
+                Tangent = sg.Tangent,
+                Normal = sg.Normal * side,
+                LengthM = 38.0f,
+                DepthM = 9.5f,
+                Seed = 303 + g * 71
+            });
+        }
     }
 
     private void RecordSkidMarks()
@@ -211,15 +448,25 @@ public partial class TrackCanvas : Control
             var rl = car.Position + fwd * rearAxleOffsetM - right * rearHalfTrackM;
             var rr = car.Position + fwd * rearAxleOffsetM + right * rearHalfTrackM;
 
-            bool isSkidding = car.SpeedKmh > 48.0 && (car.SlipAngleDeg > 6.5 || (car.Brake > 0.58 && car.SpeedKmh > 70.0));
+            bool offTrack = SurfaceModel.IsOffTrack(car.Surface);
+            bool isSkidding = (offTrack && car.SpeedKmh > 18.0) ||
+                              (car.SpeedKmh > 42.0 && (car.SlipAngleDeg > 5.8 || (car.Brake > 0.52 && car.SpeedKmh > 65.0)));
             if (isSkidding && _lastRearTirePos.TryGetValue(car.Code, out var prev))
             {
                 double distSq = rl.DistanceSquaredTo(prev.RearLeft);
-                if (distSq > 0.25 && distSq < 180.0)
+                if (distSq > 0.22 && distSq < 180.0)
                 {
-                    float intensity = Mathf.Clamp((float)(car.SlipAngleDeg / 22.0 + car.Brake * 0.45), 0.18f, 0.56f);
-                    AddSkidSegment(prev.RearLeft, rl, intensity);
-                    AddSkidSegment(prev.RearRight, rr, intensity);
+                    Color baseCol = car.Surface switch
+                    {
+                        SurfaceType.Gravel => new Color("#5A492C"),
+                        SurfaceType.Grass => new Color("#2B2616"),
+                        _ => new Color("#0A0A0D")
+                    };
+                    float intensity = offTrack
+                        ? 0.42f
+                        : Mathf.Clamp((float)(car.SlipAngleDeg / 20.0 + car.Brake * 0.45), 0.20f, 0.58f);
+                    AddSkidSegment(prev.RearLeft, rl, intensity, baseCol);
+                    AddSkidSegment(prev.RearRight, rr, intensity, baseCol);
                 }
             }
 
@@ -227,13 +474,130 @@ public partial class TrackCanvas : Control
         }
     }
 
-    private void AddSkidSegment(Vec2 from, Vec2 to, float intensity)
+    private void AddSkidSegment(Vec2 from, Vec2 to, float intensity, Color baseColor)
     {
         if (_skidMarks.Count >= MaxSkidSegments)
         {
             _skidMarks.RemoveAt(0);
         }
-        _skidMarks.Add(new SkidSegment { From = from, To = to, Intensity = intensity });
+        _skidMarks.Add(new SkidSegment { From = from, To = to, Intensity = intensity, BaseColor = baseColor });
+    }
+
+    private void UpdateEffects(float dt)
+    {
+        if (_session == null || _session.Paused) return;
+
+        // Actualizar partículas activas
+        for (int i = _particles.Count - 1; i >= 0; i--)
+        {
+            var p = _particles[i];
+            p.Age += dt;
+            if (p.Age >= p.Life)
+            {
+                _particles.RemoveAt(i);
+                continue;
+            }
+            p.Pos += p.Vel * dt;
+            p.Vel *= Math.Max(0.0, 1.0 - (p.Kind == ParticleKind.Spark ? 1.8 : 2.8) * dt);
+            if (p.Kind is ParticleKind.Smoke or ParticleKind.Dust or ParticleKind.Spray)
+            {
+                p.Size += dt * (p.Kind == ParticleKind.Smoke ? 2.6f : 1.9f);
+            }
+            _particles[i] = p;
+        }
+
+        if (ReducedMotion || !_session.LightsOut || CameraMode is CameraViewMode.MapaCircuito or CameraViewMode.Arcade3D)
+        {
+            return;
+        }
+
+        _fxAccum += dt;
+        if (_fxAccum < 0.032f) return;
+        _fxAccum = 0.0f;
+
+        bool isWet = _session.Wetness > 0.16;
+        for (int i = 0; i < _session.Cars.Count; i++)
+        {
+            var car = _session.Cars[i];
+            if (car.PitTimer > 0.0) continue;
+
+            // Ignorar coches muy lejos del foco en vistas cenitales
+            if (car.Position.DistanceSquaredTo(new Vec2(_camCenter.X, _camCenter.Y)) > 260.0 * 260.0)
+            {
+                continue;
+            }
+
+            var fwd = Vec2.FromAngle(car.HeadingRad);
+            var right = fwd.PerpRight;
+            var rearL = car.Position - fwd * 1.9 - right * 0.9;
+            var rearR = car.Position - fwd * 1.9 + right * 0.9;
+
+            // Humo de neumático al bloquear o derrapar en asfalto/piano
+            bool drifting = !car.InPitLane && !SurfaceModel.IsOffTrack(car.Surface) &&
+                            car.SpeedKmh > 48.0 && (car.SlipAngleDeg > 6.5 || (car.Brake > 0.55 && car.SpeedKmh > 65.0));
+            if (drifting)
+            {
+                var smokeCol = new Color(0.92f, 0.93f, 0.96f, 0.42f);
+                SpawnParticle(rearL, -fwd * 2.5 + right * Jitter(2.0), 0.55f, 0.85f, smokeCol, ParticleKind.Smoke);
+                SpawnParticle(rearR, -fwd * 2.5 + right * Jitter(2.0), 0.55f, 0.85f, smokeCol, ParticleKind.Smoke);
+            }
+
+            // Polvo fuera de pista (grava / césped)
+            if (SurfaceModel.IsOffTrack(car.Surface) && car.SpeedKmh > 18.0)
+            {
+                Color dustCol = car.Surface == SurfaceType.Gravel
+                    ? new Color(0.76f, 0.66f, 0.47f, 0.54f)
+                    : new Color(0.45f, 0.54f, 0.30f, 0.46f);
+                SpawnParticle(rearL, -fwd * 3.8 + right * Jitter(3.0), 0.62f, 1.0f, dustCol, ParticleKind.Dust);
+                SpawnParticle(rearR, -fwd * 3.8 + right * Jitter(3.0), 0.62f, 1.0f, dustCol, ParticleKind.Dust);
+            }
+
+            // Estela de lluvia
+            if (isWet && car.SpeedKmh > 55.0 && !car.InPitLane)
+            {
+                float sprayA = Mathf.Clamp((float)_session.Wetness * 0.38f, 0.14f, 0.38f);
+                var sprayCol = new Color(0.78f, 0.90f, 1.0f, sprayA);
+                SpawnParticle(rearL, -fwd * 6.5 + right * Jitter(2.6), 0.38f, 0.72f, sprayCol, ParticleKind.Spray);
+                SpawnParticle(rearR, -fwd * 6.5 + right * Jitter(2.6), 0.38f, 0.72f, sprayCol, ParticleKind.Spray);
+            }
+
+            // Chispas al rozar o impactar
+            if (car.ImpactFlash > 0.15)
+            {
+                int count = car.ImpactFlash > 0.6 ? 5 : 2;
+                for (int s = 0; s < count; s++)
+                {
+                    double ang = _fxRng.NextDouble() * Math.Tau;
+                    double spd = 8.0 + _fxRng.NextDouble() * 16.0;
+                    var sparkCol = s % 2 == 0 ? new Color("#FDE047") : new Color("#FB923C");
+                    SpawnParticle(car.Position + Vec2.FromAngle(ang) * 1.4, Vec2.FromAngle(ang) * spd, 0.24f, 0.55f, sparkCol, ParticleKind.Spark);
+                }
+            }
+            else if (car.Surface == SurfaceType.Kerb && car.SpeedKmh > 140.0 && _fxRng.NextDouble() < 0.35)
+            {
+                SpawnParticle(car.Position - fwd * 1.4, -fwd * 10.0 + right * Jitter(4.5), 0.18f, 0.45f, new Color("#FDE047"), ParticleKind.Spark);
+            }
+        }
+    }
+
+    private double Jitter(double amp) => (_fxRng.NextDouble() * 2.0 - 1.0) * amp;
+
+    private void SpawnParticle(Vec2 pos, Vec2 vel, float life, float size, Color color, ParticleKind kind)
+    {
+        if (_particles.Count >= MaxParticles)
+        {
+            _particles.RemoveAt(0);
+        }
+        _particles.Add(new Particle
+        {
+            Pos = pos,
+            Vel = vel,
+            Age = 0.0f,
+            Life = life,
+            Size = size,
+            Color = color,
+            Kind = kind
+        });
     }
 
     public override void _GuiInput(InputEvent @event)
@@ -323,6 +687,8 @@ public partial class TrackCanvas : Control
 
         GodotVec2 desired;
         float desired2PZoom = 1.0f;
+        float desiredSpeedZoom = 1.0f;
+        float desiredAngle = 0.0f;
 
         if (CameraMode == CameraViewMode.TopDown2DRacing)
         {
@@ -347,10 +713,18 @@ public partial class TrackCanvas : Control
             }
             else
             {
-                // Look-ahead suave anticipando el vector de velocidad del coche
-                var velLook = new GodotVec2((float)focusCar.Velocity.X * 0.44f, (float)focusCar.Velocity.Y * 0.44f);
-                if (velLook.Length() > 95f) velLook = velLook.Normalized() * 95f;
+                // Look-ahead suave anticipando la velocidad del coche
+                var velLook = new GodotVec2((float)focusCar.Velocity.X * 0.42f, (float)focusCar.Velocity.Y * 0.42f);
+                if (velLook.Length() > 88f) velLook = velLook.Normalized() * 88f;
                 desired = new GodotVec2((float)focusCar.Position.X, (float)focusCar.Position.Y) + velLook;
+
+                // Zoom dinámico con la velocidad: más cerca en curva lenta, más amplio a fondo en recta
+                desiredSpeedZoom = Mathf.Clamp(1.16f - (float)(focusCar.SpeedKmh / 350.0) * 0.36f, 0.78f, 1.16f);
+
+                if (RotateWithCar)
+                {
+                    desiredAngle = -(float)(focusCar.HeadingRad + Math.PI * 0.5);
+                }
             }
         }
         else if (CameraMode == CameraViewMode.Arcade2D)
@@ -363,23 +737,44 @@ public partial class TrackCanvas : Control
         }
 
         float lerp = ReducedMotion ? 1.0f : Mathf.Clamp(dt * 7.5f, 0.0f, 1.0f);
+        float zoomLerp = ReducedMotion ? 1.0f : Mathf.Clamp(dt * 3.8f, 0.0f, 1.0f);
         _camCenter = _camCenter.Lerp(desired, lerp);
+        _speedZoom = Mathf.Lerp(_speedZoom, desiredSpeedZoom, zoomLerp);
         _dynamic2PZoom = Mathf.Lerp(_dynamic2PZoom, desired2PZoom, ReducedMotion ? 1.0f : Mathf.Clamp(dt * 5.0f, 0.0f, 1.0f));
+        float angleDiff = (float)WrapAngleRad(desiredAngle - _camAngleRad);
+        _camAngleRad += angleDiff * (ReducedMotion ? 1.0f : Mathf.Clamp(dt * 6.5f, 0.0f, 1.0f));
     }
 
     private float PixelsPerMeter => CameraMode switch
     {
-        CameraViewMode.TopDown2DRacing => TopDown2DRacingPixelsPerMeter * _dynamic2PZoom * _zoom,
+        CameraViewMode.TopDown2DRacing => TopDown2DRacingPixelsPerMeter * _speedZoom * _dynamic2PZoom * _zoom,
         CameraViewMode.Arcade2D => Close2DPixelsPerMeter * _zoom,
         _ => _basePixelsPerMeter * _zoom
     };
 
-    private GodotVec2 WorldToScreen(Vec2 world)
+    /// <summary>Coordenada relativa al centro de cámara en píxeles (sin rotación).</summary>
+    private GodotVec2 WorldToLocal(Vec2 world)
     {
         float ppm = PixelsPerMeter;
         return new GodotVec2(
-            Size.X * 0.5f + ((float)world.X - _camCenter.X) * ppm,
-            Size.Y * 0.5f + ((float)world.Y - _camCenter.Y) * ppm);
+            ((float)world.X - _camCenter.X) * ppm,
+            ((float)world.Y - _camCenter.Y) * ppm);
+    }
+
+    private GodotVec2 WorldToScreen(Vec2 world)
+    {
+        var local = WorldToLocal(world);
+        if (MathF.Abs(_camAngleRad) > 0.0001f)
+        {
+            local = local.Rotated(_camAngleRad);
+        }
+        return Size * 0.5f + local;
+    }
+
+    private float VisibleWorldRadiusM()
+    {
+        float halfDiag = Size.Length() * 0.5f + 90f;
+        return halfDiag / Math.Max(0.05f, PixelsPerMeter);
     }
 
     public override void _Draw()
@@ -407,7 +802,7 @@ public partial class TrackCanvas : Control
                 break;
         }
 
-        // Elementos comunes: lluvia, semáforo de salida, bandera y minimapa
+        // Elementos comunes en espacio de pantalla (siempre derechos): lluvia, semáforo, bandera, avisos, HUD UR2D y minimapa
         if (_session.Wetness > 0.15 && !ReducedMotion)
         {
             DrawRainStreaks((float)_session.Wetness);
@@ -421,6 +816,17 @@ public partial class TrackCanvas : Control
         if (_session.Flag != RaceFlag.Green)
         {
             DrawFlagBadge(_session.Flag);
+        }
+
+        if (CameraMode is CameraViewMode.TopDown2DRacing or CameraViewMode.Arcade2D)
+        {
+            DrawUr2DHud(_session);
+            DrawOffTrackWarning(_session);
+        }
+
+        if (_raceBannerTimer > 0.0f && !string.IsNullOrEmpty(_raceBannerText))
+        {
+            DrawRaceBanner();
         }
 
         if (CameraMode != CameraViewMode.MapaCircuito)
@@ -1078,60 +1484,100 @@ public partial class TrackCanvas : Control
         var spline = session.Spline;
         var circuit = session.Circuit;
         float ppm = PixelsPerMeter;
+        float visRadM = VisibleWorldRadiusM();
+        float visRadSq = visRadM * visRadM;
+        var camWorld = new Vec2(_camCenter.X, _camCenter.Y);
         float trackPxW = isCloseArcade
-            ? Math.Max(is2DRacingStyle ? 48f : 80f, (float)circuit.TrackWidthM * ppm)
+            ? Math.Max(is2DRacingStyle ? 52f : 80f, (float)circuit.TrackWidthM * ppm)
             : Math.Max(14f, (float)circuit.TrackWidthM * ppm);
+
+        bool rotating = MathF.Abs(_camAngleRad) > 0.0001f;
+        DrawSetTransform(Size * 0.5f, _camAngleRad, GodotVec2.One);
 
         if (is2DRacingStyle)
         {
-            DrawGrassStripes(ppm);
+            DrawGrassStripesLocal(ppm, rotating);
+            DrawDecorDots(_grassTufts, camWorld, visRadSq, ppm,
+                _palette.Id == F1PaletteId.HighContrast ? new Color("#1A1A1A") : _palette.Grass.Darkened(0.18f),
+                _palette.Id == F1PaletteId.HighContrast ? new Color("#262626") : _palette.Grass.Lightened(0.12f));
         }
 
         int n = spline.Samples.Count;
         var centerPts = new GodotVec2[n + 1];
         for (int i = 0; i < n; i++)
         {
-            centerPts[i] = WorldToScreen(spline.Samples[i].Position);
+            centerPts[i] = WorldToLocal(spline.Samples[i].Position);
         }
         centerPts[n] = centerPts[0];
 
-        // Escapatoria de grava (más ancha y arenosa en modo 2D Racing) + borde blanco
+        // Escapatoria de grava (más ancha y arenosa en modo 2D Racing) + muros / barreras exteriores + borde blanco
         if (is2DRacingStyle)
         {
             Color gravelCol = _palette.Id == F1PaletteId.HighContrast
                 ? new Color("#333333")
-                : new Color("#B39C74").Darkened(_palette.Id == F1PaletteId.PitWallP31 ? 0.55f : 0.14f);
-            DrawPolyline(centerPts, gravelCol, trackPxW + Math.Max(22f, 12.0f * ppm), true);
-            DrawPolyline(centerPts, _palette.Border, trackPxW + Math.Max(12f, 2.2f * ppm), true);
+                : (_palette.Id == F1PaletteId.PitWallP31
+                    ? new Color("#183222")
+                    : new Color("#B9A276").Darkened(0.10f));
+            Color barrierCol = _palette.Id == F1PaletteId.HighContrast ? _palette.Warning : new Color("#E2E8F0");
+            float barrierW = trackPxW + Math.Max(28f, 19.2f * ppm);
+            DrawPolyline(centerPts, barrierCol, barrierW + Math.Max(4f, 1.8f * ppm), true);
+            DrawPolyline(centerPts, gravelCol, trackPxW + Math.Max(24f, 16.5f * ppm), true);
+            DrawDecorDots(_gravelPebbles, camWorld, visRadSq, ppm,
+                gravelCol.Darkened(0.18f), gravelCol.Lightened(0.14f));
+            DrawPolyline(centerPts, _palette.Border, trackPxW + Math.Max(8f, 2.4f * ppm), true);
         }
         else
         {
             DrawPolyline(centerPts, _palette.AsphaltEdge, trackPxW + (isCloseArcade ? 28f : 8f), true);
         }
 
-        DrawPitLaneRibbon(spline, circuit, trackPxW, is2DRacingStyle);
-        DrawPolyline(centerPts, _palette.Asphalt, trackPxW, true);
+        DrawPitLaneRibbonLocal(spline, circuit, trackPxW, ppm, is2DRacingStyle);
+
+        // Borde exterior blanco nítido del asfalto + asfalto principal + grano procedural
         if (is2DRacingStyle)
         {
-            DrawCenterDashedLine(spline, ppm);
+            Color edgeWhite = _palette.Id == F1PaletteId.PitWallP31 ? _palette.TextPrimary : new Color("#F1F5F9");
+            DrawPolyline(centerPts, edgeWhite, trackPxW + Math.Max(4f, 0.9f * ppm), true);
         }
-        DrawKerbs(spline, circuit, ppm, trackPxW, is2DRacingStyle);
-        DrawDrsZones(spline, circuit, trackPxW);
+        DrawPolyline(centerPts, _palette.Asphalt, trackPxW, true);
+
+        if (is2DRacingStyle)
+        {
+            DrawDecorDots(_asphaltGrain, camWorld, visRadSq, ppm,
+                _palette.Asphalt.Darkened(0.16f), _palette.Asphalt.Lightened(0.12f));
+            DrawRubberGrooveLocal(spline, circuit, ppm);
+            DrawCenterDashedLineLocal(spline, ppm);
+        }
+
+        DrawKerbsLocal(spline, circuit, ppm, trackPxW, is2DRacingStyle);
+        DrawDrsZonesLocal(spline, circuit, trackPxW);
 
         if (ShowRacingLine)
         {
-            DrawRacingLine(spline, circuit, ppm);
+            DrawRacingLineLocal(spline, circuit, ppm);
         }
 
-        DrawStartFinishLine(spline, trackPxW);
+        if (is2DRacingStyle)
+        {
+            DrawStartingGridBoxesLocal(spline, circuit, ppm);
+            DrawOuterBarriersAndTireStacksLocal(spline, circuit, camWorld, visRadSq, ppm);
+            DrawGaragesLocal(camWorld, visRadSq, ppm);
+            DrawGrandstandsLocal(camWorld, visRadSq, ppm);
+        }
 
-        // Marcas persistentes de neumático (skid marks)
+        DrawStartFinishLineLocal(spline, circuit, ppm, trackPxW);
+
+        // Marcas persistentes de neumático (skid marks / surcos de grava y césped)
         if (_skidMarks.Count > 0 && (is2DRacingStyle || isCloseArcade))
         {
-            DrawSkidMarks(ppm);
+            DrawSkidMarksLocal(camWorld, visRadSq, ppm);
         }
 
-        DrawCornerLabels(spline, circuit);
+        // Partículas bajo/detrás de los coches (humo, polvo, agua)
+        if (is2DRacingStyle || isCloseArcade)
+        {
+            DrawParticlesLocal(camWorld, visRadSq, ppm, sparksOnly: false);
+        }
 
         // Coche fantasma translúcido en modo Contrarreloj
         if (session.Mode == RaceMode.Contrarreloj && session.BestGhostLap.Count > 1 && session.PlayerCar.TotalProgress >= 0.0)
@@ -1139,61 +1585,294 @@ public partial class TrackCanvas : Control
             var ghost = session.SampleGhostFrame(session.PlayerCar.CurrentLapTime);
             if (ghost.HasValue)
             {
-                DrawGhostCar2D(ghost.Value, ppm, isCloseArcade);
+                DrawGhostCar2DLocal(ghost.Value, ppm, isCloseArcade);
             }
         }
 
         // Estelas de rebufo aerodinámico
         if (is2DRacingStyle || isCloseArcade)
         {
-            DrawSlipstreamTrails(session, ppm);
+            DrawSlipstreamTrailsLocal(session, ppm);
         }
 
-        DrawCars2D(session, ppm, isCloseArcade, is2DRacingStyle);
+        DrawCars2DLocal(session, ppm, isCloseArcade, is2DRacingStyle);
+
+        // Chispas brillantes sobre los coches
+        if (is2DRacingStyle || isCloseArcade)
+        {
+            DrawParticlesLocal(camWorld, visRadSq, ppm, sparksOnly: true);
+        }
+
+        // Restaurar transformación para dibujar etiquetas y HUD siempre derechos
+        DrawSetTransform(GodotVec2.Zero, 0.0f, GodotVec2.One);
+
+        DrawCornerLabels(spline, circuit);
+        DrawCarTagsScreenSpace(session, ppm, isCloseArcade, is2DRacingStyle);
     }
 
-    private void DrawGrassStripes(float ppm)
+    private void DrawGrassStripesLocal(float ppm, bool rotating)
     {
-        float stripeWorldM = 28f;
+        float stripeWorldM = 30f;
         float stripePx = stripeWorldM * ppm;
         if (stripePx < 8f) return;
 
-        Color stripeCol = _palette.Grass.Lightened(0.055f);
-        float offsetX = ((-_camCenter.X * ppm + Size.X * 0.5f) % (stripePx * 2f));
-        if (offsetX > 0) offsetX -= stripePx * 2f;
-        for (float x = offsetX; x < Size.X + stripePx; x += stripePx * 2f)
+        float span = rotating ? Size.Length() * 0.85f : Math.Max(Size.X, Size.Y) * 0.65f;
+        Color stripeCol = _palette.Id == F1PaletteId.HighContrast
+            ? new Color("#0D0D0D")
+            : _palette.Grass.Lightened(0.055f);
+
+        float startWorldX = MathF.Floor((_camCenter.X - span / ppm) / (stripeWorldM * 2f)) * (stripeWorldM * 2f);
+        float endWorldX = _camCenter.X + span / ppm + stripeWorldM * 2f;
+        for (float wx = startWorldX; wx < endWorldX; wx += stripeWorldM * 2f)
         {
-            DrawRect(new Rect2(x, 0, stripePx, Size.Y), stripeCol, true);
+            float lx = (wx - _camCenter.X) * ppm;
+            DrawRect(new Rect2(lx, -span, stripePx, span * 2f), stripeCol, true);
         }
     }
 
-    private void DrawCenterDashedLine(TrackSpline spline, float ppm)
+    private void DrawDecorDots(List<DecorDot> dots, Vec2 camWorld, float visRadSq, float ppm, Color colA, Color colB)
     {
-        var col = new Color(1, 1, 1, 0.22f);
-        float w = Math.Max(1.2f, 0.35f * ppm);
+        if (ppm < 1.2f) return;
+        for (int i = 0; i < dots.Count; i++)
+        {
+            var d = dots[i];
+            if (d.Pos.DistanceSquaredTo(camWorld) > visRadSq) continue;
+            var lp = WorldToLocal(d.Pos);
+            float r = Math.Max(0.9f, d.Size * ppm);
+            DrawCircle(lp, r, d.Alt ? colB : colA);
+        }
+    }
+
+    private void DrawRubberGrooveLocal(TrackSpline spline, CircuitDefinition circuit, float ppm)
+    {
+        int n = spline.Samples.Count;
+        double maxOffset = circuit.TrackWidthM * 0.24;
+        var grooveCol = _palette.Id == F1PaletteId.HighContrast
+            ? new Color(1f, 1f, 1f, 0.08f)
+            : new Color(0.04f, 0.05f, 0.07f, 0.24f);
+        float grooveW = Math.Max(4f, (float)circuit.TrackWidthM * 0.34f * ppm);
+        for (int i = 0; i < n; i += 2)
+        {
+            var s = spline.Samples[i];
+            var next = spline.Samples[(i + 2) % n];
+            double offA = Math.Clamp(s.Curvature * 140.0, -1.0, 1.0) * maxOffset;
+            double offB = Math.Clamp(next.Curvature * 140.0, -1.0, 1.0) * maxOffset;
+            DrawLine(
+                WorldToLocal(s.Position + s.Normal * offA),
+                WorldToLocal(next.Position + next.Normal * offB),
+                grooveCol, grooveW, true);
+        }
+    }
+
+    private void DrawCenterDashedLineLocal(TrackSpline spline, float ppm)
+    {
+        var col = new Color(1, 1, 1, _palette.Id == F1PaletteId.HighContrast ? 0.42f : 0.22f);
+        float w = Math.Max(1.2f, 0.32f * ppm);
         int n = spline.Samples.Count;
         for (int i = 0; i < n; i += 4)
         {
-            var p1 = WorldToScreen(spline.Samples[i].Position);
-            var p2 = WorldToScreen(spline.Samples[(i + 2) % n].Position);
+            var p1 = WorldToLocal(spline.Samples[i].Position);
+            var p2 = WorldToLocal(spline.Samples[(i + 2) % n].Position);
             DrawLine(p1, p2, col, w, true);
         }
     }
 
-    private void DrawSkidMarks(float ppm)
+    private void DrawStartingGridBoxesLocal(TrackSpline spline, CircuitDefinition circuit, float ppm)
     {
-        float w = Math.Max(1.5f, 0.42f * ppm);
-        for (int i = 0; i < _skidMarks.Count; i++)
+        if (ppm < 1.8f) return;
+        Color paint = _palette.Id == F1PaletteId.PitWallP31 ? _palette.TextPrimary : new Color(0.96f, 0.98f, 1.0f, 0.90f);
+        float stroke = Math.Max(1.4f, 0.24f * ppm);
+        float boxLen = 4.6f * ppm;
+        float boxWid = 2.6f * ppm;
+
+        for (int i = 0; i < 20; i++)
         {
-            var sk = _skidMarks[i];
-            var p1 = WorldToScreen(sk.From);
-            if (p1.X < -40 || p1.X > Size.X + 40 || p1.Y < -40 || p1.Y > Size.Y + 40) continue;
-            var p2 = WorldToScreen(sk.To);
-            DrawLine(p1, p2, new Color(0.04f, 0.04f, 0.05f, sk.Intensity), w, true);
+            double slotDistM = 14.0 + i * 9.5;
+            double startT = TrackSpline.WrapT(1.0 - slotDistM / spline.TotalLengthM);
+            double lateral = (i % 2 == 0 ? -1.0 : 1.0) * Math.Min(3.4, circuit.TrackWidthM * 0.24);
+            var s = spline.SampleAt(startT);
+            var c = WorldToLocal(s.Position + s.Normal * lateral);
+            var fwd = new GodotVec2((float)s.Tangent.X, (float)s.Tangent.Y);
+            var right = new GodotVec2((float)s.Normal.X, (float)s.Normal.Y);
+
+            var fl = c + fwd * (boxLen * 0.5f) - right * (boxWid * 0.5f);
+            var fr = c + fwd * (boxLen * 0.5f) + right * (boxWid * 0.5f);
+            var bl = c - fwd * (boxLen * 0.35f) - right * (boxWid * 0.5f);
+            var br = c - fwd * (boxLen * 0.35f) + right * (boxWid * 0.5f);
+            DrawPolyline(new[] { bl, fl, fr, br }, paint, stroke, true);
         }
     }
 
-    private void DrawSlipstreamTrails(F1Session session, float ppm)
+    private void DrawOuterBarriersAndTireStacksLocal(TrackSpline spline, CircuitDefinition circuit, Vec2 camWorld, float visRadSq, float ppm)
+    {
+        if (ppm < 1.8f) return;
+        double half = circuit.TrackWidthM * 0.5;
+        int n = spline.Samples.Count;
+        float wallDist = (float)(half + 9.4);
+        float wallW = Math.Max(2.5f, 1.0f * ppm);
+        Color colA = _palette.Id == F1PaletteId.HighContrast ? _palette.Warning : _palette.KerbRed;
+        Color colB = _palette.Id == F1PaletteId.HighContrast ? new Color("#111111") : _palette.KerbWhite;
+
+        for (int i = 0; i < n; i += 2)
+        {
+            var s = spline.Samples[i];
+            if (s.Position.DistanceSquaredTo(camWorld) > visRadSq) continue;
+            var next = spline.Samples[(i + 2) % n];
+            Color segCol = ((i / 2) % 2 == 0) ? colA : colB;
+            DrawLine(WorldToLocal(s.Position + s.Normal * wallDist), WorldToLocal(next.Position + next.Normal * wallDist), segCol, wallW, true);
+            DrawLine(WorldToLocal(s.Position - s.Normal * wallDist), WorldToLocal(next.Position - next.Normal * wallDist), segCol, wallW, true);
+        }
+
+        // Pilas de neumáticos en curvas cerradas
+        float tireR = Math.Max(2.2f, 1.15f * ppm);
+        for (int i = 0; i < _tireStacks.Count; i++)
+        {
+            var ts = _tireStacks[i];
+            if (ts.Pos.DistanceSquaredTo(camWorld) > visRadSq) continue;
+            var lp = WorldToLocal(ts.Pos);
+            DrawCircle(lp + new GodotVec2(1.5f, 1.5f), tireR, new Color(0, 0, 0, 0.35f));
+            DrawCircle(lp, tireR, new Color("#111318"));
+            DrawCircle(lp, tireR * 0.58f, ts.IsRed ? _palette.KerbRed : _palette.KerbWhite);
+        }
+    }
+
+    private void DrawGaragesLocal(Vec2 camWorld, float visRadSq, float ppm)
+    {
+        if (ppm < 1.8f) return;
+        for (int i = 0; i < _garages.Count; i++)
+        {
+            var g = _garages[i];
+            if (g.Center.DistanceSquaredTo(camWorld) > visRadSq) continue;
+            var team = TeamCatalog.Teams[g.TeamIndex];
+            var primary = GameTheme.ParseHex(team.PrimaryHex, _palette.PrimaryAccent);
+            var secondary = GameTheme.ParseHex(team.SecondaryHex, Colors.White);
+
+            var c = WorldToLocal(g.Center);
+            var tang = new GodotVec2((float)g.Tangent.X, (float)g.Tangent.Y);
+            var norm = new GodotVec2((float)g.Normal.X, (float)g.Normal.Y);
+            float hw = g.LengthM * 0.5f * ppm;
+            float hd = g.DepthM * 0.5f * ppm;
+
+            var shadow = new GodotVec2(3f, 3f);
+            var p0 = c - tang * hw - norm * hd;
+            var p1 = c + tang * hw - norm * hd;
+            var p2 = c + tang * hw + norm * hd;
+            var p3 = c - tang * hw + norm * hd;
+
+            DrawColoredPolygon(new[] { p0 + shadow, p1 + shadow, p2 + shadow, p3 + shadow }, new Color(0, 0, 0, 0.42f));
+            DrawColoredPolygon(new[] { p0, p1, p2, p3 }, new Color("#1E242D"));
+            // Toldo/franja frontal con el color de la escudería
+            DrawLine(p0, p1, primary, Math.Max(3.0f, 1.4f * ppm), true);
+            DrawLine(p0 - norm * (0.2f * ppm), p1 - norm * (0.2f * ppm), secondary, Math.Max(1.4f, 0.45f * ppm), true);
+            DrawPolyline(new[] { p0, p1, p2, p3, p0 }, _palette.Border, Math.Max(1.0f, 0.2f * ppm), true);
+
+            // Cajón blanco pintado en el carril de boxes frente al garaje
+            var bc = WorldToLocal(g.BoxCenter);
+            float bw = 3.2f * ppm;
+            float bd = 1.6f * ppm;
+            var b0 = bc - tang * bw - norm * bd;
+            var b1 = bc + tang * bw - norm * bd;
+            var b2 = bc + tang * bw + norm * bd;
+            var b3 = bc - tang * bw + norm * bd;
+            DrawPolyline(new[] { b0, b1, b2, b3, b0 }, new Color(1, 1, 1, 0.72f), Math.Max(1.0f, 0.18f * ppm), true);
+        }
+    }
+
+    private void DrawGrandstandsLocal(Vec2 camWorld, float visRadSq, float ppm)
+    {
+        if (ppm < 1.2f) return;
+        for (int i = 0; i < _grandstands.Count; i++)
+        {
+            var g = _grandstands[i];
+            if (g.Center.DistanceSquaredTo(camWorld) > visRadSq) continue;
+
+            var c = WorldToLocal(g.Center);
+            var tang = new GodotVec2((float)g.Tangent.X, (float)g.Tangent.Y);
+            var norm = new GodotVec2((float)g.Normal.X, (float)g.Normal.Y);
+            float hl = g.LengthM * 0.5f * ppm;
+            float hd = g.DepthM * 0.5f * ppm;
+
+            var p0 = c - tang * hl - norm * hd;
+            var p1 = c + tang * hl - norm * hd;
+            var p2 = c + tang * hl + norm * hd;
+            var p3 = c - tang * hl + norm * hd;
+
+            // Sombra
+            var shadow = new GodotVec2(4f, 4f);
+            DrawColoredPolygon(new[] { p0 + shadow, p1 + shadow, p2 + shadow, p3 + shadow }, new Color(0, 0, 0, 0.45f));
+
+            // Base de gradas
+            DrawColoredPolygon(new[] { p0, p1, p2, p3 }, _palette.Id == F1PaletteId.HighContrast ? new Color("#1F1F1F") : new Color("#334155"));
+
+            // Filas escalonadas con puntos de público
+            int rows = 4;
+            var crowdRng = new Random(g.Seed);
+            Color[] crowdColors = { new("#EF4444"), new("#FACC15"), new("#38BDF8"), new("#F8FAFC"), new("#22C55E"), new("#FB923C") };
+            for (int r = 0; r < rows; r++)
+            {
+                float frac = -0.82f + r * 0.52f;
+                var rowA = c - tang * (hl * 0.94f) + norm * (hd * frac);
+                var rowB = c + tang * (hl * 0.94f) + norm * (hd * frac);
+                DrawLine(rowA, rowB, new Color(0.10f, 0.14f, 0.20f, 0.85f), Math.Max(1.0f, 0.28f * ppm), true);
+
+                if (ppm >= 2.2f)
+                {
+                    int seats = Math.Clamp((int)(g.LengthM / 2.2f), 8, 28);
+                    for (int s = 0; s < seats; s++)
+                    {
+                        if (crowdRng.NextDouble() < 0.22) continue;
+                        float tf = -0.88f + 1.76f * (float)s / Math.Max(1, seats - 1);
+                        var sp = c + tang * (hl * tf) + norm * (hd * frac);
+                        DrawCircle(sp, Math.Max(1.0f, 0.58f * ppm), crowdColors[crowdRng.Next(crowdColors.Length)]);
+                    }
+                }
+            }
+
+            // Borde del techo/pabellón
+            DrawLine(p0, p1, _palette.PrimaryAccent, Math.Max(2.0f, 0.7f * ppm), true);
+            DrawPolyline(new[] { p0, p1, p2, p3, p0 }, _palette.Border, Math.Max(1.2f, 0.25f * ppm), true);
+        }
+    }
+
+    private void DrawSkidMarksLocal(Vec2 camWorld, float visRadSq, float ppm)
+    {
+        float w = Math.Max(1.5f, 0.44f * ppm);
+        int count = _skidMarks.Count;
+        for (int i = 0; i < count; i++)
+        {
+            var sk = _skidMarks[i];
+            if (sk.From.DistanceSquaredTo(camWorld) > visRadSq) continue;
+            float ageFade = count > 200 ? Math.Clamp((float)(i + 150) / count, 0.22f, 1.0f) : 1.0f;
+            var col = new Color(sk.BaseColor.R, sk.BaseColor.G, sk.BaseColor.B, sk.Intensity * ageFade);
+            DrawLine(WorldToLocal(sk.From), WorldToLocal(sk.To), col, w, true);
+        }
+    }
+
+    private void DrawParticlesLocal(Vec2 camWorld, float visRadSq, float ppm, bool sparksOnly)
+    {
+        for (int i = 0; i < _particles.Count; i++)
+        {
+            var p = _particles[i];
+            bool isSpark = p.Kind == ParticleKind.Spark;
+            if (isSpark != sparksOnly) continue;
+            if (p.Pos.DistanceSquaredTo(camWorld) > visRadSq) continue;
+
+            float lifeFrac = Math.Clamp(1.0f - p.Age / p.Life, 0.0f, 1.0f);
+            var lp = WorldToLocal(p.Pos);
+            if (isSpark)
+            {
+                var velLocal = new GodotVec2((float)p.Vel.X, (float)p.Vel.Y) * (ppm * 0.045f);
+                DrawLine(lp, lp + velLocal, new Color(p.Color.R, p.Color.G, p.Color.B, lifeFrac), Math.Max(1.6f, 0.24f * ppm), true);
+            }
+            else
+            {
+                float r = Math.Max(2.0f, p.Size * ppm);
+                DrawCircle(lp, r, new Color(p.Color.R, p.Color.G, p.Color.B, p.Color.A * lifeFrac));
+            }
+        }
+    }
+
+    private void DrawSlipstreamTrailsLocal(F1Session session, float ppm)
     {
         float alphaPulse = ReducedMotion ? 0.42f : (0.28f + 0.16f * MathF.Sin(_speedLinePhase * Mathf.Tau));
         var col = new Color(_palette.SecondaryAccent, alphaPulse);
@@ -1203,26 +1882,21 @@ public partial class TrackCanvas : Control
             if (!car.SlipstreamActive || car.InPitLane) continue;
             var fwd = new GodotVec2((float)Math.Cos(car.HeadingRad), (float)Math.Sin(car.HeadingRad));
             var right = new GodotVec2(-fwd.Y, fwd.X);
-            var pos = WorldToScreen(car.Position);
+            var pos = WorldToLocal(car.Position);
             float streakLen = Math.Max(22f, 8.5f * ppm);
             float spread = Math.Max(6f, 1.4f * ppm);
             float dashShift = ReducedMotion ? 0f : (_speedLinePhase * streakLen * 0.45f);
 
-            var l0 = pos + fwd * (streakLen * 0.85f + dashShift * 0.5f) - right * spread;
-            var l1 = pos + fwd * (streakLen * 0.18f) - right * spread;
-            var r0 = pos + fwd * (streakLen * 0.85f + dashShift * 0.5f) + right * spread;
-            var r1 = pos + fwd * (streakLen * 0.18f) + right * spread;
-
-            DrawLine(l0, l1, col, Math.Max(1.8f, 0.35f * ppm), true);
-            DrawLine(r0, r1, col, Math.Max(1.8f, 0.35f * ppm), true);
+            DrawLine(pos + fwd * (streakLen * 0.85f + dashShift * 0.5f) - right * spread,
+                pos + fwd * (streakLen * 0.18f) - right * spread, col, Math.Max(1.8f, 0.35f * ppm), true);
+            DrawLine(pos + fwd * (streakLen * 0.85f + dashShift * 0.5f) + right * spread,
+                pos + fwd * (streakLen * 0.18f) + right * spread, col, Math.Max(1.8f, 0.35f * ppm), true);
         }
     }
 
-    private void DrawGhostCar2D(GhostFrame ghost, float ppm, bool isCloseArcade)
+    private void DrawGhostCar2DLocal(GhostFrame ghost, float ppm, bool isCloseArcade)
     {
-        var center = WorldToScreen(ghost.Position);
-        if (center.X < -80 || center.X > Size.X + 80 || center.Y < -80 || center.Y > Size.Y + 80) return;
-
+        var center = WorldToLocal(ghost.Position);
         float len = isCloseArcade ? Math.Max(34f, 5.2f * ppm) : Math.Max(14f, 5.2f * ppm);
         float wid = len * 0.44f;
         var fwd = new GodotVec2((float)Math.Cos(ghost.HeadingRad), (float)Math.Sin(ghost.HeadingRad));
@@ -1244,11 +1918,9 @@ public partial class TrackCanvas : Control
         DrawLine(center + fwd * (len * 0.52f) - right * (wid * 0.64f),
             center + fwd * (len * 0.52f) + right * (wid * 0.64f),
             new Color(0.85f, 0.96f, 1.0f, 0.70f), Math.Max(1.6f, len * 0.08f), true);
-        DrawString(_font, center + new GodotVec2(-20, -Math.Max(14f, len * 0.65f)), "GHOST",
-            HorizontalAlignment.Left, -1, 11, new Color(0.75f, 0.92f, 1.0f, 0.90f));
     }
 
-    private void DrawPitLaneRibbon(TrackSpline spline, CircuitDefinition circuit, float trackPxW, bool is2DRacingStyle)
+    private void DrawPitLaneRibbonLocal(TrackSpline spline, CircuitDefinition circuit, float trackPxW, float ppm, bool is2DRacingStyle)
     {
         var pts = new List<GodotVec2>();
         double start = circuit.PitEntryT;
@@ -1262,30 +1934,27 @@ public partial class TrackCanvas : Control
             double t = TrackSpline.WrapT(start + span * frac);
             double blend = Math.Sin(frac * Math.PI);
             double off = pitOffset * (0.35 + 0.65 * Math.Min(1.0, blend * 1.8));
-            pts.Add(WorldToScreen(spline.PointAtOffset(t, off)));
+            pts.Add(WorldToLocal(spline.PointAtOffset(t, off)));
         }
 
         var arr = pts.ToArray();
-        float pitW = Math.Max(6f, trackPxW * 0.44f);
+        float pitW = Math.Max(6f, trackPxW * 0.48f);
         DrawPolyline(arr, _palette.Border, pitW + 3f, true);
         DrawPolyline(arr, _palette.PitRibbon, pitW, true);
 
-        // Marcas de cajas de boxes en 2D Racing
-        if (is2DRacingStyle && arr.Length > 10)
+        if (is2DRacingStyle && arr.Length > 6)
         {
-            for (int i = 6; i <= 22; i += 4)
-            {
-                DrawCircle(arr[i], Math.Max(2.2f, pitW * 0.14f), new Color(_palette.Warning, 0.65f));
-            }
+            // Línea amarilla de límite de velocidad de boxes
+            DrawPolyline(arr, new Color(_palette.Warning, 0.45f), Math.Max(1.2f, 0.25f * ppm), true);
         }
     }
 
-    private void DrawKerbs(TrackSpline spline, CircuitDefinition circuit, float ppm, float trackPxW, bool is2DRacingStyle)
+    private void DrawKerbsLocal(TrackSpline spline, CircuitDefinition circuit, float ppm, float trackPxW, bool is2DRacingStyle)
     {
         double half = circuit.TrackWidthM * 0.5;
         int n = spline.Samples.Count;
-        float kerbW = Math.Max(is2DRacingStyle ? 4.0f : 3.0f, (is2DRacingStyle ? 2.8f : 2.2f) * ppm);
-        double threshold = is2DRacingStyle ? 0.0028 : 0.0042;
+        float kerbW = Math.Max(is2DRacingStyle ? 4.5f : 3.0f, (is2DRacingStyle ? 2.6f : 2.2f) * ppm);
+        double threshold = is2DRacingStyle ? SurfaceModel.KerbCurvatureThreshold : 0.0042;
 
         for (int i = 0; i < n; i++)
         {
@@ -1293,22 +1962,22 @@ public partial class TrackCanvas : Control
             if (Math.Abs(s.Curvature) < threshold) continue;
             var next = spline.Samples[(i + 1) % n];
             double side = s.Curvature >= 0 ? 1.0 : -1.0;
-            var p1 = WorldToScreen(s.Position + s.Normal * (half * side));
-            var p2 = WorldToScreen(next.Position + next.Normal * (half * side));
+            var p1 = WorldToLocal(s.Position + s.Normal * (half * side));
+            var p2 = WorldToLocal(next.Position + next.Normal * (half * side));
             DrawLine(p1, p2, (i % 2 == 0) ? _palette.KerbRed : _palette.KerbWhite, kerbW, true);
-            if (is2DRacingStyle && Math.Abs(s.Curvature) > 0.0072)
+            if (is2DRacingStyle && Math.Abs(s.Curvature) > 0.0062)
             {
-                var p1o = WorldToScreen(s.Position - s.Normal * (half * side));
-                var p2o = WorldToScreen(next.Position - next.Normal * (half * side));
-                DrawLine(p1o, p2o, (i % 2 == 0) ? _palette.KerbRed : _palette.KerbWhite, kerbW * 0.8f, true);
+                var p1o = WorldToLocal(s.Position - s.Normal * (half * side));
+                var p2o = WorldToLocal(next.Position - next.Normal * (half * side));
+                DrawLine(p1o, p2o, (i % 2 == 0) ? _palette.KerbRed : _palette.KerbWhite, kerbW * 0.85f, true);
             }
         }
         _ = trackPxW;
     }
 
-    private void DrawDrsZones(TrackSpline spline, CircuitDefinition circuit, float trackPxW)
+    private void DrawDrsZonesLocal(TrackSpline spline, CircuitDefinition circuit, float trackPxW)
     {
-        double sideOffset = circuit.TrackWidthM * 0.52;
+        double sideOffset = circuit.TrackWidthM * 0.54;
         foreach (var zone in circuit.DrsRanges)
         {
             var pts = new List<GodotVec2>();
@@ -1318,18 +1987,18 @@ public partial class TrackCanvas : Control
             {
                 double t = TrackSpline.WrapT(zone.StartT + span * i / steps);
                 var s = spline.SampleAt(t);
-                pts.Add(WorldToScreen(s.Position + s.Normal * sideOffset));
+                pts.Add(WorldToLocal(s.Position + s.Normal * sideOffset));
             }
             if (pts.Count >= 2)
             {
                 var arr = pts.ToArray();
-                DrawPolyline(arr, new Color(_palette.DrsGreen, 0.35f), Math.Max(5f, trackPxW * 0.24f), true);
-                DrawPolyline(arr, _palette.DrsGreen, Math.Max(2.6f, 3.5f), true);
+                DrawPolyline(arr, new Color(_palette.DrsGreen, 0.34f), Math.Max(5f, trackPxW * 0.22f), true);
+                DrawPolyline(arr, _palette.DrsGreen, Math.Max(2.6f, 3.4f), true);
             }
         }
     }
 
-    private void DrawRacingLine(TrackSpline spline, CircuitDefinition circuit, float ppm)
+    private void DrawRacingLineLocal(TrackSpline spline, CircuitDefinition circuit, float ppm)
     {
         int n = spline.Samples.Count;
         double maxOffset = circuit.TrackWidthM * 0.28;
@@ -1339,25 +2008,26 @@ public partial class TrackCanvas : Control
             var next = spline.Samples[(i + 1) % n];
             double offsetA = Math.Clamp(s.Curvature * 160.0, -1.0, 1.0) * maxOffset;
             double offsetB = Math.Clamp(next.Curvature * 160.0, -1.0, 1.0) * maxOffset;
-            var p1 = WorldToScreen(s.Position + s.Normal * offsetA);
-            var p2 = WorldToScreen(next.Position + next.Normal * offsetB);
+            var p1 = WorldToLocal(s.Position + s.Normal * offsetA);
+            var p2 = WorldToLocal(next.Position + next.Normal * offsetB);
             double absC = Math.Abs(s.Curvature);
             Color col = absC > 0.0085
-                ? new Color(_palette.Critical, 0.80f)
-                : (absC > 0.0045 ? new Color(_palette.Warning, 0.65f) : new Color(_palette.SecondaryAccent, 0.46f));
-            DrawLine(p1, p2, col, Math.Max(2.0f, 0.7f * ppm), true);
+                ? new Color(_palette.Critical, 0.78f)
+                : (absC > 0.0045 ? new Color(_palette.Warning, 0.62f) : new Color(_palette.SecondaryAccent, 0.40f));
+            DrawLine(p1, p2, col, Math.Max(2.0f, 0.62f * ppm), true);
         }
     }
 
-    private void DrawStartFinishLine(TrackSpline spline, float trackPxW)
+    private void DrawStartFinishLineLocal(TrackSpline spline, CircuitDefinition circuit, float ppm, float trackPxW)
     {
         var s = spline.SampleAt(0.0);
-        var pLeft = WorldToScreen(s.Position - s.Normal * (trackPxW * 0.5f / Math.Max(0.01f, PixelsPerMeter)));
-        var pRight = WorldToScreen(s.Position + s.Normal * (trackPxW * 0.5f / Math.Max(0.01f, PixelsPerMeter)));
+        double halfM = circuit.TrackWidthM * 0.5;
+        var pLeft = WorldToLocal(s.Position - s.Normal * halfM);
+        var pRight = WorldToLocal(s.Position + s.Normal * halfM);
         var lineVec = pRight - pLeft;
-        int squares = 8;
+        int squares = 10;
         var sqVec = lineVec / squares;
-        var tangPx = new GodotVec2((float)s.Tangent.X, (float)s.Tangent.Y) * Math.Max(5f, trackPxW * 0.10f);
+        var tangPx = new GodotVec2((float)s.Tangent.X, (float)s.Tangent.Y) * Math.Max(5f, trackPxW * 0.09f);
 
         for (int i = 0; i < squares; i++)
         {
@@ -1367,24 +2037,29 @@ public partial class TrackCanvas : Control
             DrawColoredPolygon(new[] { basePt - tangPx, basePt + sqVec - tangPx, basePt + sqVec, basePt }, c1);
             DrawColoredPolygon(new[] { basePt, basePt + sqVec, basePt + sqVec + tangPx, basePt + tangPx }, c2);
         }
+        // Sombra sutil de arco de meta
+        if (ppm >= 2.0f)
+        {
+            DrawLine(pLeft - tangPx * 0.35f, pRight - tangPx * 0.35f, new Color(0, 0, 0, 0.32f), Math.Max(2.0f, 0.6f * ppm), true);
+        }
     }
 
     private void DrawCornerLabels(TrackSpline spline, CircuitDefinition circuit)
     {
         int fontSize = CameraMode == CameraViewMode.Arcade2D ? 14 : 11;
-        double offset = circuit.TrackWidthM * 1.15 + 16.0 / Math.Max(0.25, PixelsPerMeter);
+        double offset = circuit.TrackWidthM * 1.25 + 16.0 / Math.Max(0.25, PixelsPerMeter);
         foreach (var label in circuit.CornerLabels)
         {
             var s = spline.SampleAt(label.NormalizedT);
             double side = s.Curvature >= 0 ? -1.0 : 1.0;
             var pos = WorldToScreen(s.Position + s.Normal * (offset * side));
             if (pos.X < -40 || pos.X > Size.X + 40 || pos.Y < -20 || pos.Y > Size.Y + 20) continue;
-            DrawString(_font, pos + new GodotVec2(1, 1), label.Name, HorizontalAlignment.Center, -1, fontSize, new Color(0, 0, 0, 0.72f));
+            DrawString(_font, pos + new GodotVec2(1, 1), label.Name, HorizontalAlignment.Center, -1, fontSize, new Color(0, 0, 0, 0.78f));
             DrawString(_font, pos, label.Name, HorizontalAlignment.Center, -1, fontSize, new Color(_palette.TextPrimary, 0.92f));
         }
     }
 
-    private void DrawCars2D(F1Session session, float ppm, bool isCloseArcade, bool is2DRacingStyle)
+    private void DrawCars2DLocal(F1Session session, float ppm, bool isCloseArcade, bool is2DRacingStyle)
     {
         for (int pass = 0; pass < 2; pass++)
         {
@@ -1393,109 +2068,203 @@ public partial class TrackCanvas : Control
                 var car = session.Cars[i];
                 bool isHighlight = car.IsPlayer || car.IsPlayer2 || ReferenceEquals(car, _focusedCar);
                 if ((pass == 0 && isHighlight) || (pass == 1 && !isHighlight)) continue;
-                DrawSingleCar2D(car, ppm, isHighlight, isCloseArcade, is2DRacingStyle);
+                DrawSingleCar2DLocal(car, ppm, isHighlight, isCloseArcade, is2DRacingStyle);
             }
         }
     }
 
-    private void DrawSingleCar2D(CarState car, float ppm, bool isHighlight, bool isCloseArcade, bool is2DRacingStyle)
+    private void DrawWheelRect(GodotVec2 center, GodotVec2 wFwd, GodotVec2 wRight, float wheelLen, float wheelWid, Color compoundCol, bool showStripe)
     {
-        var center = WorldToScreen(car.Position);
-        if (center.X < -80 || center.X > Size.X + 80 || center.Y < -80 || center.Y > Size.Y + 80) return;
+        float hl = wheelLen * 0.5f;
+        float hw = wheelWid * 0.5f;
+        var p0 = center + wFwd * hl - wRight * hw;
+        var p1 = center + wFwd * hl + wRight * hw;
+        var p2 = center - wFwd * hl + wRight * hw;
+        var p3 = center - wFwd * hl - wRight * hw;
+        DrawColoredPolygon(new[] { p0, p1, p2, p3 }, new Color("#0D0F14"));
+        if (showStripe)
+        {
+            DrawLine(center - wFwd * (hl * 0.72f), center + wFwd * (hl * 0.72f), compoundCol, Math.Max(1.0f, wheelWid * 0.28f), true);
+        }
+    }
+
+    private void DrawSingleCar2DLocal(CarState car, float ppm, bool isHighlight, bool isCloseArcade, bool is2DRacingStyle)
+    {
+        var center = WorldToLocal(car.Position);
+        float cull = Math.Max(Size.X, Size.Y) * 0.85f + 120f;
+        if (center.Length() > cull) return;
 
         float len = is2DRacingStyle
-            ? Math.Max(22f, 5.2f * ppm)
-            : (isCloseArcade ? Math.Max(46f, 5.2f * ppm) : Math.Max(14f, 5.2f * ppm));
-        float wid = len * 0.44f;
+            ? Math.Max(26f, 5.4f * ppm)
+            : (isCloseArcade ? Math.Max(46f, 5.4f * ppm) : Math.Max(14f, 5.4f * ppm));
+        float wid = len * 0.45f;
 
         if (car.IsPlayer)
         {
-            DrawRotatingDashedRing(center, Math.Max(18f, len * 0.78f), _palette.SecondaryAccent, 2.4f);
+            DrawRotatingDashedRing(center, Math.Max(20f, len * 0.78f), _palette.SecondaryAccent, 2.4f);
         }
         else if (car.IsPlayer2)
         {
-            DrawRotatingDashedRing(center, Math.Max(18f, len * 0.78f), new Color("#FB923C"), 2.4f);
+            DrawRotatingDashedRing(center, Math.Max(20f, len * 0.78f), new Color("#FB923C"), 2.4f);
         }
         else if (ReferenceEquals(car, _focusedCar))
         {
-            DrawRotatingDashedRing(center, Math.Max(18f, len * 0.72f), _palette.Warning, 2.0f);
+            DrawRotatingDashedRing(center, Math.Max(20f, len * 0.72f), _palette.Warning, 2.0f);
         }
 
         var fwd = new GodotVec2((float)Math.Cos(car.HeadingRad), (float)Math.Sin(car.HeadingRad));
         var right = new GodotVec2(-fwd.Y, fwd.X);
 
+        // Ruedas delanteras giran con el volante
+        float steerVis = (float)(car.Steer * CarPhysics.MaxSteerAngleRad * 0.88);
+        var fWheelFwd = fwd.Rotated(steerVis);
+        var fWheelRight = new GodotVec2(-fWheelFwd.Y, fWheelFwd.X);
+
         var primary = GameTheme.ParseHex(car.PrimaryHex, _palette.PrimaryAccent);
         var secondary = GameTheme.ParseHex(car.SecondaryHex, Colors.White);
         var accent = GameTheme.ParseHex(car.AccentHex, secondary);
         float pLum = 0.299f * primary.R + 0.587f * primary.G + 0.114f * primary.B;
-        var chassisOutline = pLum > 0.65f ? new Color("#111827") : new Color(0.95f, 0.97f, 1.0f, 0.60f);
+        var chassisOutline = pLum > 0.65f ? new Color("#0F172A") : new Color(0.96f, 0.98f, 1.0f, 0.78f);
+        var tireCol = GameTheme.CompoundColor(car.Compound);
 
-        // Sombra
-        var shadowOffset = new GodotVec2(2.5f, 3.0f);
+        // Sombra proyectada fija en mundo
+        var shadowOffset = new GodotVec2(Math.Max(2.2f, 0.42f * ppm), Math.Max(2.6f, 0.50f * ppm));
         DrawColoredPolygon(new[]
         {
-            center + shadowOffset + fwd * (len * 0.55f),
-            center + shadowOffset + right * (wid * 0.55f),
-            center + shadowOffset - fwd * (len * 0.55f) + right * (wid * 0.42f),
-            center + shadowOffset - fwd * (len * 0.55f) - right * (wid * 0.42f),
-            center + shadowOffset - right * (wid * 0.55f)
-        }, new Color(0, 0, 0, 0.46f));
+            center + shadowOffset + fwd * (len * 0.56f),
+            center + shadowOffset + right * (wid * 0.62f),
+            center + shadowOffset - fwd * (len * 0.56f) + right * (wid * 0.50f),
+            center + shadowOffset - fwd * (len * 0.56f) - right * (wid * 0.50f),
+            center + shadowOffset - right * (wid * 0.62f)
+        }, new Color(0, 0, 0, 0.48f));
 
-        // 4 ruedas con aro del compuesto
-        float wx = len * 0.29f;
+        // 4 ruedas rectangulares con dirección en eje delantero y banda de compuesto
+        float fWx = len * 0.29f;
+        float rWx = -len * 0.29f;
         float wy = wid * 0.60f;
-        var tireCol = GameTheme.CompoundColor(car.Compound);
-        DrawCircle(center + fwd * wx + right * wy, Math.Max(2.2f, wid * 0.24f), new Color("#0B0D12"));
-        DrawCircle(center + fwd * wx - right * wy, Math.Max(2.2f, wid * 0.24f), new Color("#0B0D12"));
-        DrawCircle(center - fwd * wx + right * wy, Math.Max(2.5f, wid * 0.27f), new Color("#0B0D12"));
-        DrawCircle(center - fwd * wx - right * wy, Math.Max(2.5f, wid * 0.27f), new Color("#0B0D12"));
-        if (len >= 16f)
+        bool stripe = len >= 18f;
+        DrawWheelRect(center + fwd * fWx + right * wy, fWheelFwd, fWheelRight, len * 0.21f, wid * 0.24f, tireCol, stripe);
+        DrawWheelRect(center + fwd * fWx - right * wy, fWheelFwd, fWheelRight, len * 0.21f, wid * 0.24f, tireCol, stripe);
+        DrawWheelRect(center + fwd * rWx + right * wy, fwd, right, len * 0.24f, wid * 0.29f, tireCol, stripe);
+        DrawWheelRect(center + fwd * rWx - right * wy, fwd, right, len * 0.24f, wid * 0.29f, tireCol, stripe);
+
+        // Trapecios de suspensión
+        if (len >= 22f)
         {
-            DrawCircle(center + fwd * wx + right * wy, Math.Max(1.0f, wid * 0.11f), tireCol);
-            DrawCircle(center + fwd * wx - right * wy, Math.Max(1.0f, wid * 0.11f), tireCol);
+            var suspCol = new Color("#1E293B");
+            DrawLine(center + fwd * fWx, center + fwd * fWx + right * wy, suspCol, Math.Max(1.0f, wid * 0.08f), true);
+            DrawLine(center + fwd * fWx, center + fwd * fWx - right * wy, suspCol, Math.Max(1.0f, wid * 0.08f), true);
+            DrawLine(center + fwd * rWx, center + fwd * rWx + right * wy, suspCol, Math.Max(1.1f, wid * 0.09f), true);
+            DrawLine(center + fwd * rWx, center + fwd * rWx - right * wy, suspCol, Math.Max(1.1f, wid * 0.09f), true);
         }
 
         // Chasis F1 de 3 tonos
         var body = new[]
         {
-            center + fwd * (len * 0.58f),
-            center + fwd * (len * 0.22f) + right * (wid * 0.26f),
-            center - fwd * (len * 0.10f) + right * (wid * 0.50f),
-            center - fwd * (len * 0.46f) + right * (wid * 0.34f),
-            center - fwd * (len * 0.46f) - right * (wid * 0.34f),
-            center - fwd * (len * 0.10f) - right * (wid * 0.50f),
-            center + fwd * (len * 0.22f) - right * (wid * 0.26f)
+            center + fwd * (len * 0.57f),
+            center + fwd * (len * 0.24f) + right * (wid * 0.24f),
+            center + fwd * (len * 0.06f) + right * (wid * 0.48f),
+            center - fwd * (len * 0.16f) + right * (wid * 0.48f),
+            center - fwd * (len * 0.44f) + right * (wid * 0.30f),
+            center - fwd * (len * 0.44f) - right * (wid * 0.30f),
+            center - fwd * (len * 0.16f) - right * (wid * 0.48f),
+            center + fwd * (len * 0.06f) - right * (wid * 0.48f),
+            center + fwd * (len * 0.24f) - right * (wid * 0.24f)
         };
         DrawColoredPolygon(body, primary);
-        DrawPolyline(new[] { body[0], body[1], body[2], body[3], body[4], body[5], body[6], body[0] }, chassisOutline, 1.2f, true);
+        DrawPolyline(new[] { body[0], body[1], body[2], body[3], body[4], body[5], body[6], body[7], body[8], body[0] },
+            chassisOutline, Math.Max(1.1f, isHighlight ? 1.5f : 1.1f), true);
 
-        // Pontones
-        DrawLine(center + fwd * (len * 0.06f) + right * (wid * 0.34f), center - fwd * (len * 0.34f) + right * (wid * 0.28f), accent, Math.Max(1.8f, wid * 0.18f), true);
-        DrawLine(center + fwd * (len * 0.06f) - right * (wid * 0.34f), center - fwd * (len * 0.34f) - right * (wid * 0.28f), accent, Math.Max(1.8f, wid * 0.18f), true);
+        // Tomas de aire y franjas laterales en pontones
+        DrawLine(center + fwd * (len * 0.05f) + right * (wid * 0.34f), center - fwd * (len * 0.32f) + right * (wid * 0.26f), accent, Math.Max(1.8f, wid * 0.18f), true);
+        DrawLine(center + fwd * (len * 0.05f) - right * (wid * 0.34f), center - fwd * (len * 0.32f) - right * (wid * 0.26f), accent, Math.Max(1.8f, wid * 0.18f), true);
 
         // Morro y cubierta motor
-        DrawLine(center + fwd * (len * 0.54f), center + fwd * (len * 0.18f), secondary, Math.Max(1.8f, wid * 0.22f), true);
-        DrawLine(center - fwd * (len * 0.14f), center - fwd * (len * 0.46f), secondary, Math.Max(1.4f, wid * 0.16f), true);
+        DrawLine(center + fwd * (len * 0.54f), center + fwd * (len * 0.16f), secondary, Math.Max(1.8f, wid * 0.22f), true);
+        DrawLine(center - fwd * (len * 0.12f), center - fwd * (len * 0.46f), secondary, Math.Max(1.5f, wid * 0.17f), true);
 
-        // Alerones (alerón delantero muestra alerta si está dañado)
+        // Alerón delantero con endplates (indica daño)
         Color frontWingCol = car.FrontWingHealth < 0.72
             ? _palette.Critical
             : (car.FrontWingHealth < 0.90 ? _palette.Warning : secondary);
-        DrawLine(center + fwd * (len * 0.52f) - right * (wid * 0.64f), center + fwd * (len * 0.52f) + right * (wid * 0.64f), frontWingCol, Math.Max(2.0f, len * 0.10f), true);
-        var wingCol = car.DrsActive ? _palette.DrsGreen : secondary;
-        float wingThickness = car.DrsActive ? Math.Max(1.6f, len * 0.07f) : Math.Max(2.4f, len * 0.13f);
-        DrawLine(center - fwd * (len * 0.52f) - right * (wid * 0.56f), center - fwd * (len * 0.52f) + right * (wid * 0.56f), wingCol, wingThickness, true);
+        float fwSpan = wid * 0.68f;
+        var fwL = center + fwd * (len * 0.52f) - right * fwSpan;
+        var fwR = center + fwd * (len * 0.52f) + right * fwSpan;
+        DrawLine(fwL, fwR, frontWingCol, Math.Max(2.2f, len * 0.10f), true);
+        if (len >= 20f)
+        {
+            DrawLine(fwL - fwd * (len * 0.06f), fwL + fwd * (len * 0.06f), primary, Math.Max(1.5f, wid * 0.09f), true);
+            DrawLine(fwR - fwd * (len * 0.06f), fwR + fwd * (len * 0.06f), primary, Math.Max(1.5f, wid * 0.09f), true);
+        }
 
-        // Casco
-        DrawCircle(center - fwd * (len * 0.02f), Math.Max(2.2f, wid * 0.23f), car.IsPlayer ? _palette.Warning : (car.IsPlayer2 ? new Color("#FB923C") : accent));
+        // Alerón trasero con endplates + flap DRS
+        var rwCol = car.DrsActive ? _palette.DrsGreen : secondary;
+        float rwSpan = wid * 0.56f;
+        float rwThickness = car.DrsActive ? Math.Max(1.8f, len * 0.07f) : Math.Max(2.6f, len * 0.13f);
+        var rwL = center - fwd * (len * 0.52f) - right * rwSpan;
+        var rwR = center - fwd * (len * 0.52f) + right * rwSpan;
+        DrawLine(rwL, rwR, rwCol, rwThickness, true);
+        if (len >= 20f)
+        {
+            DrawLine(rwL - fwd * (len * 0.05f), rwL + fwd * (len * 0.05f), primary, Math.Max(1.5f, wid * 0.09f), true);
+            DrawLine(rwR - fwd * (len * 0.05f), rwR + fwd * (len * 0.05f), primary, Math.Max(1.5f, wid * 0.09f), true);
+        }
 
-        var tagColor = car.HasFastestLap
-            ? _palette.PurpleFastest
-            : (car.IsPlayer ? _palette.Warning : (car.IsPlayer2 ? new Color("#FB923C") : _palette.TextPrimary));
-        string label = car.IsPlayer && _session?.Local2PEnabled == true
-            ? $"P1 {car.Code}"
-            : (car.IsPlayer2 ? $"P2 {car.Code}" : car.Code);
-        DrawString(_font, center + new GodotVec2(-20, -Math.Max(14f, len * 0.65f)), label, HorizontalAlignment.Left, -1, isCloseArcade ? 13 : 11, tagColor);
+        // Luz trasera roja de lluvia/frenada
+        if (car.Brake > 0.25 || (_session?.Wetness > 0.2 && !ReducedMotion && _blinkTimer > 0.5f))
+        {
+            DrawCircle(center - fwd * (len * 0.53f), Math.Max(1.8f, wid * 0.11f), new Color("#FF2222"));
+        }
+
+        // Cockpit oscuro, halo y casco del piloto con visera
+        var helmetPos = center - fwd * (len * 0.01f);
+        DrawCircle(center - fwd * (len * 0.03f), Math.Max(2.6f, wid * 0.25f), new Color("#111318"));
+        var helmetCol = car.IsPlayer ? _palette.Warning : (car.IsPlayer2 ? new Color("#FB923C") : accent);
+        DrawCircle(helmetPos, Math.Max(2.2f, wid * 0.20f), helmetCol);
+        if (len >= 22f)
+        {
+            // Visera oscura apuntando hacia adelante
+            DrawCircle(helmetPos + fwd * (wid * 0.09f), Math.Max(1.2f, wid * 0.10f), new Color("#0F172A"));
+            // Halo sutil
+            DrawArc(center - fwd * (len * 0.02f), wid * 0.25f, (float)car.HeadingRad - 1.15f, (float)car.HeadingRad + 1.15f, 8, secondary, Math.Max(1.0f, wid * 0.05f), true);
+        }
+
+        // Destello breve de impacto
+        if (car.ImpactFlash > 0.25 && !ReducedMotion)
+        {
+            DrawArc(center, len * 0.62f, 0, Mathf.Tau, 12, new Color(1f, 0.85f, 0.2f, (float)car.ImpactFlash * 0.75f), 2.5f, true);
+        }
+    }
+
+    private void DrawCarTagsScreenSpace(F1Session session, float ppm, bool isCloseArcade, bool is2DRacingStyle)
+    {
+        for (int i = 0; i < session.Cars.Count; i++)
+        {
+            var car = session.Cars[i];
+            var screen = WorldToScreen(car.Position);
+            if (screen.X < -60 || screen.X > Size.X + 60 || screen.Y < -60 || screen.Y > Size.Y + 60) continue;
+
+            float len = is2DRacingStyle
+                ? Math.Max(26f, 5.4f * ppm)
+                : (isCloseArcade ? Math.Max(46f, 5.4f * ppm) : Math.Max(14f, 5.4f * ppm));
+
+            // Número de piloto sobre el coche cuando es grande
+            if (len >= 28f)
+            {
+                string num = car.Number.ToString();
+                DrawString(_font, screen + new GodotVec2(-12f, 4f), num, HorizontalAlignment.Center, 24f, 10, new Color(0, 0, 0, 0.72f));
+                DrawString(_font, screen + new GodotVec2(-13f, 3f), num, HorizontalAlignment.Center, 24f, 10, Colors.White);
+            }
+
+            var tagColor = car.HasFastestLap
+                ? _palette.PurpleFastest
+                : (car.IsPlayer ? _palette.Warning : (car.IsPlayer2 ? new Color("#FB923C") : _palette.TextPrimary));
+            string label = car.IsPlayer && session.Local2PEnabled
+                ? $"P1 {car.Code}"
+                : (car.IsPlayer2 ? $"P2 {car.Code}" : $"{car.Code}");
+            DrawString(_font, screen + new GodotVec2(-24, -Math.Max(16f, len * 0.62f)), label,
+                HorizontalAlignment.Center, 48f, isCloseArcade ? 12 : 10, tagColor);
+        }
     }
 
     // =========================================================================
@@ -1584,14 +2353,119 @@ public partial class TrackCanvas : Control
         DrawString(_font, rect.Position + new GodotVec2(12, 20), text, HorizontalAlignment.Left, -1, 13, fg);
     }
 
+    private void DrawUr2DHud(F1Session session)
+    {
+        var car = _focusedCar ?? session.PlayerCar;
+        Color bg = new(_palette.Surface.R, _palette.Surface.G, _palette.Surface.B, _palette.Id == F1PaletteId.HighContrast ? 0.94f : 0.84f);
+
+        // Panel superior izquierdo: Posición, Vuelta, Tiempos y Sectores con colores
+        float topY = session.Flag != RaceFlag.Green ? 52f : 12f;
+        var posBox = new Rect2(12f, topY, 214f, 84f);
+        DrawRect(posBox, bg, true);
+        DrawRect(posBox, _palette.Border, false, 1.8f);
+
+        DrawString(_font, posBox.Position + new GodotVec2(10f, 24f), $"P{car.PositionOrder}", HorizontalAlignment.Left, -1, 24, _palette.Warning);
+        DrawString(_font, posBox.Position + new GodotVec2(56f, 22f), $"/{session.Cars.Count}  ·  V{car.Lap}/{session.TotalLaps}", HorizontalAlignment.Left, -1, 14, _palette.TextPrimary);
+        DrawString(_font, posBox.Position + new GodotVec2(10f, 43f), $"Act: {F1Session.FormatLapTime(car.CurrentLapTime)}", HorizontalAlignment.Left, -1, 12, _palette.TextPrimary);
+        DrawString(_font, posBox.Position + new GodotVec2(10f, 59f), $"Mej: {F1Session.FormatLapTime(car.BestLapTime)}", HorizontalAlignment.Left, -1, 12,
+            car.HasFastestLap ? _palette.PurpleFastest : _palette.SecondaryAccent);
+
+        // Sectores S1 / S2 / S3 con colores (púrpura = récord sesión, verde = válido, gris = pendiente)
+        for (int s = 0; s < 3; s++)
+        {
+            double st = car.LastSectorTimes[s];
+            double best = session.BestSectorTimes[s];
+            Color sc = _palette.TextMuted;
+            if (st > 0.0)
+            {
+                sc = (best > 0.0 && st <= best + 0.005) ? _palette.PurpleFastest : _palette.DrsGreen;
+            }
+            else if (car.Sector == s + 1)
+            {
+                sc = _palette.Warning;
+            }
+            float sx = posBox.Position.X + 10f + s * 66f;
+            float sy = posBox.Position.Y + 64f;
+            DrawRect(new Rect2(sx, sy, 60f, 15f), new Color(sc.R, sc.G, sc.B, 0.24f), true);
+            DrawRect(new Rect2(sx, sy, 60f, 15f), sc, false, 1.0f);
+            string sText = st > 0.0 ? $"S{s + 1} {st:0.0}" : $"S{s + 1} --";
+            DrawString(_font, new GodotVec2(sx + 4f, sy + 12f), sText, HorizontalAlignment.Left, -1, 10, sc);
+        }
+
+        // Panel inferior izquierdo: Velocímetro, marcha, barras de neumático y daño
+        var spdBox = new Rect2(12f, Size.Y - 102f, 214f, 90f);
+        DrawRect(spdBox, bg, true);
+        DrawRect(spdBox, _palette.Border, false, 1.8f);
+
+        DrawString(_font, spdBox.Position + new GodotVec2(10f, 28f), $"{car.SpeedKmh:000}", HorizontalAlignment.Left, -1, 26, _palette.TextPrimary);
+        DrawString(_font, spdBox.Position + new GodotVec2(66f, 26f), "km/h", HorizontalAlignment.Left, -1, 11, _palette.TextMuted);
+
+        var gearRect = new Rect2(spdBox.End.X - 48f, spdBox.Position.Y + 8f, 38f, 30f);
+        DrawRect(gearRect, _palette.PrimaryAccent.Darkened(0.45f), true);
+        DrawRect(gearRect, _palette.PrimaryAccent, false, 1.5f);
+        DrawString(_font, gearRect.Position + new GodotVec2(0f, 21f), $"M{car.Gear}", HorizontalAlignment.Center, gearRect.Size.X, 16, Colors.White);
+
+        // Mini barra de RPM
+        float rpmFrac = Mathf.Clamp((float)((car.Rpm - 4000.0) / 8500.0), 0f, 1f);
+        var rpmBg = new Rect2(spdBox.Position.X + 10f, spdBox.Position.Y + 37f, 194f, 6f);
+        DrawRect(rpmBg, new Color("#1F2937"), true);
+        DrawRect(new Rect2(rpmBg.Position, new GodotVec2(rpmBg.Size.X * rpmFrac, rpmBg.Size.Y)),
+            rpmFrac > 0.85f ? _palette.Critical : (rpmFrac > 0.6f ? _palette.Warning : _palette.DrsGreen), true);
+
+        // Barra de vida de neumático
+        float tireLife = Mathf.Clamp((float)(1.0 - car.TireWear), 0f, 1f);
+        Color tireBarCol = tireLife > 0.55f ? _palette.DrsGreen : (tireLife > 0.28f ? _palette.Warning : _palette.Critical);
+        DrawString(_font, spdBox.Position + new GodotVec2(10f, 56f), $"NEUM [{TireCatalog.Get(car.Compound).Code}] {tireLife * 100:0}%", HorizontalAlignment.Left, -1, 10, _palette.TextPrimary);
+        DrawRect(new Rect2(spdBox.Position.X + 102f, spdBox.Position.Y + 48f, 102f, 8f), new Color("#1F2937"), true);
+        DrawRect(new Rect2(spdBox.Position.X + 102f, spdBox.Position.Y + 48f, 102f * tireLife, 8f), tireBarCol, true);
+
+        // Barra de integridad (alerón / chasis)
+        float integrity = Mathf.Clamp((float)Math.Min(car.FrontWingHealth, 1.0 - Math.Clamp(car.BodyDamage, 0.0, 1.0)), 0f, 1f);
+        Color dmgCol = integrity > 0.82f ? _palette.DrsGreen : (integrity > 0.50f ? _palette.Warning : _palette.Critical);
+        DrawString(_font, spdBox.Position + new GodotVec2(10f, 70f), $"DAÑO {(1.0 - integrity) * 100:0}%", HorizontalAlignment.Left, -1, 10, _palette.TextPrimary);
+        DrawRect(new Rect2(spdBox.Position.X + 102f, spdBox.Position.Y + 62f, 102f, 8f), new Color("#1F2937"), true);
+        DrawRect(new Rect2(spdBox.Position.X + 102f, spdBox.Position.Y + 62f, 102f * integrity, 8f), dmgCol, true);
+
+        string orientHint = RotateWithCar ? "O: Rotar · V: Vista · R: Pista" : "O: Norte · V: Vista · R: Pista";
+        DrawString(_font, spdBox.Position + new GodotVec2(10f, 85f), orientHint, HorizontalAlignment.Left, -1, 10, _palette.TextMuted);
+    }
+
+    private void DrawOffTrackWarning(F1Session session)
+    {
+        var player = session.PlayerCar;
+        if (player.InPitLane) return;
+        if (!SurfaceModel.IsOffTrack(player.Surface)) return;
+        string msg = player.Recovering
+            ? "RECUPERANDO AL ASFALTO..."
+            : $"FUERA DE PISTA ({(player.Surface == SurfaceType.Gravel ? "GRAVA" : "CÉSPED")}) · R: REINCORPORAR";
+        float bw = Math.Min(Size.X - 40f, 460f);
+        float y = session.LightsOut ? 56f : 100f;
+        var rect = new Rect2((Size.X - bw) * 0.5f, y, bw, 30f);
+        DrawRect(rect, new Color("#7F1D1D", 0.90f), true);
+        DrawRect(rect, _palette.Warning, false, 2.0f);
+        DrawString(_font, rect.Position + new GodotVec2(0f, 20f), msg, HorizontalAlignment.Center, bw, 13, Colors.White);
+    }
+
+    private void DrawRaceBanner()
+    {
+        float alpha = Math.Clamp(_raceBannerTimer / 0.8f, 0.0f, 1.0f);
+        float bw = Math.Min(Size.X - 40f, 520f);
+        float y = _session != null && !_session.LightsOut ? 136f : 12f;
+        var rect = new Rect2((Size.X - bw) * 0.5f, y, bw, 28f);
+        DrawRect(rect, new Color(0.04f, 0.06f, 0.10f, 0.86f * alpha), true);
+        DrawRect(rect, new Color(_raceBannerColor.R, _raceBannerColor.G, _raceBannerColor.B, alpha), false, 1.6f);
+        DrawString(_font, rect.Position + new GodotVec2(8f, 19f), _raceBannerText,
+            HorizontalAlignment.Center, bw - 16f, 11, new Color(1, 1, 1, alpha));
+    }
+
     private void DrawMinimap(F1Session session)
     {
-        float mapW = Math.Clamp(Size.X * 0.20f, 150f, 230f);
-        float mapH = Math.Clamp(Size.Y * 0.22f, 110f, 160f);
-        var rect = new Rect2(Size.X - mapW - 14f, Size.Y - mapH - 14f, mapW, mapH);
+        float mapW = Math.Clamp(Size.X * 0.22f, 156f, 236f);
+        float mapH = Math.Clamp(Size.Y * 0.24f, 114f, 168f);
+        var rect = new Rect2(Size.X - mapW - 12f, Size.Y - mapH - 12f, mapW, mapH);
 
         DrawRect(rect, _palette.MinimapBg, true);
-        DrawRect(rect, _palette.Border, false, 1.5f);
+        DrawRect(rect, _palette.Border, false, 1.8f);
 
         var (min, max) = session.Spline.ComputeBounds();
         float bw = Math.Max(10f, (float)(max.X - min.X));
@@ -1606,21 +2480,25 @@ public partial class TrackCanvas : Control
         var pts = new GodotVec2[samples.Count + 1];
         for (int i = 0; i < samples.Count; i++) pts[i] = ToMap(samples[i].Position);
         pts[samples.Count] = pts[0];
-        DrawPolyline(pts, _palette.TextMuted, 2.2f, true);
+        DrawPolyline(pts, _palette.Id == F1PaletteId.HighContrast ? Colors.White : _palette.TextMuted, 3.0f, true);
+
+        // Marca de línea de meta en minimapa
+        var sf = session.Spline.SampleAt(0.0);
+        var sfPos = ToMap(sf.Position);
+        var sfNorm = new GodotVec2((float)sf.Normal.X, (float)sf.Normal.Y) * 5.0f;
+        DrawLine(sfPos - sfNorm, sfPos + sfNorm, Colors.White, 2.2f, true);
 
         for (int i = 0; i < session.Cars.Count; i++)
         {
             var c = session.Cars[i];
+            if (c.IsPlayer) continue;
             var p = ToMap(c.Position);
-            if (c.IsPlayer)
-            {
-                DrawCircle(p, 5.2f, _palette.Warning);
-                DrawArc(p, 6.8f, 0, Mathf.Tau, 12, _palette.SecondaryAccent, 1.4f, true);
-            }
-            else
-            {
-                DrawCircle(p, 3.0f, GameTheme.ParseHex(c.PrimaryHex, _palette.PrimaryAccent));
-            }
+            DrawCircle(p, c.IsPlayer2 ? 4.4f : 3.0f, c.IsPlayer2 ? new Color("#FB923C") : GameTheme.ParseHex(c.PrimaryHex, _palette.PrimaryAccent));
         }
+
+        // Jugador encima con anillo visible
+        var pp = ToMap(session.PlayerCar.Position);
+        DrawCircle(pp, 5.2f, _palette.Warning);
+        DrawArc(pp, 7.0f, 0, Mathf.Tau, 12, _palette.SecondaryAccent, 1.6f, true);
     }
 }

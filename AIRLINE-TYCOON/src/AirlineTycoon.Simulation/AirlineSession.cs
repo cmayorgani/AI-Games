@@ -44,6 +44,9 @@ public sealed class AirlineSession
     private readonly List<WorldEvent> _events = new();
     private readonly List<string> _log = new();
     private readonly List<AirlineAudioEvent> _audioEvents = new();
+    private readonly List<DailyHistoryEntry> _history = new();
+    private ExpenseBreakdown _lastExpenses = new(0, 0, 0, 0, 0);
+    private const int MaxHistoryDays = 180;
 
     public AirlineSession(
         string airlineName = "Skyline Global",
@@ -78,6 +81,7 @@ public sealed class AirlineSession
         _fleet.Add(new FleetAircraft(_nextId++, $"{_airlineCode}-001", starterModel, IsLeased: true, ConditionPercent: 98.0, 0, 0, null, 0.0, true));
 
         SeedRivals();
+        _history.Add(new DailyHistoryEntry(0.0, _cashUsd, 0, 0, 0, CompanyValuationUsd, EffectiveFuelPriceUsd));
         AddLog($"¡Bienvenido a {_airlineName} ({_airlineCode})! Sede inicial: {hub}.");
     }
 
@@ -396,6 +400,8 @@ public sealed class AirlineSession
         // Calcular ingresos y costos por ruta
         long totalRev = 0;
         long totalCost = 0;
+        long expFuel = 0;
+        long expOps = 0;
         double fuelTonPrice = EffectiveFuelPriceUsd;
 
         for (int ri = 0; ri < _routes.Count; ri++)
@@ -458,6 +464,8 @@ public sealed class AirlineSession
 
                 routeRev += (long)(revFlight * flightsPerDay);
                 routeCost += (long)((fuelCost + landing + crew) * flightsPerDay);
+                expFuel += (long)(fuelCost * flightsPerDay);
+                expOps += (long)((landing + crew) * flightsPerDay);
 
                 // Desgaste diario
                 int fi = _fleet.FindIndex(x => x.Id == ac.Id);
@@ -480,21 +488,33 @@ public sealed class AirlineSession
         }
 
         // Costos fijos diarios (leasing, mantenimiento, intereses bancarios)
-        long fixedDaily = 0;
+        long expLease = 0;
+        long expMaint = 0;
         foreach (var ac in _fleet)
         {
             var spec = WorldCatalog.FindModel(ac.ModelCode);
             if (spec == null) continue;
-            if (ac.IsLeased) fixedDaily += spec.MonthlyLeaseUsd / 30;
-            fixedDaily += spec.MaintenanceMonthlyUsd / 30;
+            if (ac.IsLeased) expLease += spec.MonthlyLeaseUsd / 30;
+            expMaint += spec.MaintenanceMonthlyUsd / 30;
         }
         long interestDaily = (long)((_debtUsd * (LoanInterestAnnualRate / 100.0)) / 365.0);
-        totalCost += fixedDaily + interestDaily;
+        totalCost += expLease + expMaint + interestDaily;
 
+        _lastExpenses = new ExpenseBreakdown(expFuel, expOps, expLease, expMaint, interestDaily);
         _dailyRevenue = totalRev;
         _dailyCost = totalCost;
         _dailyProfit = totalRev - totalCost;
         _cashUsd += _dailyProfit;
+
+        _history.Add(new DailyHistoryEntry(
+            Math.Round(_elapsedDays, 2),
+            _cashUsd,
+            _dailyRevenue,
+            _dailyCost,
+            _dailyProfit,
+            CompanyValuationUsd,
+            EffectiveFuelPriceUsd));
+        if (_history.Count > MaxHistoryDays) _history.RemoveAt(0);
 
         // Impacto de mantenimiento bajo en reputación
         double avgCond = _fleet.Count > 0 ? _fleet.Average(f => f.ConditionPercent) : 100.0;
@@ -580,7 +600,8 @@ public sealed class AirlineSession
             _airlineName, _airlineCode, _model, _mode, _scenario?.Id, _seed,
             _elapsedDays, _cashUsd, _debtUsd, _reputation, _fuelPricePerTonUsd,
             _hubs.ToList(), _fleet.ToList(), _routes.ToList(), _rivals.ToList(),
-            _events.ToList(), _activeHedge, _nextId);
+            _events.ToList(), _activeHedge, _nextId,
+            _history.ToList(), _lastExpenses);
         return JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true });
     }
 
@@ -602,7 +623,249 @@ public sealed class AirlineSession
         session._routes.Clear(); session._routes.AddRange(d.Routes);
         session._rivals.Clear(); session._rivals.AddRange(d.Rivals);
         session._events.Clear(); session._events.AddRange(d.Events);
+        session._history.Clear();
+        if (d.History != null && d.History.Count > 0)
+        {
+            session._history.AddRange(d.History);
+        }
+        else
+        {
+            session._history.Add(new DailyHistoryEntry(Math.Round(d.ElapsedDays, 2), d.CashUsd, 0, 0, 0, session.CompanyValuationUsd, session.EffectiveFuelPriceUsd));
+        }
+        session._lastExpenses = d.LastExpenses ?? new ExpenseBreakdown(0, 0, 0, 0, 0);
         return session;
+    }
+
+    public RoutePreview PreviewRoute(string? originIcao, string? destIcao)
+    {
+        var o = WorldCatalog.FindAirport(originIcao);
+        var d = WorldCatalog.FindAirport(destIcao);
+        if (o == null || d == null)
+        {
+            return new RoutePreview(false, "Selecciona dos aeropuertos válidos en el mapa.",
+                originIcao ?? "", destIcao ?? "", 0, 0, 0, 0, 0, 0, 0, 0, null, 0, RouteVisualTier.SinAvion, null);
+        }
+
+        double distKm = WorldCatalog.HaversineKm(o, d);
+        int minRwy = Math.Min(o.RunwayMeters, d.RunwayMeters);
+        double demandIdx = (o.PaxDemandIndex + d.PaxDemandIndex) * 0.5;
+        double refEcon = Math.Max(65.0, 45.0 + (distKm * 0.115));
+        double refBiz = refEcon * 2.8;
+        double refCargo = Math.Max(80.0, distKm * 0.45);
+
+        if (o.Icao == d.Icao)
+        {
+            return new RoutePreview(false, "El origen y el destino no pueden ser iguales.",
+                o.Icao, d.Icao, 0, o.RunwayMeters, demandIdx, Math.Round(refEcon), Math.Round(refBiz), Math.Round(refCargo),
+                0, 0, null, 0, RouteVisualTier.SinAvion, null);
+        }
+
+        bool duplicate = _routes.Any(r =>
+            (r.OriginIcao == o.Icao && r.DestIcao == d.Icao) ||
+            (r.OriginIcao == d.Icao && r.DestIcao == o.Icao));
+        if (duplicate)
+        {
+            return new RoutePreview(false, $"La ruta {o.Iata}–{d.Iata} ya está abierta en tu red.",
+                o.Icao, d.Icao, distKm, minRwy, demandIdx, Math.Round(refEcon), Math.Round(refBiz), Math.Round(refCargo),
+                0, 0, null, 0, RouteVisualTier.SinAvion, null);
+        }
+
+        var eligible = new List<FleetAircraft>();
+        var freeEligible = new List<FleetAircraft>();
+        foreach (var ac in _fleet)
+        {
+            var spec = WorldCatalog.FindModel(ac.ModelCode);
+            if (spec == null) continue;
+            if (distKm <= spec.RangeKm && o.RunwayMeters >= spec.MinRunwayMeters && d.RunwayMeters >= spec.MinRunwayMeters)
+            {
+                eligible.Add(ac);
+                if (!ac.AssignedRouteId.HasValue) freeEligible.Add(ac);
+            }
+        }
+
+        string? fitWarning = null;
+        if (_fleet.Count == 0)
+            fitWarning = "Sin aviones en la flota. Compra o haz leasing en Flota.";
+        else if (eligible.Count == 0)
+            fitWarning = $"Ningún avión alcanza {distKm:0} km o la pista de {minRwy:N0} m.";
+        else if (freeEligible.Count == 0)
+            fitWarning = "Todos los aviones elegibles están ocupados en otras rutas.";
+
+        // Proyectar beneficio usando el mejor avión libre elegible, o un elegible, o el modelo base más cercano
+        AircraftModelSpec? projSpec = freeEligible.Count > 0
+            ? WorldCatalog.FindModel(freeEligible[0].ModelCode)
+            : eligible.Count > 0
+                ? WorldCatalog.FindModel(eligible[0].ModelCode)
+                : WorldCatalog.AircraftModels.FirstOrDefault(m => m.RangeKm >= distKm && m.MinRunwayMeters <= minRwy);
+
+        long projProfit = 0;
+        RouteVisualTier tier = RouteVisualTier.SinAvion;
+        if (projSpec != null)
+        {
+            double evDemand = 1.0;
+            foreach (var e in _events)
+            {
+                if (!e.AffectedRegion.HasValue || e.AffectedRegion == o.Region || e.AffectedRegion == d.Region)
+                    evDemand *= e.DemandMultiplier;
+            }
+            double modelBonus = _model == BusinessModel.LowCost ? 1.10 : _model == BusinessModel.FullService ? 1.04 : 0.96;
+            double mktBonus = _marketingBoostDays > 0 ? 1.14 : 1.0;
+            double repFactor = 0.72 + (_reputation / 250.0);
+            double rivalFactor = _rivals.Any(rv => rv.RoutePairs.Contains(PairKey(o.Icao, d.Icao))) ? 0.86 : 1.0;
+            double loadFactor = Math.Clamp(1.215 * demandIdx * evDemand * modelBonus * mktBonus * repFactor * rivalFactor * 0.72, 0.18, 0.98);
+            double flightsPerDay = Math.Clamp(14.0 / Math.Max(1.0, (distKm / projSpec.CruiseKmh) + 1.1), 0.5, 6.0);
+            double bizRatio = (o.BusinessRatio + d.BusinessRatio) * 0.5;
+            if (_model == BusinessModel.LowCost) bizRatio *= 0.4;
+
+            double econPax = projSpec.PaxCapacity * (1.0 - bizRatio) * loadFactor;
+            double bizPax = projSpec.PaxCapacity * bizRatio * Math.Clamp(loadFactor * 0.92, 0.1, 0.98);
+            double cargoTons = projSpec.CargoTons * Math.Clamp((o.CargoDemandIndex + d.CargoDemandIndex) * 0.42 * evDemand, 0.25, 0.98);
+
+            long revFlight = (long)((econPax * refEcon) + (bizPax * refBiz) + (cargoTons * refCargo));
+            long fuelCost = (long)(((projSpec.FuelKgPerKm * distKm) / 1000.0) * EffectiveFuelPriceUsd);
+            long landing = o.LandingFeeUsd + d.LandingFeeUsd;
+            long crew = (long)(450 + distKm * 0.65);
+
+            long dailyRev = (long)(revFlight * flightsPerDay);
+            long dailyCost = (long)((fuelCost + landing + crew) * flightsPerDay);
+            projProfit = dailyRev - dailyCost;
+
+            tier = projProfit < 0 ? RouteVisualTier.Perdidas
+                : projProfit < 18_000 || loadFactor < 0.48 ? RouteVisualTier.Limite
+                : projProfit >= 65_000 && loadFactor >= 0.65 ? RouteVisualTier.MuyRentable
+                : RouteVisualTier.Rentable;
+        }
+
+        return new RoutePreview(
+            Valid: true,
+            InvalidReason: null,
+            OriginIcao: o.Icao,
+            DestIcao: d.Icao,
+            DistanceKm: distKm,
+            MinRunwayMeters: minRwy,
+            EstimatedDemandIndex: demandIdx,
+            SuggestedEconomyPriceUsd: Math.Round(refEcon),
+            SuggestedBusinessPriceUsd: Math.Round(refBiz),
+            SuggestedCargoRateUsd: Math.Round(refCargo),
+            EligibleFleetCount: eligible.Count,
+            FreeEligibleFleetCount: freeEligible.Count,
+            BestFreeAircraftReg: freeEligible.FirstOrDefault()?.Registration,
+            ProjectedDailyProfitUsd: projProfit,
+            ProjectedTier: tier,
+            FitWarning: fitWarning);
+    }
+
+    public AdvisorRecommendation GetNextRecommendedStep()
+    {
+        var urgentAc = _fleet.FirstOrDefault(f => f.ConditionPercent < 55.0);
+        if (urgentAc != null)
+        {
+            return new AdvisorRecommendation(
+                "maint_urgent",
+                $"Mantenimiento urgente: {urgentAc.Registration}",
+                $"Condición al {urgentAc.ConditionPercent:0}%. Si baja de 65% caerá tu reputación.",
+                "Ir a Flota",
+                "flota",
+                "critical");
+        }
+
+        var lossRoute = _routes.FirstOrDefault(r =>
+            _fleet.Any(f => f.AssignedRouteId == r.Id) && r.DailyProfitUsd < -5_000);
+        if (lossRoute != null)
+        {
+            var o = WorldCatalog.FindAirport(lossRoute.OriginIcao);
+            var d = WorldCatalog.FindAirport(lossRoute.DestIcao);
+            return new AdvisorRecommendation(
+                "route_loss",
+                $"Ruta con pérdidas: {o?.Iata ?? lossRoute.OriginIcao}–{d?.Iata ?? lossRoute.DestIcao}",
+                $"Pierde ${Math.Abs(lossRoute.DailyProfitUsd):N0}/día. Ajusta tarifa, cambia de avión o ciérrala.",
+                "Ir a Rutas",
+                "rutas",
+                "critical");
+        }
+
+        if (_fleet.Count == 0)
+        {
+            return new AdvisorRecommendation(
+                "buy_first_plane",
+                "Adquiere tu primer avión",
+                "Necesitas al menos una aeronave para operar rutas comerciales.",
+                "Ir a Flota",
+                "flota",
+                "warn");
+        }
+
+        if (_routes.Count == 0)
+        {
+            return new AdvisorRecommendation(
+                "open_first_route",
+                "Abre tu primera ruta",
+                "Haz clic en dos aeropuertos del mapa (o usa la vista previa) y confirma '+ Abrir Ruta'.",
+                "Ir a Rutas",
+                "rutas",
+                "warn");
+        }
+
+        var unassignedRoute = _routes.FirstOrDefault(r => !_fleet.Any(f => f.AssignedRouteId == r.Id));
+        var freeAc = _fleet.FirstOrDefault(f => !f.AssignedRouteId.HasValue);
+        if (unassignedRoute != null && freeAc != null)
+        {
+            var o = WorldCatalog.FindAirport(unassignedRoute.OriginIcao);
+            var d = WorldCatalog.FindAirport(unassignedRoute.DestIcao);
+            return new AdvisorRecommendation(
+                "assign_route",
+                $"Asigna {freeAc.Registration} a {o?.Iata ?? unassignedRoute.OriginIcao}–{d?.Iata ?? unassignedRoute.DestIcao}",
+                "La ruta está abierta sin avión asignado y no genera ingresos.",
+                "Ir a Rutas",
+                "rutas",
+                "warn");
+        }
+
+        if (freeAc != null)
+        {
+            return new AdvisorRecommendation(
+                "free_aircraft",
+                $"Avión libre: {freeAc.Registration}",
+                "Abre una nueva ruta rentable o asígnalo para aumentar ingresos diarios.",
+                "Ir a Rutas",
+                "rutas",
+                "info");
+        }
+
+        if (EffectiveFuelPriceUsd > 1020.0 && _activeHedge == null && _cashUsd >= 4_500_000)
+        {
+            return new AdvisorRecommendation(
+                "fuel_hedge",
+                "Cubre combustible Jet-A1",
+                $"El Jet-A1 está alto (${EffectiveFuelPriceUsd:0}/t). Bloquea el precio 60 días.",
+                "Ir a Finanzas",
+                "finanzas",
+                "warn");
+        }
+
+        var lowLf = _routes.FirstOrDefault(r => _fleet.Any(f => f.AssignedRouteId == r.Id) && r.LastLoadFactor < 0.48);
+        if (lowLf != null)
+        {
+            var o = WorldCatalog.FindAirport(lowLf.OriginIcao);
+            var d = WorldCatalog.FindAirport(lowLf.DestIcao);
+            return new AdvisorRecommendation(
+                "low_lf",
+                $"Baja ocupación en {o?.Iata ?? lowLf.OriginIcao}–{d?.Iata ?? lowLf.DestIcao}",
+                $"Ocupación {lowLf.LastLoadFactor * 100:0}%. Prueba bajar la tarifa −10%.",
+                "Ir a Rutas",
+                "rutas",
+                "warn");
+        }
+
+        return new AdvisorRecommendation(
+            "expand",
+            "Red operativa en buen rumbo",
+            _cashUsd >= HubOpeningCostUsd && _hubs.Count < 4
+                ? "Tienes capital para inaugurar un nuevo Hub estratégico o sumar aviones."
+                : "Sigue monitorizando tus rutas, eventos globales y la competencia IA.",
+            _cashUsd >= HubOpeningCostUsd && _hubs.Count < 4 ? "Ir a Hubs" : "Ver Mundo",
+            _cashUsd >= HubOpeningCostUsd && _hubs.Count < 4 ? "hubs" : "mundo",
+            "ok");
     }
 
     public AirlineSnapshot GetSnapshot()
@@ -615,7 +878,8 @@ public sealed class AirlineSession
             _dailyRevenue, _dailyCost, _dailyProfit, _reputation,
             _fuelPricePerTonUsd, EffectiveFuelPriceUsd, _activeHedge,
             _hubs.ToArray(), _fleet.ToArray(), _routes.ToArray(), _rivals.ToArray(),
-            _events.ToArray(), _log.ToArray(), audioCopy, BuildObjectiveStatus());
+            _events.ToArray(), _log.ToArray(), audioCopy, BuildObjectiveStatus(),
+            _history.ToArray(), _lastExpenses, GetNextRecommendedStep());
     }
 
     public AirlineSummary GetSummary() => new(

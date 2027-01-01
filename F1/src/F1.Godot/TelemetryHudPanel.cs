@@ -30,6 +30,8 @@ public partial class TelemetryHudPanel : PanelContainer
     private Label _weatherStatusLabel = null!;
     private Label _pitStatusLabel = null!;
     private Label _tireSummaryLabel = null!;
+    private Label _damageLabel = null!;
+    private ProgressBar _damageBar = null!;
     private Label _wheelFL = null!;
     private Label _wheelFR = null!;
     private Label _wheelRL = null!;
@@ -139,7 +141,7 @@ public partial class TelemetryHudPanel : PanelContainer
         var ersHeader = new HBoxContainer();
         _ersLabel = new Label { Text = "ERS: 85%", SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _ersLabel.AddThemeFontSizeOverride("font_size", 12);
-        _ersModeBtn = new Button { Text = "BALANCED (Q)" };
+        _ersModeBtn = new Button { Text = "BALANCED (Q)", FocusMode = FocusModeEnum.None };
         _ersModeBtn.AddThemeFontSizeOverride("font_size", 11);
         _ersModeBtn.Pressed += () => ErsModeCycleRequested?.Invoke();
         ersHeader.AddChild(_ersLabel);
@@ -156,33 +158,75 @@ public partial class TelemetryHudPanel : PanelContainer
         };
         root.AddChild(_ersBar);
 
-        _fuelLapLabel = new Label { Text = "V1/5 · Comb: 30.0 kg · V. Act: --:--.---" };
+        _fuelLapLabel = new Label
+        {
+            Text = "V1/5 · Comb: 30.0 kg · V. Act: --:--.---",
+            AutowrapMode = TextServer.AutowrapMode.Word,
+            CustomMinimumSize = new GodotVec2(10, 0)
+        };
         _fuelLapLabel.AddThemeFontSizeOverride("font_size", 11);
         root.AddChild(_fuelLapLabel);
 
         var envRow = new HBoxContainer();
         envRow.AddThemeConstantOverride("separation", 6);
-        _weatherStatusLabel = new Label { Text = "Clima: Seco", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _weatherStatusLabel = new Label
+        {
+            Text = "Clima: Seco",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            AutowrapMode = TextServer.AutowrapMode.Word,
+            CustomMinimumSize = new GodotVec2(10, 0)
+        };
         _weatherStatusLabel.AddThemeFontSizeOverride("font_size", 11);
         _pitStatusLabel = new Label
         {
             Text = "EN PISTA",
             HorizontalAlignment = HorizontalAlignment.Right,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            AutowrapMode = TextServer.AutowrapMode.Word,
+            CustomMinimumSize = new GodotVec2(10, 0)
         };
         _pitStatusLabel.AddThemeFontSizeOverride("font_size", 11);
         envRow.AddChild(_weatherStatusLabel);
         envRow.AddChild(_pitStatusLabel);
         root.AddChild(envRow);
 
+        _damageLabel = new Label
+        {
+            Text = "Integridad: 100% (Alerón 100% · Chasis 100%)",
+            AutowrapMode = TextServer.AutowrapMode.Word,
+            CustomMinimumSize = new GodotVec2(10, 0)
+        };
+        _damageLabel.AddThemeFontSizeOverride("font_size", 11);
+        root.AddChild(_damageLabel);
+
+        _damageBar = new ProgressBar
+        {
+            MinValue = 0,
+            MaxValue = 100,
+            Value = 100,
+            ShowPercentage = false,
+            CustomMinimumSize = new GodotVec2(0, 8)
+        };
+        root.AddChild(_damageBar);
+
         root.AddChild(new HSeparator());
 
         // Diagrama 4 neumáticos
-        var tireTitle = new Label { Text = "NEUMÁTICOS (FL / FR / RL / RR)" };
+        var tireTitle = new Label
+        {
+            Text = "NEUMÁTICOS (FL / FR / RL / RR)",
+            AutowrapMode = TextServer.AutowrapMode.Word,
+            CustomMinimumSize = new GodotVec2(10, 0)
+        };
         tireTitle.AddThemeFontSizeOverride("font_size", 11);
         root.AddChild(tireTitle);
 
-        _tireSummaryLabel = new Label { Text = "Compuesto: Blando (S) · Desgaste: 0%" };
+        _tireSummaryLabel = new Label
+        {
+            Text = "Compuesto: Blando (S) · Desgaste: 0%",
+            AutowrapMode = TextServer.AutowrapMode.Word,
+            CustomMinimumSize = new GodotVec2(10, 0)
+        };
         _tireSummaryLabel.AddThemeFontSizeOverride("font_size", 11);
         root.AddChild(_tireSummaryLabel);
 
@@ -202,7 +246,7 @@ public partial class TelemetryHudPanel : PanelContainer
         root.AddChild(new HSeparator());
 
         // Estrategia de parada BOX y compuestos 1-5
-        _boxBtn = new Button { Text = "BOX (B) — Pedir parada" };
+        _boxBtn = new Button { Text = "BOX (B) — Pedir parada", FocusMode = FocusModeEnum.None };
         _boxBtn.Pressed += () => BoxRequested?.Invoke();
         root.AddChild(_boxBtn);
 
@@ -216,7 +260,8 @@ public partial class TelemetryHudPanel : PanelContainer
             {
                 Text = $"{i + 1}:{spec.Code}",
                 SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                TooltipText = $"Siguiente compuesto: {spec.DisplayName}"
+                TooltipText = $"Siguiente compuesto: {spec.DisplayName}",
+                FocusMode = FocusModeEnum.None
             };
             btn.AddThemeFontSizeOverride("font_size", 11);
             var captured = spec.Compound;
@@ -378,6 +423,11 @@ public partial class TelemetryHudPanel : PanelContainer
         var activeSpec = TireCatalog.Get(car.TireCompound);
         int wearPct = (int)Math.Round(car.TireWear * 100.0);
         int wingPct = (int)Math.Round(car.FrontWingHealth * 100.0);
+        int bodyPct = (int)Math.Round((1.0 - Math.Clamp(car.BodyDamage, 0.0, 1.0)) * 100.0);
+        int integrityPct = Math.Min(wingPct, bodyPct);
+        _damageLabel.Text = $"Integridad: {integrityPct}% (Alerón {wingPct}% · Chasis {bodyPct}%)";
+        _damageLabel.AddThemeColorOverride("font_color", integrityPct < 60 ? _palette.Critical : (integrityPct < 88 ? _palette.Warning : _palette.DrsGreen));
+        _damageBar.Value = integrityPct;
         string wingTag = wingPct < 100 ? $" · Alerón {wingPct}%" : "";
         _tireSummaryLabel.Text = $"{activeSpec.DisplayName} · Desg: {wearPct}%{wingTag}";
         _tireSummaryLabel.AddThemeColorOverride("font_color", wingPct < 70 ? _palette.Critical : GameTheme.CompoundColor(car.TireCompound));

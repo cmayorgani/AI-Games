@@ -9,12 +9,16 @@ using GodotVec2 = Godot.Vector2;
 public partial class Main : Control
 {
     private readonly IReadOnlyList<CircuitDefinition> _circuits = CircuitCatalog.All;
+    private const double FixedPhysicsDt = 1.0 / 60.0;
     private UserSettings _settings = new();
     private ChampionshipState _championship = new();
     private F1Session? _session;
     private F1PaletteId _paletteId = F1PaletteId.BroadcastTv;
     private F1Palette _palette = GameTheme.BroadcastTv;
     private float _uiScale = 1.0f;
+    private double _physicsAccum;
+    private readonly KeyboardSteeringSmoother _p1SteerSmoother = new();
+    private readonly KeyboardSteeringSmoother _p2SteerSmoother = new();
     private bool _summaryShown;
     private bool _qualyModalShown;
     private int _lastLightsCount = -1;
@@ -27,6 +31,7 @@ public partial class Main : Control
     private Label _topStatus = null!;
     private Button _zoomCycleBtn = null!;
     private Button _cameraToggleBtn = null!;
+    private Button _orientToggleBtn = null!;
     private Button _racingLineBtn = null!;
     private TrackCanvas _trackCanvas = null!;
     private TimingTowerPanel _timingTower = null!;
@@ -91,48 +96,60 @@ public partial class Main : Control
         _topStatus = new Label
         {
             Text = "F1 — GRAN PREMIO TÁCTICO v1.0.0",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            AutowrapMode = TextServer.AutowrapMode.Word,
+            CustomMinimumSize = new GodotVec2(10, 0)
         };
         _topStatus.AddThemeFontSizeOverride("font_size", 12);
         topBar.AddChild(_topStatus);
 
-        var zoomOutBtn = new Button { Text = "A-", TooltipText = "Reducir zoom de interfaz (Ctrl+-)" };
+        var zoomOutBtn = new Button { Text = "A-", TooltipText = "Reducir zoom de interfaz (Ctrl+-)", FocusMode = FocusModeEnum.None };
         zoomOutBtn.Pressed += () => StepUiScale(-0.25f);
         topBar.AddChild(zoomOutBtn);
 
-        _zoomCycleBtn = new Button { Text = "Zoom 100%", TooltipText = "Zoom global de pantalla (100%-200%)" };
+        _zoomCycleBtn = new Button { Text = "Zoom 100%", TooltipText = "Zoom global de pantalla (100%-200%)", FocusMode = FocusModeEnum.None };
         _zoomCycleBtn.Pressed += CycleUiScale;
         topBar.AddChild(_zoomCycleBtn);
 
-        var zoomInBtn = new Button { Text = "A+", TooltipText = "Aumentar zoom de interfaz (Ctrl++)" };
+        var zoomInBtn = new Button { Text = "A+", TooltipText = "Aumentar zoom de interfaz (Ctrl++)", FocusMode = FocusModeEnum.None };
         zoomInBtn.Pressed += () => StepUiScale(0.25f);
         topBar.AddChild(zoomInBtn);
 
         _cameraToggleBtn = new Button
         {
-            Text = "Vista: Arcade 3D (V)",
-            TooltipText = "Alternar vista: Arcade 3D / 2D Racing / Arcade 2D / Mapa Circuito (V)"
+            Text = "Vista: 2D Racing (V)",
+            TooltipText = "Alternar vista: 2D Racing / Arcade 2D / Mapa Circuito / Arcade 3D (V)",
+            FocusMode = FocusModeEnum.None
         };
         _cameraToggleBtn.Pressed += CycleCameraMode;
         topBar.AddChild(_cameraToggleBtn);
 
-        _racingLineBtn = new Button { Text = "Trazada: ON", ToggleMode = true, ButtonPressed = _settings.ShowRacingLine };
+        _orientToggleBtn = new Button
+        {
+            Text = "Cam: Norte (O)",
+            TooltipText = "Orientación cenital: fija norte arriba (GeneRally) o rotar con el coche (O)",
+            FocusMode = FocusModeEnum.None
+        };
+        _orientToggleBtn.Pressed += ToggleTopDownRotation;
+        topBar.AddChild(_orientToggleBtn);
+
+        _racingLineBtn = new Button { Text = "Trazada: ON", ToggleMode = true, ButtonPressed = _settings.ShowRacingLine, FocusMode = FocusModeEnum.None };
         _racingLineBtn.Toggled += pressed => SetRacingLine(pressed);
         topBar.AddChild(_racingLineBtn);
 
-        var pauseBtn = new Button { Text = "Pausa" };
+        var pauseBtn = new Button { Text = "Pausa", FocusMode = FocusModeEnum.None };
         pauseBtn.Pressed += OpenPauseSettings;
         topBar.AddChild(pauseBtn);
 
-        var champBtn = new Button { Text = "Campeonato" };
+        var champBtn = new Button { Text = "Campeonato", FocusMode = FocusModeEnum.None };
         champBtn.Pressed += OpenChampionshipStandings;
         topBar.AddChild(champBtn);
 
-        var instrBtn = new Button { Text = "Instrucciones (?)" };
+        var instrBtn = new Button { Text = "Instrucciones (F1)", FocusMode = FocusModeEnum.None };
         instrBtn.Pressed += OpenInstructions;
         topBar.AddChild(instrBtn);
 
-        var settingsBtn = new Button { Text = "Ajustes" };
+        var settingsBtn = new Button { Text = "Ajustes", FocusMode = FocusModeEnum.None };
         settingsBtn.Pressed += OpenPauseSettings;
         topBar.AddChild(settingsBtn);
 
@@ -165,6 +182,7 @@ public partial class Main : Control
         {
             ShowRacingLine = _settings.ShowRacingLine,
             CameraMode = _settings.CameraMode,
+            RotateWithCar = _settings.TopDownRotateWithCar,
             ReducedMotion = _settings.ReducedMotion
         };
         _trackCanvas.CarSelected += car =>
@@ -202,20 +220,34 @@ public partial class Main : Control
     {
         if (_session == null || _session.Paused || _overlays.HasActiveOverlay)
         {
+            _p1SteerSmoother.Reset();
+            _p2SteerSmoother.Reset();
             _audio?.UpdateEngine(4200f, 0f, active: false);
             return;
         }
 
-        double dt = Math.Min(delta, 0.05);
-        var p1Input = ReadPlayerInput();
-        if (_session.Local2PEnabled)
+        double frameDt = Math.Min(delta, 0.05);
+        _physicsAccum += frameDt;
+        var p1Input = ReadPlayerInput(frameDt);
+        var p2Input = _session.Local2PEnabled ? ReadPlayer2Input(frameDt) : default;
+
+        int steps = 0;
+        while (_physicsAccum >= FixedPhysicsDt && steps < 4)
         {
-            var p2Input = ReadPlayer2Input();
-            _session.Step(dt, p1Input, p2Input);
+            _physicsAccum -= FixedPhysicsDt;
+            steps++;
+            if (_session.Local2PEnabled)
+            {
+                _session.Step(FixedPhysicsDt, p1Input, p2Input);
+            }
+            else
+            {
+                _session.Step(FixedPhysicsDt, p1Input);
+            }
         }
-        else
+        if (steps == 4 && _physicsAccum > FixedPhysicsDt)
         {
-            _session.Step(dt, p1Input);
+            _physicsAccum = 0.0;
         }
 
         // Eventos sonoros procedurales
@@ -292,34 +324,43 @@ public partial class Main : Control
         }
     }
 
-    private DriverInput ReadPlayerInput()
+    private DriverInput ReadPlayerInput(double dt)
     {
         bool allowArrows = _session == null || !_session.Local2PEnabled;
         double throttle = Input.IsKeyPressed(Key.W) || (allowArrows && Input.IsKeyPressed(Key.Up)) ? 1.0 : 0.0;
         double brake = Input.IsKeyPressed(Key.S) || (allowArrows && Input.IsKeyPressed(Key.Down)) ? 1.0 : 0.0;
-        double steer = 0.0;
-        if (Input.IsKeyPressed(Key.A) || (allowArrows && Input.IsKeyPressed(Key.Left))) steer -= 1.0;
-        if (Input.IsKeyPressed(Key.D) || (allowArrows && Input.IsKeyPressed(Key.Right))) steer += 1.0;
+        double rawSteer = 0.0;
+        if (Input.IsKeyPressed(Key.A) || (allowArrows && Input.IsKeyPressed(Key.Left))) rawSteer -= 1.0;
+        if (Input.IsKeyPressed(Key.D) || (allowArrows && Input.IsKeyPressed(Key.Right))) rawSteer += 1.0;
+        double steer = _p1SteerSmoother.Update(rawSteer, dt);
         bool ersHold = Input.IsKeyPressed(Key.Space) || Input.IsKeyPressed(Key.E);
 
         return new DriverInput(throttle, brake, steer, RequestDrs: _session?.PlayerCar.DrsRequested ?? false, ErsOvertakeHold: ersHold);
     }
 
-    private DriverInput ReadPlayer2Input()
+    private DriverInput ReadPlayer2Input(double dt)
     {
         double throttle = Input.IsKeyPressed(Key.Up) ? 1.0 : 0.0;
         double brake = Input.IsKeyPressed(Key.Down) ? 1.0 : 0.0;
-        double steer = 0.0;
-        if (Input.IsKeyPressed(Key.Left)) steer -= 1.0;
-        if (Input.IsKeyPressed(Key.Right)) steer += 1.0;
+        double rawSteer = 0.0;
+        if (Input.IsKeyPressed(Key.Left)) rawSteer -= 1.0;
+        if (Input.IsKeyPressed(Key.Right)) rawSteer += 1.0;
+        double steer = _p2SteerSmoother.Update(rawSteer, dt);
         bool ersHold = Input.IsKeyPressed(Key.Enter) || Input.IsKeyPressed(Key.KpEnter);
 
         return new DriverInput(throttle, brake, steer, RequestDrs: _session?.Player2Car?.DrsRequested ?? false, ErsOvertakeHold: ersHold);
     }
 
-    public override void _UnhandledInput(InputEvent @event)
+    public override void _Input(InputEvent @event)
     {
         if (@event is not InputEventKey k || !k.Pressed || k.Echo)
+        {
+            return;
+        }
+
+        // No interceptar teclas mientras el usuario escribe en un campo de texto
+        var focusOwner = GetViewport()?.GuiGetFocusOwner();
+        if (focusOwner is LineEdit or TextEdit)
         {
             return;
         }
@@ -330,19 +371,19 @@ public partial class Main : Control
             if (k.Keycode is Key.Equal or Key.Plus or Key.KpAdd)
             {
                 StepUiScale(0.25f);
-                AcceptEvent();
+                GetViewport()?.SetInputAsHandled();
                 return;
             }
             if (k.Keycode is Key.Minus or Key.KpSubtract)
             {
                 StepUiScale(-0.25f);
-                AcceptEvent();
+                GetViewport()?.SetInputAsHandled();
                 return;
             }
             if (k.Keycode is Key.Key0 or Key.Kp0)
             {
                 ApplyUiScale(1.0f);
-                AcceptEvent();
+                GetViewport()?.SetInputAsHandled();
                 return;
             }
         }
@@ -359,7 +400,7 @@ public partial class Main : Control
             {
                 OpenInstructions();
             }
-            AcceptEvent();
+            GetViewport()?.SetInputAsHandled();
             return;
         }
 
@@ -377,7 +418,7 @@ public partial class Main : Control
             {
                 OpenPauseSettings();
             }
-            AcceptEvent();
+            GetViewport()?.SetInputAsHandled();
             return;
         }
 
@@ -386,14 +427,12 @@ public partial class Main : Control
             return;
         }
 
+        bool handled = true;
         switch (k.Keycode)
         {
             case Key.Q:
                 _session.CyclePlayerErsMode();
                 _audio.PlaySelect();
-                break;
-            case Key.D:
-                // D también conduce a la derecha si está en carrera; solo alterna DRS si se pulsa Alt+D o se deja en F
                 break;
             case Key.F:
                 _session.TogglePlayerDrs();
@@ -407,6 +446,10 @@ public partial class Main : Control
                 CycleCameraMode();
                 _audio.PlaySelect();
                 break;
+            case Key.O:
+                ToggleTopDownRotation();
+                _audio.PlaySelect();
+                break;
             case Key.R:
                 _session.RecoverPlayerToTrack();
                 _audio.PlaySelect();
@@ -417,6 +460,10 @@ public partial class Main : Control
                     _session.TogglePlayer2PitRequest();
                     _audio.PlaySelect();
                 }
+                else
+                {
+                    handled = false;
+                }
                 break;
             case Key.Slash:
                 if (_session.Local2PEnabled)
@@ -424,12 +471,20 @@ public partial class Main : Control
                     _session.TogglePlayer2Drs();
                     _audio.PlaySelect();
                 }
+                else
+                {
+                    handled = false;
+                }
                 break;
             case Key.Backspace:
                 if (_session.Local2PEnabled)
                 {
                     _session.RecoverPlayer2ToTrack();
                     _audio.PlaySelect();
+                }
+                else
+                {
+                    handled = false;
                 }
                 break;
             case Key.Key1:
@@ -452,6 +507,14 @@ public partial class Main : Control
                 _session.SetPlayerPitCompound(TireCompound.Wet);
                 _audio.PlaySelect();
                 break;
+            default:
+                handled = false;
+                break;
+        }
+
+        if (handled)
+        {
+            GetViewport()?.SetInputAsHandled();
         }
     }
 
@@ -480,6 +543,9 @@ public partial class Main : Control
         SetRacingLine(showRacingLine);
         _summaryShown = false;
         _qualyModalShown = false;
+        _physicsAccum = 0.0;
+        _p1SteerSmoother.Reset();
+        _p2SteerSmoother.Reset();
         _session = new F1Session(circuit, mode, length, weather, startTire, driverCode, seed: 2026, local2P: local2P);
         if (startWithQualy && mode is RaceMode.GranPremio or RaceMode.Campeonato)
         {
@@ -532,23 +598,36 @@ public partial class Main : Control
         string wingTag = _session.PlayerCar.FrontWingHealth < 0.99
             ? $" · Alerón {_session.PlayerCar.FrontWingHealth * 100:0}%"
             : "";
+        string bodyTag = _session.PlayerCar.BodyDamage > 0.02
+            ? $" · Daño {_session.PlayerCar.BodyDamage * 100:0}%"
+            : "";
         string wakeTag = _session.PlayerCar.SlipstreamActive ? " · REBUFO" : "";
         _topStatus.Text =
             $"{_session.Circuit.Name} · V{_session.PlayerCar.Lap}/{_session.TotalLaps} · " +
             $"P{_session.PlayerCar.PositionOrder}/{_session.Cars.Count}{p2Tag} · {flag} · {F1Session.FormatWeather(_session.Weather)}" +
-            $"{wingTag}{wakeTag} · DRS(F)";
+            $"{wingTag}{bodyTag}{wakeTag} · DRS(F)";
     }
 
     private void CycleCameraMode()
     {
         var next = _trackCanvas.CameraMode switch
         {
-            CameraViewMode.Arcade3D => CameraViewMode.TopDown2DRacing,
             CameraViewMode.TopDown2DRacing => CameraViewMode.Arcade2D,
             CameraViewMode.Arcade2D => CameraViewMode.MapaCircuito,
-            _ => CameraViewMode.Arcade3D
+            CameraViewMode.MapaCircuito => CameraViewMode.Arcade3D,
+            _ => CameraViewMode.TopDown2DRacing
         };
         SetCameraMode(next);
+    }
+
+    private void ToggleTopDownRotation() => SetTopDownRotation(!_settings.TopDownRotateWithCar);
+
+    private void SetTopDownRotation(bool rotate)
+    {
+        _trackCanvas.RotateWithCar = rotate;
+        _settings.TopDownRotateWithCar = rotate;
+        _settings.Save();
+        UpdateCameraAndLineButtons();
     }
 
     private void SetCameraMode(CameraViewMode mode)
@@ -573,11 +652,16 @@ public partial class Main : Control
         {
             _cameraToggleBtn.Text = _settings.CameraMode switch
             {
-                CameraViewMode.Arcade3D => "Vista: Arcade 3D (V)",
                 CameraViewMode.TopDown2DRacing => "Vista: 2D Racing (V)",
                 CameraViewMode.Arcade2D => "Vista: Arcade 2D (V)",
-                _ => "Vista: Mapa (V)"
+                CameraViewMode.MapaCircuito => "Vista: Mapa (V)",
+                _ => "Vista: Arcade 3D (V)"
             };
+        }
+        if (_orientToggleBtn != null)
+        {
+            _orientToggleBtn.Visible = _settings.CameraMode == CameraViewMode.TopDown2DRacing;
+            _orientToggleBtn.Text = _settings.TopDownRotateWithCar ? "Cam: Rotar (O)" : "Cam: Norte (O)";
         }
         if (_racingLineBtn != null)
         {
@@ -642,12 +726,14 @@ public partial class Main : Control
             _uiScale,
             _trackCanvas.ShowRacingLine,
             _trackCanvas.CameraMode,
+            _settings.TopDownRotateWithCar,
             _trackCanvas.ReducedMotion,
             _audio.Muted,
             ApplyPalette,
             scale => ApplyUiScale(scale),
             SetRacingLine,
             SetCameraMode,
+            SetTopDownRotation,
             rm =>
             {
                 _trackCanvas.ReducedMotion = rm;
