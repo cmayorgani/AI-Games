@@ -18,7 +18,7 @@ cat > "$STAGE_DIR/usr/share/applications/ai-games-hub.desktop" << EOF
 Type=Application
 Version=1.0
 Name=AI-Games Hub — Lanzador
-Comment=Lanzador gráfico de la colección AI-Games (16 juegos)
+Comment=Lanzador gráfico de la colección AI-Games (23 juegos)
 Exec=/usr/bin/ai-games-hub
 Icon=ai-games-hub
 Terminal=false
@@ -35,7 +35,7 @@ Installed-Size: $INSTALLED_SIZE
 Maintainer: Carlos Mayorga Hernández <https://github.com/cmayorgani>
 Homepage: https://github.com/cmayorgani/AI-Games
 Depends: libc6, libgl1, libx11-6, libxcursor1, libxinerama1, libxrandr2, libxi6
-Description: AI-Games Hub — Lanzador gráfico para los 16 juegos AI-Games (GPL-3.0)
+Description: AI-Games Hub — Lanzador gráfico para los 23 juegos AI-Games (GPL-3.0)
 EOF
 dpkg-deb --root-owner-group --build "$STAGE_DIR" "$OUT_DEB"
 printf 'Instalador Linux generado: %s\n' "$OUT_DEB"
