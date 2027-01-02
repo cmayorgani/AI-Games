@@ -76,6 +76,13 @@ public partial class TacticalAudio : Node
             case CarrierAudioEvent.CommandErr:
                 Tone(220f, 175f, 0.08f, 0.16f, square: true);
                 break;
+            case CarrierAudioEvent.LsoCall:
+                Tone(540f, 660f, 0.06f, 0.12f);
+                break;
+            case CarrierAudioEvent.CapDispatch:
+                Tone(680f, 880f, 0.07f, 0.16f);
+                Tone(880f, 1040f, 0.08f, 0.14f);
+                break;
         }
     }
 

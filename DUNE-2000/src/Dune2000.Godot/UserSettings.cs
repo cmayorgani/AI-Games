@@ -14,7 +14,15 @@ public sealed class UserSettings
     public bool ReducedMotion { get; set; }
     public HouseId LastHouse { get; set; } = HouseId.Atreides;
     public string LastMapId { get; set; } = "arrakeen_basin";
-    public Difficulty LastDifficulty { get; set; } = Difficulty.Comandante;
+    public Difficulty LastDifficulty { get; set; } = Difficulty.Iniciado;
+    public double GameSpeed { get; set; } = 1.0;
+
+    public static double NormalizeGameSpeed(double speed)
+    {
+        if (speed <= 0.85) return 0.75;
+        if (speed >= 1.2) return 1.35;
+        return 1.0;
+    }
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
@@ -33,6 +41,7 @@ public sealed class UserSettings
                 {
                     loaded.PaletteIndex = Math.Clamp(loaded.PaletteIndex, 0, GameTheme.Palettes.Length - 1);
                     loaded.UiScalePercent = Math.Clamp(loaded.UiScalePercent, 100, 200);
+                    loaded.GameSpeed = NormalizeGameSpeed(loaded.GameSpeed);
                     return loaded;
                 }
             }
@@ -55,6 +64,7 @@ public sealed class UserSettings
                 Directory.CreateDirectory(dir);
             }
             UiScalePercent = Math.Clamp(UiScalePercent, 100, 200);
+            GameSpeed = NormalizeGameSpeed(GameSpeed);
             File.WriteAllText(path, JsonSerializer.Serialize(this, JsonOptions));
         }
         catch

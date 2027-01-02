@@ -108,6 +108,21 @@ public enum CarrierGameMode
     Campana
 }
 
+public enum LsoCallKind
+{
+    Power,
+    Easy,
+    ComeLeft,
+    ComeRight
+}
+
+public enum SortieLoadout
+{
+    Cap,
+    Strike,
+    Recon
+}
+
 public enum CarrierAudioEvent
 {
     CatapultLaunch,
@@ -121,7 +136,9 @@ public enum CarrierAudioEvent
     MissionWon,
     MissionLost,
     CommandOk,
-    CommandErr
+    CommandErr,
+    LsoCall,
+    CapDispatch
 }
 
 public enum CarrierOutcome
@@ -228,7 +245,23 @@ public sealed record CarrierAircraft(
     LsoGrade? LastGrade,
     int? CaughtWire,
     EmergencyKind Emergency = EmergencyKind.None,
-    double EmergencyTimerSec = 0.0);
+    double EmergencyTimerSec = 0.0,
+    double LsoPitchCorrection = 0.0,
+    double LsoLineupCorrection = 0.0,
+    double LsoCallActiveSec = 0.0,
+    double TurnaroundSec = 0.0,
+    SortieLoadout Loadout = SortieLoadout.Cap);
+
+public sealed record ActiveProjectile(
+    int Id,
+    string Kind,
+    Vec2 StartNm,
+    Vec2 PosNm,
+    Vec2 TargetNm,
+    int TargetThreatId,
+    double AgeSec,
+    double DurationSec,
+    bool Alive);
 
 public sealed record ThreatContact(
     int Id,
@@ -329,4 +362,10 @@ public sealed record CarrierExtras(
     int SarSorties = 0,
     double AswCooldownSec = 0.0,
     IReadOnlyList<FlightCycle>? Schedule = null,
-    NextActionRecommendation? RecommendedAction = null);
+    NextActionRecommendation? RecommendedAction = null,
+    int LastWireCaught = 0,
+    double LastWireAgeSec = 999.0,
+    IReadOnlyList<ActiveProjectile>? ActiveProjectiles = null,
+    double HullIntegrityPercent = 100.0,
+    int? InterceptAircraftId = null,
+    int? InterceptThreatId = null);

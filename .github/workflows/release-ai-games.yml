@@ -26,6 +26,12 @@ jobs:
             slug: carrier-ops
           - dir: DUNE-2000
             slug: dune-2000
+          - dir: RAIL-DISPATCH
+            slug: rail-dispatch
+          - dir: SCORCHED-TANKS
+            slug: scorched-tanks
+          - dir: FLIGHT-SIM
+            slug: flight-sim
           - dir: ASTEROIDES
             slug: asteroides
           - dir: BRICKBREAKER
@@ -111,6 +117,21 @@ jobs:
             bin: Dune2000
             slug: dune-2000
             iss: dune-2000-setup.iss
+          - dir: RAIL-DISPATCH
+            sln: RailDispatch.sln
+            bin: RailDispatch
+            slug: rail-dispatch
+            iss: rail-dispatch-setup.iss
+          - dir: SCORCHED-TANKS
+            sln: ScorchedTanks.sln
+            bin: ScorchedTanks
+            slug: scorched-tanks
+            iss: scorched-tanks-setup.iss
+          - dir: FLIGHT-SIM
+            sln: FlightSim.sln
+            bin: FlightSim
+            slug: flight-sim
+            iss: flight-sim-setup.iss
           - dir: ASTEROIDES
             sln: Asteroides.sln
             bin: Asteroides

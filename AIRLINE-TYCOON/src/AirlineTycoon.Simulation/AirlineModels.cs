@@ -50,6 +50,21 @@ public enum ScenarioOutcome
     Derrota
 }
 
+public enum CabinConfig
+{
+    Standard,
+    HighDensity,
+    Premium,
+    CargoFocus
+}
+
+public enum ServiceLevel
+{
+    Basico,
+    Estandar,
+    Premium
+}
+
 public sealed record WorldAirport(
     string Icao,
     string Iata,
@@ -91,7 +106,8 @@ public sealed record FleetAircraft(
     int HoursSinceCheckC,
     int? AssignedRouteId,
     double FlightProgress,
-    bool Outbound);
+    bool Outbound,
+    CabinConfig Cabin = CabinConfig.Standard);
 
 public sealed record AirlineRoute(
     int Id,
@@ -211,7 +227,12 @@ public sealed record AirlineSaveData(
     FuelHedgeContract? ActiveHedge,
     int NextId,
     List<DailyHistoryEntry>? History = null,
-    ExpenseBreakdown? LastExpenses = null);
+    ExpenseBreakdown? LastExpenses = null,
+    Dictionary<string, int>? PurchasedSlots = null,
+    ServiceLevel? ServiceLevel = null,
+    bool? AutoMaintenanceEnabled = null,
+    double? OnTimeRatePercent = null,
+    string? AlliedRivalCode = null);
 
 public sealed record AirlineSnapshot(
     string AirlineName,
@@ -243,7 +264,16 @@ public sealed record AirlineSnapshot(
     string ObjectiveStatus,
     IReadOnlyList<DailyHistoryEntry> History,
     ExpenseBreakdown LastExpenses,
-    AdvisorRecommendation RecommendedStep);
+    AdvisorRecommendation RecommendedStep,
+    int CurrentYear = 2026,
+    int CurrentMonth = 1,
+    int CurrentDay = 1,
+    string CurrentSeasonName = "Invierno N / Verano S",
+    ServiceLevel ServiceLevel = ServiceLevel.Estandar,
+    bool AutoMaintenanceEnabled = false,
+    double OnTimeRatePercent = 96.0,
+    string? AlliedRivalCode = null,
+    IReadOnlyDictionary<string, int>? PurchasedSlots = null);
 
 public sealed record AirlineSummary(
     ScenarioOutcome Outcome,

@@ -175,6 +175,35 @@ public partial class Main : Control
                 _panel.ShowFeedback($"Seleccionado {ac.Callsign} ({CarrierCatalog.GetAircraftType(ac.Role).Name}) — [{st}] Comb: {ac.FuelMinutes:0.0} min.", true);
             }
         };
+        _canvas.CatapultClicked += catNum =>
+        {
+            if (_session == null) return;
+            var cat = _session.Catapults.FirstOrDefault(c => c.Number == catNum);
+            if (cat == null) return;
+            if (cat.LoadedAircraftId.HasValue)
+            {
+                var r = _session.ExecuteTextCommand($"LANZAR {catNum}", _panel.SelectedAircraftId);
+                _panel.ShowFeedback(r.Message, r.Accepted);
+            }
+            else
+            {
+                int? selId = _panel.SelectedAircraftId;
+                var selAc = selId.HasValue ? _session.Aircraft.FirstOrDefault(a => a.Id == selId.Value) : null;
+                if (selAc != null && selAc.Status == AircraftStatus.Hangar)
+                {
+                    var up = _session.MoveHangarToDeck(selAc.Id);
+                    if (!up.Accepted) { _panel.ShowFeedback(up.Message, false); return; }
+                }
+                string cmd = selId.HasValue ? $"CAT {selId.Value} {catNum}" : $"CAT {catNum}";
+                if (!selId.HasValue)
+                {
+                    var parked = _session.Aircraft.FirstOrDefault(a => a.Status == AircraftStatus.DeckParked && a.TurnaroundSec <= 0.0);
+                    cmd = parked != null ? $"CAT {parked.Id} {catNum}" : "CAT";
+                }
+                var r = _session.ExecuteTextCommand(cmd, selId);
+                _panel.ShowFeedback(r.Message, r.Accepted);
+            }
+        };
         body.AddChild(_canvas);
 
         _panel = new PriFlyControlPanel();
@@ -221,6 +250,7 @@ public partial class Main : Control
         _session.Update(delta);
         var snap = _session.GetSnapshot();
         _canvas.UpdateSnapshot(snap, delta);
+        _panel.SetLsoViewActive(_canvas.CurrentView == CarrierStationView.LsoBall);
         _panel.UpdateFromSnapshot(snap);
         foreach (var e in snap.AudioEvents) _audio.PlayEvent(e);
 
@@ -285,6 +315,50 @@ public partial class Main : Control
         }
         if (_overlays.HasActiveOverlay || _session == null) return;
         if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return;
+
+        if (_canvas.CurrentView == CarrierStationView.LsoBall)
+        {
+            switch (key.Keycode)
+            {
+                case Key.Up:
+                    {
+                        var r = _session.ExecuteTextCommand("POWER", _panel.SelectedAircraftId);
+                        _panel.ShowFeedback(r.Message, r.Accepted);
+                        GetViewport().SetInputAsHandled();
+                        return;
+                    }
+                case Key.Down:
+                    {
+                        var r = _session.ExecuteTextCommand("REDUCIR", _panel.SelectedAircraftId);
+                        _panel.ShowFeedback(r.Message, r.Accepted);
+                        GetViewport().SetInputAsHandled();
+                        return;
+                    }
+                case Key.Left:
+                    {
+                        var r = _session.ExecuteTextCommand("IZQ", _panel.SelectedAircraftId);
+                        _panel.ShowFeedback(r.Message, r.Accepted);
+                        GetViewport().SetInputAsHandled();
+                        return;
+                    }
+                case Key.Right:
+                    {
+                        var r = _session.ExecuteTextCommand("DER", _panel.SelectedAircraftId);
+                        _panel.ShowFeedback(r.Message, r.Accepted);
+                        GetViewport().SetInputAsHandled();
+                        return;
+                    }
+                case Key.Space:
+                    if (_session.Aircraft.Any(a => a.Status == AircraftStatus.FinalApproach))
+                    {
+                        var r = _session.ExecuteTextCommand("WAVEOFF", _panel.SelectedAircraftId);
+                        _panel.ShowFeedback(r.Message, r.Accepted);
+                        GetViewport().SetInputAsHandled();
+                        return;
+                    }
+                    break;
+            }
+        }
 
         switch (key.Keycode)
         {

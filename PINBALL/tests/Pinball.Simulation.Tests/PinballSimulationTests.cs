@@ -534,4 +534,88 @@ public class PinballSimulationTests
         Assert.Equal(sumA.TableId, sumB.TableId);
         Assert.Equal(777, sumA.Seed);
     }
+
+    [Fact]
+    public void BallFallingOntoRestingFlipper_RollsDownSmoothlyAndDrains_AcrossAllTables()
+    {
+        foreach (var table in TableCatalog.All)
+        {
+            foreach (bool isLeft in new[] { true, false })
+            {
+                var session = new PinballSession(table, seed: 55);
+                var ball = session.Balls[0];
+                var flipper = isLeft ? session.LeftFlipper : session.RightFlipper;
+                Vec2 mid = Vec2.Lerp(flipper.Pivot, flipper.Tip, 0.35);
+
+                ball.InShooterLane = false;
+                ball.Position = new Vec2(mid.X, mid.Y - flipper.Radius - ball.Radius - 12.0);
+                ball.Velocity = new Vec2(0.0, 120.0);
+
+                bool drained = false;
+                for (int i = 0; i < 600; i++)
+                {
+                    session.StepFixedTicks(1);
+                    if (session.BallsRemaining < PinballSession.TotalBallsPerGame)
+                    {
+                        drained = true;
+                        break;
+                    }
+                }
+
+                Assert.True(drained,
+                    $"La bola se quedó pegada en el flipper {(isLeft ? "izquierdo" : "derecho")} de {table.Id}. Pos={ball.Position}, Vel={ball.Velocity}");
+            }
+        }
+    }
+
+    [Fact]
+    public void BallRollingDownInlane_TransitionsSmoothlyOverFlipperPivotWithoutWedging_AcrossAllTables()
+    {
+        foreach (var table in TableCatalog.All)
+        {
+            foreach (double startX in new[] { 89.0, 463.0 })
+            {
+                var session = new PinballSession(table, seed: 66);
+                var ball = session.Balls[0];
+                ball.InShooterLane = false;
+                ball.Position = new Vec2(startX, 660.0);
+                ball.Velocity = Vec2.Zero;
+
+                bool drained = false;
+                for (int i = 0; i < 840; i++)
+                {
+                    session.StepFixedTicks(1);
+                    if (session.BallsRemaining < PinballSession.TotalBallsPerGame)
+                    {
+                        drained = true;
+                        break;
+                    }
+                }
+
+                Assert.True(drained,
+                    $"La bola se encajó en el inlane (x={startX}) de {table.Id}. Pos={ball.Position}, Vel={ball.Velocity}");
+            }
+        }
+    }
+
+    [Fact]
+    public void StuckBallOnPostTop_IsFreedByAntiStuckSafeguard()
+    {
+        var session = new PinballSession(DefaultTable, seed: 77);
+        var ball = session.Balls[0];
+        var startPos = new Vec2(186.0, 144.0 - ball.Radius);
+        ball.InShooterLane = false;
+        ball.Position = startPos;
+        ball.Velocity = Vec2.Zero;
+
+        double maxDist = 0.0;
+        for (int i = 0; i < 480; i++) // 2.0 s
+        {
+            session.StepFixedTicks(1);
+            maxDist = Math.Max(maxDist, ball.Position.DistanceTo(startPos));
+        }
+
+        Assert.True(maxDist > 25.0 || ball.Velocity.Length > 50.0,
+            $"La bola siguió atascada sobre el poste: Start={startPos}, Now={ball.Position}, MaxDist={maxDist:0.0}, Vel={ball.Velocity}");
+    }
 }

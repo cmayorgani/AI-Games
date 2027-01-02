@@ -191,12 +191,20 @@ public static class TableCatalog
                 break;
         }
 
-        // 10. Guías de inlane / outlane hacia los flippers (izquierda y derecha)
-        walls.Add(new WallSegment(new Vec2(68.0, 622.0), new Vec2(68.0, 735.0), Restitution: 0.48));
-        walls.Add(new WallSegment(new Vec2(68.0, 735.0), new Vec2(172.0, 800.0), Restitution: 0.25));
+        // 10. Guías de inlane / outlane hacia los flippers (tangentes superiores para transición sin escalón)
+        var leftInlaneCorner = new Vec2(68.0, 735.0);
+        var leftPivot = new Vec2(172.0, 800.0);
+        Vec2 leftTangent = ComputeUpperTangentPoint(leftInlaneCorner, leftPivot, flipperRadius, isLeft: true);
 
-        walls.Add(new WallSegment(new Vec2(484.0, 622.0), new Vec2(484.0, 735.0), Restitution: 0.48));
-        walls.Add(new WallSegment(new Vec2(484.0, 735.0), new Vec2(380.0, 800.0), Restitution: 0.25));
+        var rightInlaneCorner = new Vec2(484.0, 735.0);
+        var rightPivot = new Vec2(380.0, 800.0);
+        Vec2 rightTangent = ComputeUpperTangentPoint(rightInlaneCorner, rightPivot, flipperRadius, isLeft: false);
+
+        walls.Add(new WallSegment(new Vec2(68.0, 622.0), leftInlaneCorner, Restitution: 0.48));
+        walls.Add(new WallSegment(leftInlaneCorner, leftTangent, Restitution: 0.20));
+
+        walls.Add(new WallSegment(new Vec2(484.0, 622.0), rightInlaneCorner, Restitution: 0.48));
+        walls.Add(new WallSegment(rightInlaneCorner, rightTangent, Restitution: 0.20));
 
         // 11. Deflector sutil de salida izquierda para evitar bolas atrapadas en esquinas planas
         walls.Add(new WallSegment(new Vec2(20.0, 210.0), new Vec2(38.0, 178.0), Restitution: 0.32));
@@ -295,4 +303,19 @@ public static class TableCatalog
 
     private static Vec2 ArchPoint(double cx, double cy, double rx, double ry, double angle) =>
         new(cx + Math.Cos(angle) * rx, cy + Math.Sin(angle) * ry);
+
+    private static Vec2 ComputeUpperTangentPoint(Vec2 from, Vec2 center, double radius, bool isLeft)
+    {
+        Vec2 d = center - from;
+        double dist = d.Length;
+        if (dist <= radius + 1e-6) return center + new Vec2(0.0, -radius);
+        double alpha = Math.Atan2(d.Y, d.X);
+        double beta = Math.Asin(radius / dist);
+        double theta = isLeft ? alpha - beta : alpha + beta;
+        Vec2 normal = isLeft
+            ? new Vec2(Math.Sin(theta), -Math.Cos(theta))
+            : new Vec2(-Math.Sin(theta), Math.Cos(theta));
+        if (normal.Y > 0.0) normal = -normal;
+        return center + normal * radius;
+    }
 }

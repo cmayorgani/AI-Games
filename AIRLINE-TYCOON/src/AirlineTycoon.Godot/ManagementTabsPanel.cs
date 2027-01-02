@@ -18,10 +18,12 @@ public sealed partial class ManagementTabsPanel : PanelContainer
     private bool _marketDirty = true;
     private double _refreshTimer;
     private float _uiScale = 1.0f;
+    private int _openPopups;
 
     // Header / KPIs
     private PanelContainer _feedbackBox = null!;
     private Label _feedbackLbl = null!;
+    private Label _opsStatusLbl = null!;
     private PanelContainer _advisorCard = null!;
     private Label _advisorTitle = null!;
     private Label _advisorDesc = null!;
@@ -42,6 +44,9 @@ public sealed partial class ManagementTabsPanel : PanelContainer
     private VBoxContainer _routesList = null!;
 
     // Flota
+    private OptionButton _serviceLevelOpt = null!;
+    private CheckBox _autoMaintCb = null!;
+    private bool _syncingFleetControls;
     private VBoxContainer _fleetList = null!;
     private VBoxContainer _marketList = null!;
     private HFlowContainer _filterFlow = null!;
@@ -52,6 +57,7 @@ public sealed partial class ManagementTabsPanel : PanelContainer
     private ExpenseDonutChart _expenseDonut = null!;
     private FuelGaugeView _fuelGauge = null!;
     private Label _financeSummaryLbl = null!;
+    private Label _monthlyPnlLbl = null!;
 
     // Hubs
     private Button _openHubBtn = null!;
@@ -85,6 +91,9 @@ public sealed partial class ManagementTabsPanel : PanelContainer
         _feedbackLbl = MakeWrapLabel("Clic en el mapa para elegir origen y destino.", 13);
         _feedbackBox.AddChild(_feedbackLbl);
         root.AddChild(_feedbackBox);
+
+        _opsStatusLbl = MakeWrapLabel("01/01/2026 · Invierno N / Verano S · Puntualidad 96.0%", 12);
+        root.AddChild(_opsStatusLbl);
 
         // Tarjeta dinámica "Siguiente paso recomendado" (asesor guiado)
         _advisorCard = new PanelContainer();
@@ -185,7 +194,14 @@ public sealed partial class ManagementTabsPanel : PanelContainer
         _routeProfitChart = new RouteProfitChart();
         inner.AddChild(_routeProfitChart);
 
-        inner.AddChild(MakeSectionHeader("RUTAS OPERATIVAS"));
+        var routesHeaderRow = new HBoxContainer();
+        routesHeaderRow.AddChild(MakeSectionHeader("RUTAS OPERATIVAS"));
+        routesHeaderRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        routesHeaderRow.AddChild(MakeBtn("Optimizar todas", () =>
+        {
+            if (_session != null) ShowMsg(_session.OptimizeAllRoutesPricing());
+        }, 12));
+        inner.AddChild(routesHeaderRow);
         _routesList = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _routesList.AddThemeConstantOverride("separation", 6);
         inner.AddChild(_routesList);
@@ -200,6 +216,38 @@ public sealed partial class ManagementTabsPanel : PanelContainer
         inner.AddThemeConstantOverride("separation", 8);
         scroll.AddChild(inner);
         tab.AddChild(scroll);
+
+        inner.AddChild(MakeSectionHeader("POLÍTICA DE SERVICIO Y MANTENIMIENTO"));
+        var policyRow = new HFlowContainer();
+        policyRow.AddThemeConstantOverride("h_separation", 8);
+        policyRow.AddThemeConstantOverride("v_separation", 4);
+
+        var svcLbl = new Label { Text = "Servicio:", VerticalAlignment = VerticalAlignment.Center };
+        svcLbl.AddThemeFontSizeOverride("font_size", 12);
+        _serviceLevelOpt = new OptionButton { ClipText = true, FocusMode = FocusModeEnum.None, CustomMinimumSize = new GodotVec2(126, 0) };
+        _serviceLevelOpt.AddItem("Básico", (int)ServiceLevel.Basico);
+        _serviceLevelOpt.AddItem("Estándar", (int)ServiceLevel.Estandar);
+        _serviceLevelOpt.AddItem("Premium", (int)ServiceLevel.Premium);
+        _serviceLevelOpt.Selected = (int)ServiceLevel.Estandar;
+        TrackOptionPopup(_serviceLevelOpt);
+        _serviceLevelOpt.ItemSelected += idx =>
+        {
+            if (_syncingFleetControls || _session == null) return;
+            ShowMsg(_session.SetServiceLevel((ServiceLevel)(int)idx));
+        };
+
+        _autoMaintCb = new CheckBox { Text = "Auto-Mant. (<75%)", FocusMode = FocusModeEnum.None };
+        _autoMaintCb.AddThemeFontSizeOverride("font_size", 12);
+        _autoMaintCb.Toggled += pressed =>
+        {
+            if (_syncingFleetControls || _session == null) return;
+            ShowMsg(_session.SetAutoMaintenance(pressed));
+        };
+
+        policyRow.AddChild(svcLbl);
+        policyRow.AddChild(_serviceLevelOpt);
+        policyRow.AddChild(_autoMaintCb);
+        inner.AddChild(policyRow);
 
         inner.AddChild(MakeSectionHeader("TU FLOTA"));
         _fleetList = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -259,6 +307,9 @@ public sealed partial class ManagementTabsPanel : PanelContainer
 
         _financeSummaryLbl = MakeWrapLabel("", 13);
         inner.AddChild(_financeSummaryLbl);
+
+        _monthlyPnlLbl = MakeWrapLabel("", 13);
+        inner.AddChild(_monthlyPnlLbl);
 
         var actions = new HFlowContainer();
         actions.AddThemeConstantOverride("h_separation", 6);
@@ -435,6 +486,13 @@ public sealed partial class ManagementTabsPanel : PanelContainer
         RefreshLists();
     }
 
+    private void TrackOptionPopup(OptionButton opt)
+    {
+        var popup = opt.GetPopup();
+        popup.AboutToPopup += () => _openPopups++;
+        popup.PopupHide += () => _openPopups = Math.Max(0, _openPopups - 1);
+    }
+
     public override void _Process(double delta)
     {
         if (_session == null) return;
@@ -442,7 +500,8 @@ public sealed partial class ManagementTabsPanel : PanelContainer
         if (_refreshTimer >= 0.7)
         {
             _refreshTimer = 0;
-            RefreshLists();
+            if (_openPopups == 0)
+                RefreshLists();
         }
     }
 
@@ -527,6 +586,14 @@ public sealed partial class ManagementTabsPanel : PanelContainer
         _advisorBtn.Text = rec.ActionLabel;
         _advisorTargetTab = rec.TargetTab;
 
+        // Estado operativo: calendario real, temporada y puntualidad
+        if (_opsStatusLbl != null)
+        {
+            _opsStatusLbl.Text = $"📅 {snap.CurrentDay:00}/{snap.CurrentMonth:00}/{snap.CurrentYear} ({snap.CurrentSeasonName}) · Puntualidad: {snap.OnTimeRatePercent:0.0}%";
+            Color otpCol = snap.OnTimeRatePercent >= 90 ? _palette.Profit : snap.OnTimeRatePercent >= 78 ? _palette.Warn : _palette.Loss;
+            _opsStatusLbl.AddThemeColorOverride("font_color", otpCol);
+        }
+
         // KPIs
         _kpiVal.UpdateData($"${snap.CompanyValuationUsd / 1_000_000.0:0.0}M", _palette, _palette.Accent);
         Color repCol = snap.Reputation >= 75 ? _palette.Profit : snap.Reputation >= 50 ? _palette.Warn : _palette.Loss;
@@ -599,6 +666,16 @@ public sealed partial class ManagementTabsPanel : PanelContainer
             lfBar.Configure($"Ocupación · {assigned.Count} avión(es)", $"{r.LastLoadFactor * 100:0}% · Eco ${r.EconomyPriceUsd:0}", (float)r.LastLoadFactor, tierCol, _palette);
             box.AddChild(lfBar);
 
+            var (rivalCnt, avgRivalFare, playerShare) = _session!.GetRouteCompetition(r.Id);
+            double hubBonusPct = _session.GetHubConnectivityBonus(r.OriginIcao, r.DestIcao) * 100.0;
+            string metaInfo = rivalCnt > 0
+                ? $"Competencia: {rivalCnt} rival(es) · Tarifa rival ~${avgRivalFare:0} · Cuota: {playerShare:0}%"
+                : "Sin rivales directos · Cuota: 100%";
+            if (hubBonusPct > 0.1) metaInfo += $" · Hub +{hubBonusPct:0}%";
+            var metaLbl = MakeWrapLabel(metaInfo, 11);
+            metaLbl.AddThemeColorOverride("font_color", rivalCnt > 0 && playerShare < 55 ? _palette.Warn : _palette.TextMuted);
+            box.AddChild(metaLbl);
+
             var btns = new HFlowContainer();
             btns.AddThemeConstantOverride("h_separation", 4);
             btns.AddThemeConstantOverride("v_separation", 4);
@@ -615,6 +692,7 @@ public sealed partial class ManagementTabsPanel : PanelContainer
             }, 12));
             btns.AddChild(MakeBtn("-10%", () => ShowMsg(_session!.UpdateRoutePricing(rId, eco * 0.9, biz * 0.9, crg)), 12));
             btns.AddChild(MakeBtn("+10%", () => ShowMsg(_session!.UpdateRoutePricing(rId, eco * 1.1, biz * 1.1, crg)), 12));
+            btns.AddChild(MakeBtn("Optimizar tarifa", () => ShowMsg(_session!.OptimizeRoutePricing(rId)), 12));
 
             var freeAc = snap.Fleet.FirstOrDefault(f => !f.AssignedRouteId.HasValue);
             if (freeAc != null)
@@ -630,6 +708,11 @@ public sealed partial class ManagementTabsPanel : PanelContainer
 
     private void RefreshFleetTab(AirlineSnapshot snap)
     {
+        _syncingFleetControls = true;
+        if (_serviceLevelOpt != null) _serviceLevelOpt.Selected = (int)snap.ServiceLevel;
+        if (_autoMaintCb != null) _autoMaintCb.ButtonPressed = snap.AutoMaintenanceEnabled;
+        _syncingFleetControls = false;
+
         foreach (Node ch in _fleetList.GetChildren()) ch.QueueFree();
         foreach (var ac in snap.Fleet)
         {
@@ -660,6 +743,8 @@ public sealed partial class ManagementTabsPanel : PanelContainer
                 ac.AssignedRouteId.HasValue ? _palette.Profit : _palette.Warn));
             if (ac.ConditionPercent < 55.0)
                 badges.AddChild(MakeBadge("MANT. URGENTE", _palette.Loss));
+            else if (ac.ConditionPercent < 65.0)
+                badges.AddChild(MakeBadge("REVISAR", _palette.Warn));
             info.AddChild(title);
             info.AddChild(badges);
             top.AddChild(info);
@@ -674,6 +759,20 @@ public sealed partial class ManagementTabsPanel : PanelContainer
             btns.AddThemeConstantOverride("h_separation", 4);
             btns.AddThemeConstantOverride("v_separation", 4);
             int id = ac.Id;
+
+            var cabinOpt = new OptionButton { ClipText = true, FocusMode = FocusModeEnum.None, CustomMinimumSize = new GodotVec2(124, 0) };
+            cabinOpt.AddThemeFontSizeOverride("font_size", 11);
+            cabinOpt.AddItem("Cabina: Estándar", (int)CabinConfig.Standard);
+            cabinOpt.AddItem("Alta Densidad", (int)CabinConfig.HighDensity);
+            cabinOpt.AddItem("Premium", (int)CabinConfig.Premium);
+            cabinOpt.AddItem("Enfoque Carga", (int)CabinConfig.CargoFocus);
+            cabinOpt.Selected = (int)ac.Cabin;
+            TrackOptionPopup(cabinOpt);
+            cabinOpt.ItemSelected += idx =>
+            {
+                if (_session != null) ShowMsg(_session.SetAircraftCabin(id, (CabinConfig)(int)idx));
+            };
+            btns.AddChild(cabinOpt);
             btns.AddChild(MakeBtn("Mant. Check", () => ShowMsg(_session!.RunMaintenanceCheck(id)), 12));
             btns.AddChild(MakeBtn(ac.IsLeased ? "Devolver" : "Vender", () => ShowMsg(_session!.SellOrReturnAircraft(id)), 12));
             box.AddChild(btns);
@@ -758,6 +857,15 @@ public sealed partial class ManagementTabsPanel : PanelContainer
             $"Valoración: ${snap.CompanyValuationUsd:N0}\n" +
             $"Ingresos/día: ${snap.DailyRevenueUsd:N0} · Costos/día: ${snap.DailyCostUsd:N0}";
         _financeSummaryLbl.AddThemeColorOverride("font_color", _palette.Text);
+
+        long monthlyRev = snap.DailyRevenueUsd * 30;
+        long monthlyCost = snap.DailyCostUsd * 30;
+        long monthlyProfit = snap.DailyProfitUsd * 30;
+        _monthlyPnlLbl.Text =
+            $"P&L MENSUAL PROYECTADO (30 días):\n" +
+            $"  Ingresos: +${monthlyRev:N0} · Costos: -${monthlyCost:N0}\n" +
+            $"  Resultado neto: {(monthlyProfit >= 0 ? "+" : "-")}${Math.Abs(monthlyProfit):N0}";
+        _monthlyPnlLbl.AddThemeColorOverride("font_color", monthlyProfit >= 0 ? _palette.Profit : _palette.Loss);
     }
 
     private void RefreshHubsTab(AirlineSnapshot snap)
@@ -767,15 +875,19 @@ public sealed partial class ManagementTabsPanel : PanelContainer
         {
             var apt = WorldCatalog.FindAirport(h);
             int rCount = snap.Routes.Count(r => r.OriginIcao == h || r.DestIcao == h);
+            var (usedSlots, totalSlots) = _session!.GetAirportSlots(h);
+            double connBonus = Math.Min(24.0, Math.Max(0, rCount - 1) * 4.0);
             var card = MakeCard(_palette.HubGold);
             var box = new VBoxContainer();
-            box.AddThemeConstantOverride("separation", 2);
+            box.AddThemeConstantOverride("separation", 3);
             var title = MakeWrapLabel($"★ {apt?.Iata ?? h} — {apt?.City}, {apt?.Country}", 14);
             title.AddThemeColorOverride("font_color", _palette.HubGold);
-            var detail = MakeWrapLabel($"{h} · Pista {apt?.RunwayMeters:N0} m · {rCount} rutas conectadas", 12);
+            var detail = MakeWrapLabel($"{h} · Pista {apt?.RunwayMeters:N0} m · {rCount} rutas (+{connBonus:0}% conexión) · Slots: {usedSlots}/{totalSlots}", 12);
             detail.AddThemeColorOverride("font_color", _palette.TextMuted);
             box.AddChild(title);
             box.AddChild(detail);
+            string hubIcao = h;
+            box.AddChild(MakeBtn("+4 Slots ($12M)", () => ShowMsg(_session!.BuyAirportSlots(hubIcao)), 12));
             card.AddChild(box);
             _hubsList.AddChild(card);
         }
@@ -783,8 +895,9 @@ public sealed partial class ManagementTabsPanel : PanelContainer
         foreach (Node ch in _hubOppsList.GetChildren()) ch.QueueFree();
         foreach (var apt in WorldCatalog.Airports.Where(a => a.IsMegaHub && !snap.Hubs.Contains(a.Icao)).OrderByDescending(a => a.PaxDemandIndex).Take(8))
         {
+            var (u, tot) = _session!.GetAirportSlots(apt.Icao);
             var row = new HBoxContainer();
-            var lbl = MakeWrapLabel($"{apt.Iata} {apt.City} · Pax {apt.PaxDemandIndex:0.0}", 12);
+            var lbl = MakeWrapLabel($"{apt.Iata} {apt.City} · Pax {apt.PaxDemandIndex:0.0} · Slots {u}/{tot}", 12);
             row.AddChild(lbl);
             string icao = apt.Icao;
             row.AddChild(MakeBtn("Elegir", () =>
@@ -830,16 +943,28 @@ public sealed partial class ManagementTabsPanel : PanelContainer
         for (int i = 0; i < snap.Rivals.Count; i++)
         {
             var rv = snap.Rivals[i];
+            bool isAlly = snap.AlliedRivalCode == rv.Code;
             Color rCol = _palette.RivalColors[i % _palette.RivalColors.Length];
-            Color solid = new(rCol.R, rCol.G, rCol.B, 1f);
+            Color solid = isAlly ? _palette.Profit : new(rCol.R, rCol.G, rCol.B, 1f);
             var card = MakeCard(solid);
             var box = new VBoxContainer();
             box.AddThemeConstantOverride("separation", 3);
+            var headRow = new HBoxContainer();
             var t = MakeWrapLabel($"{rv.Name} ({rv.HubIcao}) · {rv.RoutePairs.Count} rutas", 13);
+            headRow.AddChild(t);
+            if (isAlly) headRow.AddChild(MakeBadge("ALIANZA", _palette.Profit));
+            box.AddChild(headRow);
+
             var bar = new MetricBar();
             bar.Configure("Valoración", $"${rv.ValuationUsd / 1_000_000.0:0}M", (float)(rv.ValuationUsd / (double)maxVal), solid, _palette);
-            box.AddChild(t);
             box.AddChild(bar);
+
+            string rvCode = rv.Code;
+            if (isAlly)
+                box.AddChild(MakeBtn("Cancelar Alianza", () => ShowMsg(_session!.CancelAlliance()), 12));
+            else
+                box.AddChild(MakeBtn("Alianza Códigos ($8M + $25K/d)", () => ShowMsg(_session!.SignCodeshareAlliance(rvCode)), 12));
+
             card.AddChild(box);
             _rivalsList.AddChild(card);
         }

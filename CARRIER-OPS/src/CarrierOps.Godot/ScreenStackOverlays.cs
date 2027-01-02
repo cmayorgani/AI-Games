@@ -276,10 +276,10 @@ public partial class ScreenStackOverlays : Control
         box.AddChild(Title("Ayuda y Comandos — Carrier Ops"));
         box.AddChild(WrapText(
             "ESTACIONES (Teclas 1 / 2 / 3 / 4):\n" +
-            "• 1 Cubierta de Vuelo: marcas de pista oblicua, catapultas/rampa ski-jump, cables, elevadores, isla, vapor, personal por colores (Amarillo=Director, Rojo=Armamento/Fuego, Azul=Tractor, Verde=Cat/Cable, Café=Capitán, Blanco=Seg/LSO).\n" +
+            "• 1 Cubierta de Vuelo: catapultas C1–C4 clicables (vacía = posicionar aeronave; cargada = lanzar si WOD OK), cable en V al aterrizar, servicio/rearme en cubierta (12 s), elevadores, isla, vapor y personal por colores.\n" +
             "• 2 Radar CATCC: barrido PPI, anillos 3/6/9/12 MN, trazas, cono final, estado CASE I/II/III y ciclo de vuelo.\n" +
-            "• 3 LSO La Bola (IFLOLS): lente Fresnel (verde/ámbar/rojo), barra datum, luces wave-off, rumbo/velocidad/AOA y estela.\n" +
-            "• 4 CIC Grupo de Combate: amenazas aire/misil/submarino, SAM/CIWS, órbita MQ-25, radar AWACS y cronograma 24h.\n\n" +
+            "• 3 LSO La Bola (IFLOLS): lente Fresnel, flecha de corrección hacia el 3-Wire y llamadas en vivo (botones o flechas ↑/↓/←/→ y Espacio=Wave-Off).\n" +
+            "• 4 CIC Grupo de Combate: proyectiles SAM/CIWS/AAM en vuelo, vector de intercepción CAP, barra de integridad de casco, órbita MQ-25, radar AWACS y cronograma 24h.\n\n" +
             "FLOTA Y AERONAVES:\n" +
             "• 5 Portaaviones: Nimitz (CVN-68), Ford (CVN-78 EMALS), Queen Elizabeth (R08 STOVL), Charles de Gaulle (R91), Liaoning (CV-16 STOBAR).\n" +
             "• 13 Aeronaves: F/A-18E/F, F-35C/B, EA-18G Growler (EW), E-2D Hawkeye (AWACS), C-2A Greyhound (COD), MQ-25 Stingray, MH-60R/S, Rafale M, Su-33/J-15 y MiG-29K.\n\n" +
@@ -292,8 +292,11 @@ public partial class ScreenStackOverlays : Control
             "• LANZAR [cat] (LAUNCH): lanza aeronave si WOD OK y sin fuego.\n" +
             "• RECUPERAR [id] (RECOVER): autoriza aproximación final.\n" +
             "• WAVEOFF (ABORTAR): aborta aterrizaje final.\n" +
+            "• POWER / REDUCIR / IZQ / DER: llamadas LSO en vivo (subir/bajar senda, babor/estribor).\n" +
+            "• CARGA [id] <CAP|ATAQUE|RECON>: configura misión (CAP x2 intercepción, Ataque objetivos, Recon +15 MN radar).\n" +
             "• CISTERNA (REFUEL): reabastece con MQ-25 en vuelo.\n" +
             "• DEFENSA (SAM/CIWS): intercepta misil/avión hostil.\n" +
+            "• INTERCEPTAR [id] (CAP): vectoriza caza en vuelo contra la amenaza aérea más cercana.\n" +
             "• ASW (TORPEDO/SUB): lanza torpedo desde MH-60R contra submarino.\n" +
             "• BOMBEROS (FIRE): extingue incendio en cubierta.\n" +
             "• CASO <I|II|III|1|2|3> (CASE): fija procedimiento según clima.\n" +

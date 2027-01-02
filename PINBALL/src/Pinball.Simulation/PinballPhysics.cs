@@ -106,6 +106,12 @@ public static class PinballPhysics
                 restitution = 0.0;
             }
             ball.Velocity -= normal * ((1.0 + restitution) * vn);
+            // Evitar que la bola quede equilibrada verticalmente sobre la punta de un poste
+            if (impactSpeed < 22.0 && normal.Y < -0.94 && Math.Abs(normal.X) < 0.12 && Math.Abs(ball.Velocity.X) < 12.0)
+            {
+                double pushSign = Math.Abs(delta.X) >= 1e-4 ? Math.Sign(delta.X) : (ball.Position.X < 276.0 ? 1.0 : -1.0);
+                ball.Velocity = new Vec2(ball.Velocity.X + pushSign * 18.0, ball.Velocity.Y);
+            }
             // Fricción tangencial leve para realismo al rodar por arcos e inlanes
             Vec2 tangent = new(-normal.Y, normal.X);
             double vt = ball.Velocity.Dot(tangent);
@@ -141,7 +147,8 @@ public static class PinballPhysics
             : new Vec2(0.0, -1.0);
 
         double penetration = combinedRadius - dist;
-        ball.Position += normal * (penetration + 0.05);
+        bool isSwinging = Math.Abs(flipper.AngularVelocity) > 0.5;
+        ball.Position += normal * (isSwinging ? penetration + 0.05 : penetration);
 
         // Brazo de palanca r desde el pivote hasta el punto de contacto Q
         Vec2 rVec = closest - pivot;
@@ -155,27 +162,41 @@ public static class PinballPhysics
         {
             impactSpeed = -vn;
             bool swingingUp = Math.Abs(flipper.AngularVelocity) > 0.5 && flipperVel.Dot(normal) > 0.0;
-            double restitution = swingingUp ? 0.42 : 0.14;
-            if (!swingingUp && impactSpeed < 30.0)
+            bool isRaisedCradle = flipper.IsPressed && Math.Abs(flipper.CurrentAngle - flipper.ActiveAngle) < 0.15;
+            double restitution;
+            if (swingingUp)
             {
-                restitution = 0.0;
+                restitution = 0.42;
+            }
+            else if (isRaisedCradle)
+            {
+                restitution = impactSpeed < 30.0 ? 0.0 : 0.12;
+            }
+            else
+            {
+                restitution = impactSpeed < 28.0 ? 0.0 : 0.18;
             }
 
             ball.Velocity -= normal * ((1.0 + restitution) * vn);
 
-            // Al golpear subiendo, añadir componente sutil de agarre para apuntar mejor con la punta
+            Vec2 tangent = new(-normal.Y, normal.X);
             if (swingingUp)
             {
-                Vec2 tangent = new(-normal.Y, normal.X);
+                // Al golpear subiendo, añadir componente sutil de agarre para apuntar mejor con la punta
                 double vt = relVel.Dot(tangent);
                 ball.Velocity -= tangent * (vt * 0.08);
             }
+            else if (isRaisedCradle)
+            {
+                // Cuando el flipper está levantado y quieto, amortiguar moderadamente para permitir cradle/trampa
+                double vt = ball.Velocity.Dot(tangent);
+                ball.Velocity -= tangent * (vt * 0.06);
+            }
             else
             {
-                // Cuando el flipper está quieto/levantado, frenar deslizamiento para permitir cradle/trampa
-                Vec2 tangent = new(-normal.Y, normal.X);
+                // Flipper en reposo o bajando: fricción mínima para rodar fluidamente por gravedad hacia la salida
                 double vt = ball.Velocity.Dot(tangent);
-                ball.Velocity -= tangent * (vt * 0.28);
+                ball.Velocity -= tangent * (vt * 0.004);
             }
 
             ball.Velocity = ball.Velocity.ClampedLength(maxBallSpeed);

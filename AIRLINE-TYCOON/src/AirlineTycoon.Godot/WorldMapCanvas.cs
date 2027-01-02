@@ -29,6 +29,7 @@ public sealed partial class WorldMapCanvas : Control
     private bool _showDayNight = true;
     private bool _showRivals = true;
     private bool _showLabels = true;
+    private bool _reducedMotion;
     private float _pulseTime;
 
     // Controles flotantes del mapa
@@ -431,9 +432,16 @@ public sealed partial class WorldMapCanvas : Control
         if (_zoomBadge != null) _zoomBadge.Text = $"{Math.Round(_zoom * 100.0):0}%";
     }
 
+    public void SetReducedMotion(bool enabled)
+    {
+        _reducedMotion = enabled;
+        if (_reducedMotion) _pulseTime = 0f;
+        QueueRedraw();
+    }
+
     public override void _Process(double delta)
     {
-        _pulseTime += (float)delta;
+        if (!_reducedMotion) _pulseTime += (float)delta;
         if (_toastTimer > 0)
         {
             _toastTimer -= delta;
@@ -726,7 +734,7 @@ public sealed partial class WorldMapCanvas : Control
         Color casingCol = _palette.IsLight
             ? new Color(1f, 1f, 1f, 0.72f)
             : new Color(0f, 0f, 0f, 0.65f);
-        float pulse = 0.5f + 0.5f * Mathf.Sin(_pulseTime * 4.0f);
+        float pulse = _reducedMotion ? 0.5f : 0.5f + 0.5f * Mathf.Sin(_pulseTime * 4.0f);
 
         foreach (var r in _snapshot.Routes)
         {
@@ -769,13 +777,20 @@ public sealed partial class WorldMapCanvas : Control
                 }
             }
 
-            // Etiqueta en el punto medio para la ruta seleccionada
+            // Etiqueta en el punto medio para la ruta seleccionada o marcador '$' rojo para rutas con pérdidas
             if (isSelected && font != null)
             {
                 var (midGeo, _) = GeoMath.SampleGreatCircleAt(o.LonDeg, o.LatDeg, d.LonDeg, d.LatDeg, 0.5);
                 GodotVec2 mp = Project(midGeo.LonDeg, midGeo.LatDeg);
                 string txt = $"{o.Iata}–{d.Iata} · {r.DistanceKm:0}km · {r.DailyProfitUsd / 1000.0:+0;-0;0}K/d";
                 DrawLabelPill(font, mp + new GodotVec2(0, -14f), txt, _palette.Accent, 12, center: true);
+            }
+            if (r.DailyProfitUsd < 0 && font != null)
+            {
+                var (midGeo, _) = GeoMath.SampleGreatCircleAt(o.LonDeg, o.LatDeg, d.LonDeg, d.LatDeg, 0.5);
+                GodotVec2 mp = Project(midGeo.LonDeg, midGeo.LatDeg);
+                GodotVec2 badgePos = mp + new GodotVec2(0f, isSelected ? 14f : 0f);
+                DrawAlertBadge(font, badgePos, "$", _palette.Loss, casingCol, 9.5f);
             }
 
             // Aviones animados con estela y silueta rotada según rumbo
@@ -808,6 +823,18 @@ public sealed partial class WorldMapCanvas : Control
                     Color planeCol = spec?.Category == AircraftCategory.Carguero ? _palette.Warn : _palette.Text;
                     float scale = spec?.Category == AircraftCategory.DoblePasillo ? 1.18f : spec?.Category == AircraftCategory.Regional ? 0.85f : 1.0f;
                     DrawMapAircraft(curPt, ang, planeCol, casingCol, scale);
+
+                    // Indicador ámbar de mantenimiento junto al avión cuando condición < 65%
+                    if (ac.ConditionPercent < 65.0)
+                    {
+                        GodotVec2 warnPos = curPt + new GodotVec2(11f, -9f);
+                        DrawCircle(warnPos, 5.2f, casingCol);
+                        DrawCircle(warnPos, 3.8f, _palette.Warn);
+                        if (font != null)
+                        {
+                            DrawString(font, warnPos + new GodotVec2(-2.2f, 3.0f), "!", HorizontalAlignment.Left, -1, 9, GameTheme.ContrastTextOn(_palette.Warn, _palette));
+                        }
+                    }
                 }
             }
         }
@@ -875,6 +902,10 @@ public sealed partial class WorldMapCanvas : Control
                 DrawArc(pt, r + 5f, 0f, Mathf.Tau, 20, _palette.Loss, 2.4f);
                 DrawLine(pt + new GodotVec2(-6, -6), pt + new GodotVec2(6, 6), _palette.Loss, 2.4f);
                 DrawLine(pt + new GodotVec2(-6, 6), pt + new GodotVec2(6, -6), _palette.Loss, 2.4f);
+                if (font != null)
+                {
+                    DrawAlertBadge(font, pt + new GodotVec2(0f, -(r + 14f)), "!", _palette.Loss, casingCol, 9.5f);
+                }
             }
 
             if (item.IsHub)
@@ -1011,6 +1042,15 @@ public sealed partial class WorldMapCanvas : Control
         outlinePts[^1] = world[0];
         DrawColoredPolygon(world, fill);
         DrawPolyline(outlinePts, outline, 1.3f);
+    }
+
+    private void DrawAlertBadge(Font font, GodotVec2 center, string glyph, Color fill, Color outline, float radius)
+    {
+        DrawCircle(center, radius + 1.5f, outline);
+        DrawCircle(center, radius, fill);
+        Color fg = GameTheme.ContrastTextOn(fill, _palette);
+        GodotVec2 sz = font.GetStringSize(glyph, HorizontalAlignment.Left, -1, 11);
+        DrawString(font, new GodotVec2(center.X - sz.X * 0.5f, center.Y + sz.Y * 0.30f), glyph, HorizontalAlignment.Left, -1, 11, fg);
     }
 
     private void DrawLabelPill(Font font, GodotVec2 baselinePos, string text, Color textColor, int fontSize, bool center)

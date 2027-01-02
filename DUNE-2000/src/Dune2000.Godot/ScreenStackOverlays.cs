@@ -320,9 +320,9 @@ public sealed partial class ScreenStackOverlays : Control
         // Difficulty
         var diffRow = MakeRow("Dificultad IA:");
         _difficultyOption = MakeOptionButton();
-        _difficultyOption.AddItem("Iniciado (accesible)", 0);
-        _difficultyOption.AddItem("Comandante (clásico)", 1);
-        _difficultyOption.AddItem("Emperador (agresivo)", 2);
+        _difficultyOption.AddItem("Iniciado (Prep. 3m30 · Economía justa)", 0);
+        _difficultyOption.AddItem("Comandante (Prep. 2m35 · Clásico Dune 2000)", 1);
+        _difficultyOption.AddItem("Emperador (Prep. 1m50 · Desafío experto)", 2);
         diffRow.AddChild(_difficultyOption);
         vb.AddChild(diffRow);
 
@@ -483,8 +483,10 @@ public sealed partial class ScreenStackOverlays : Control
         vb.AddChild(MakeWrapLabel(
             "MECÁNICAS CLÁSICAS DE DUNE 2000:\n" +
             "• Losas de Hormigón: coloca losas antes de construir. En roca pelada el edificio nace al 50 % HP y sufre erosión hasta reparar o cubrir.\n" +
-            "• Energía y Radar: si Consumo > Generación hay déficit: las torretas y fábricas trabajan al 50 % y el minimapa radar se apaga con estática.\n" +
-            "• Refinería y Silos: cada Refinería entrega una Cosechadora gratis (+1000 Solaris de capacidad). Sin silos se pierde especia.\n" +
+            "• Energía y Radar: si Consumo > Generación hay déficit (50 % velocidad y radar apagado; energía crítica < 50 % baja al 33 %).\n" +
+            "• Refinería y Silos: cada Refinería entrega una Cosechadora gratis (+1000 Solaris de capacidad). Cada Cosechadora carga 700 Solaris (original 1998).\n" +
+            "• Fábricas múltiples y velocidad: 2 fábricas aceleran el entrenamiento 1.5× (3+ aceleran 2.0×). Controla la velocidad del juego (0.75× / 1.0× / 1.35×) en la barra superior.\n" +
+            "• Ritmo de IA (fiel a Dune 2000): sin ingresos tramposos en Iniciado/Comandante; periodo de preparación antes de la 1ª oleada: 3m30 (Iniciado), 2m35 (Comandante) y 1m50 (Emperador).\n" +
             "• Gusano de Arena (Shai-Hulud): patrulla arena abierta (evita roca, hormigón y acantilados), detecta vibraciones y engulle tropas y cosechadoras.\n" +
             "• Carryall y Starport CHOAM: rescata cosechadoras cuando acecha un gusano y entrega refuerzos aéreos comprados en el Starport."));
 

@@ -23,6 +23,12 @@ public sealed class CarrierSession
     private double _deckRollDeg;
     private int _lastLaunchCatapult;
     private double _lastLaunchAgeSec = 999.0;
+    private int _lastWireCaught;
+    private double _lastWireAgeSec = 999.0;
+    private double _hullIntegrityPercent = 100.0;
+    private int? _interceptAircraftId;
+    private int? _interceptThreatId;
+    private readonly List<ActiveProjectile> _projectiles = new();
     private readonly CarrierClassSpec _carrierSpec;
     private readonly MissionSpec? _mission;
     private readonly CarrierGameMode _mode;
@@ -111,6 +117,10 @@ public sealed class CarrierSession
     public int StrikeLaunches => _strikeLaunches;
     public int SarSorties => _sarSorties;
     public int OnTimeOps => _onTimeOps;
+    public double HullIntegrityPercent => _hullIntegrityPercent;
+    public int LastWireCaught => _lastWireCaught;
+    public double LastWireAgeSec => _lastWireAgeSec;
+    public IReadOnlyList<ActiveProjectile> ActiveProjectiles => _projectiles;
 
     public static bool IsNightHour(double h) { double x = h % 24.0; return x < 6.0 || x >= 19.0; }
 
@@ -415,7 +425,143 @@ public sealed class CarrierSession
     public double TimeScale => _timeScale;
     public bool Paused => _paused;
     public bool JammingActive => _aircraft.Any(a => a.Role == AircraftRole.ElectronicWarfare && a.Status is AircraftStatus.Airborne or AircraftStatus.MarshalStack);
-    public int AwacsBonusRangeNm => _aircraft.Any(a => a.Role == AircraftRole.Awacs && a.Status is AircraftStatus.Airborne or AircraftStatus.MarshalStack) ? 75 : 0;
+    public int AwacsBonusRangeNm =>
+        (_aircraft.Any(a => a.Role == AircraftRole.Awacs && a.Status is AircraftStatus.Airborne or AircraftStatus.MarshalStack) ? 75 : 0) +
+        (_aircraft.Any(a => a.Loadout == SortieLoadout.Recon && a.Status is AircraftStatus.Airborne or AircraftStatus.MarshalStack) ? 15 : 0);
+
+    public static string LoadoutLabelEs(SortieLoadout l) => l switch
+    {
+        SortieLoadout.Cap => "CAP",
+        SortieLoadout.Strike => "Ataque",
+        SortieLoadout.Recon => "Recon",
+        _ => "CAP"
+    };
+
+    public static string LoadoutShortTag(SortieLoadout l) => l switch
+    {
+        SortieLoadout.Cap => "CAP",
+        SortieLoadout.Strike => "ATQ",
+        SortieLoadout.Recon => "RCN",
+        _ => "CAP"
+    };
+
+    public CarrierCommandResult SetAircraftLoadout(int aircraftId, SortieLoadout loadout)
+    {
+        int idx = _aircraft.FindIndex(a => a.Id == aircraftId && a.Status != AircraftStatus.Lost);
+        if (idx < 0) return new CarrierCommandResult(false, "Aeronave no encontrada.");
+        var ac = _aircraft[idx];
+        _aircraft[idx] = ac with { Loadout = loadout };
+        string msg = $"{ac.Callsign}: configuración de salida ajustada a {LoadoutLabelEs(loadout)}.";
+        AddLog(msg);
+        return new CarrierCommandResult(true, msg);
+    }
+
+    public CarrierCommandResult IssueLsoCall(LsoCallKind call)
+    {
+        int idx = _aircraft.FindIndex(a => a.Status == AircraftStatus.FinalApproach);
+        if (idx < 0) return new CarrierCommandResult(false, "Sin aeronave en aproximación final.");
+        var ac = _aircraft[idx];
+        double diffMult = _difficulty switch { Difficulty.Cadete => 1.25, Difficulty.Almirante => 0.70, _ => 1.0 };
+        double emMult = ac.Emergency switch { EmergencyKind.HydraulicFailure => 0.55, EmergencyKind.Damaged => 0.65, _ => 1.0 };
+        double mag = 0.28 * diffMult * emMult;
+
+        double nextPitch = ac.LsoPitchCorrection;
+        double nextLineup = ac.LsoLineupCorrection;
+        string callText;
+        switch (call)
+        {
+            case LsoCallKind.Power:
+                nextPitch = Math.Clamp(nextPitch + mag, -0.85, 0.85);
+                callText = "¡POWER! Sube potencia.";
+                break;
+            case LsoCallKind.Easy:
+                nextPitch = Math.Clamp(nextPitch - mag, -0.85, 0.85);
+                callText = "EASY — Reduce potencia.";
+                break;
+            case LsoCallKind.ComeLeft:
+                nextLineup = Math.Clamp(nextLineup - mag, -0.85, 0.85);
+                callText = "COME LEFT — A babor.";
+                break;
+            case LsoCallKind.ComeRight:
+                nextLineup = Math.Clamp(nextLineup + mag, -0.85, 0.85);
+                callText = "COME RIGHT — A estribor.";
+                break;
+            default:
+                return new CarrierCommandResult(false, "Llamada LSO inválida.");
+        }
+
+        _aircraft[idx] = ac with
+        {
+            LsoPitchCorrection = nextPitch,
+            LsoLineupCorrection = nextLineup,
+            LsoCallActiveSec = 2.0
+        };
+        _lastLsoCall = $"{ac.Callsign}: {callText}";
+        AddLog(_lastLsoCall);
+        EmitAudio(CarrierAudioEvent.LsoCall);
+        return new CarrierCommandResult(true, _lastLsoCall);
+    }
+
+    public CarrierCommandResult DispatchCapIntercept(int? aircraftId = null)
+    {
+        var threat = _threats.Where(t => t.Alive && t.Kind != "Submarino").OrderBy(t => t.PositionNm.Length).FirstOrDefault();
+        if (threat == null) return new CarrierCommandResult(false, "Sin amenazas aéreas para interceptar.");
+
+        int idx = -1;
+        if (aircraftId.HasValue)
+        {
+            idx = _aircraft.FindIndex(a => a.Id == aircraftId.Value && a.Status is AircraftStatus.Airborne or AircraftStatus.MarshalStack or AircraftStatus.BingoFuel);
+            if (idx < 0) return new CarrierCommandResult(false, "La aeronave seleccionada no está en vuelo para interceptar.");
+        }
+        else
+        {
+            // Prefer fighters with CAP loadout, then any fighter/strike airborne
+            idx = _aircraft.FindIndex(a => a.Loadout == SortieLoadout.Cap && IsInterceptCapable(a.Role) && a.Status is AircraftStatus.Airborne or AircraftStatus.MarshalStack or AircraftStatus.BingoFuel);
+            if (idx < 0)
+                idx = _aircraft.FindIndex(a => IsInterceptCapable(a.Role) && a.Status is AircraftStatus.Airborne or AircraftStatus.MarshalStack or AircraftStatus.BingoFuel);
+            if (idx < 0)
+                idx = _aircraft.FindIndex(a => a.Loadout == SortieLoadout.Cap && a.Status is AircraftStatus.Airborne or AircraftStatus.MarshalStack or AircraftStatus.BingoFuel);
+        }
+        if (idx < 0) return new CarrierCommandResult(false, "No hay caza en vuelo disponible para interceptar.");
+
+        var ac = _aircraft[idx];
+        _interceptAircraftId = ac.Id;
+        _interceptThreatId = threat.Id;
+        EmitAudio(CarrierAudioEvent.CapDispatch);
+
+        Vec2 fighterPos = Vec2.FromHeadingDeg(ac.BearingDeg) * Math.Max(ac.DistanceNm, 0.0);
+        if (fighterPos.DistanceTo(threat.PositionNm) <= 10.0)
+        {
+            ResolveCapKill(ac, fighterPos, threat);
+            return new CarrierCommandResult(true, $"¡INTERCEPCIÓN AAM! {ac.Callsign} derribó {threat.Designator}.");
+        }
+
+        string msg = $"CAP {ac.Callsign} vectorizado a interceptar {threat.Designator} ({threat.PositionNm.Length:0} MN).";
+        AddLog(msg);
+        return new CarrierCommandResult(true, msg);
+    }
+
+    private static bool IsInterceptCapable(AircraftRole role) => role is
+        AircraftRole.FighterCap or AircraftRole.FighterTwin or AircraftRole.NavalMultirole or
+        AircraftRole.StobarFighter or AircraftRole.StobarLight or AircraftRole.StealthStrike or AircraftRole.StovlStrike;
+
+    private void ResolveCapKill(CarrierAircraft ac, Vec2 fighterPos, ThreatContact threat)
+    {
+        int ti = _threats.FindIndex(t => t.Id == threat.Id);
+        if (ti >= 0 && _threats[ti].Alive)
+        {
+            _threats[ti] = threat with { Alive = false };
+            _threatsDestroyed++;
+            _projectiles.Add(new ActiveProjectile(_nextId++, "AAM", fighterPos, fighterPos, threat.PositionNm, threat.Id, 0.0, 1.4, true));
+            EmitAudio(CarrierAudioEvent.ThreatDestroyed);
+            AddLog($"¡INTERCEPCIÓN AAM! {ac.Callsign} derribó {threat.Designator}.");
+        }
+        if (_interceptThreatId == threat.Id)
+        {
+            _interceptAircraftId = null;
+            _interceptThreatId = null;
+        }
+    }
 
     public void SetPaused(bool paused) => _paused = paused;
     public void SetTimeScale(double scale) => _timeScale = Math.Clamp(scale, 1.0, 8.0);
@@ -437,7 +583,7 @@ public sealed class CarrierSession
         if (idx < 0) return new CarrierCommandResult(false, "No hay aeronave disponible en hangar.");
 
         var ac = _aircraft[idx];
-        _aircraft[idx] = ac with { Status = AircraftStatus.DeckParked, FuelMinutes = CarrierCatalog.GetAircraftType(ac.Role).FuelMinutesMax };
+        _aircraft[idx] = ac with { Status = AircraftStatus.DeckParked, TurnaroundSec = 0.0, FuelMinutes = CarrierCatalog.GetAircraftType(ac.Role).FuelMinutesMax };
         string msg = $"{ac.Callsign} subido a cubierta listo y repostado.";
         AddLog(msg);
         return new CarrierCommandResult(true, msg);
@@ -445,9 +591,23 @@ public sealed class CarrierSession
 
     public CarrierCommandResult StageOnCatapult(int? aircraftId = null, int? catNumber = null)
     {
-        int idx = aircraftId.HasValue
-            ? _aircraft.FindIndex(a => a.Id == aircraftId.Value && a.Status == AircraftStatus.DeckParked)
-            : _aircraft.FindIndex(a => a.Status == AircraftStatus.DeckParked);
+        int idx;
+        if (aircraftId.HasValue)
+        {
+            idx = _aircraft.FindIndex(a => a.Id == aircraftId.Value && a.Status == AircraftStatus.DeckParked);
+            if (idx >= 0 && _aircraft[idx].TurnaroundSec > 0.0)
+                return new CarrierCommandResult(false, $"{_aircraft[idx].Callsign} en servicio/rearme ({_aircraft[idx].TurnaroundSec:0}s).");
+        }
+        else
+        {
+            idx = _aircraft.FindIndex(a => a.Status == AircraftStatus.DeckParked && a.TurnaroundSec <= 0.0);
+            if (idx < 0)
+            {
+                var servicing = _aircraft.FirstOrDefault(a => a.Status == AircraftStatus.DeckParked && a.TurnaroundSec > 0.0);
+                if (servicing != null)
+                    return new CarrierCommandResult(false, $"{servicing.Callsign} en servicio/rearme ({servicing.TurnaroundSec:0}s).");
+            }
+        }
         if (idx < 0) return new CarrierCommandResult(false, "No hay aeronave estacionada en cubierta.");
 
         int cIdx = catNumber.HasValue
@@ -497,7 +657,7 @@ public sealed class CarrierSession
         _lastLaunchCatapult = cIdx + 1;
         _lastLaunchAgeSec = 0.0;
         _launchesCompleted++;
-        if (ac.Role == CarrierCatalog.StrikeRoleFor(_carrierSpec.Id)) _strikeLaunches++;
+        if (ac.Role == CarrierCatalog.StrikeRoleFor(_carrierSpec.Id) || ac.Loadout == SortieLoadout.Strike) _strikeLaunches++;
         if (CurrentCycle?.Type == CycleType.Launch) _onTimeOps++;
         if (EmergencyChance > 0.0 && ac.Role != AircraftRole.Tanker && _emRng.NextDouble() < EmergencyChance)
         {
@@ -588,10 +748,17 @@ public sealed class CarrierSession
         int ti = _threats.FindIndex(t => t.Id == threat.Id);
         if (ti >= 0)
         {
+            string projKind = threat.PositionNm.Length <= 18.0 ? "CIWS" : "SAM";
+            _projectiles.Add(new ActiveProjectile(_nextId++, projKind, Vec2.Zero, Vec2.Zero, threat.PositionNm, threat.Id, 0.0, 1.8, true));
             _threats[ti] = threat with { Alive = false };
             _threatsDestroyed++;
+            if (_interceptThreatId == threat.Id)
+            {
+                _interceptAircraftId = null;
+                _interceptThreatId = null;
+            }
             EmitAudio(CarrierAudioEvent.ThreatDestroyed);
-            string msg = $"¡IMPACTO SAM/CIWS! Amenaza {threat.Designator} destruida.";
+            string msg = $"¡IMPACTO {projKind}! Amenaza {threat.Designator} destruida.";
             AddLog(msg);
             return new CarrierCommandResult(true, msg);
         }
@@ -637,6 +804,24 @@ public sealed class CarrierSession
         if (IsNightHour(_clockHours) != _weather.Night) _weather = _weather with { Night = !_weather.Night };
         _aswCooldownSec = Math.Max(0.0, _aswCooldownSec - dt);
         _lastLaunchAgeSec = Math.Min(999.0, _lastLaunchAgeSec + dt);
+        _lastWireAgeSec = Math.Min(999.0, _lastWireAgeSec + dt);
+
+        // Avanzar proyectiles visuales (SAM / CIWS / AAM)
+        for (int i = _projectiles.Count - 1; i >= 0; i--)
+        {
+            var pr = _projectiles[i];
+            double age = pr.AgeSec + dt;
+            double frac = pr.DurationSec > 0.0 ? Math.Clamp(age / pr.DurationSec, 0.0, 1.0) : 1.0;
+            Vec2 pos = pr.StartNm + ((pr.TargetNm - pr.StartNm) * frac);
+            if (age >= pr.DurationSec + 0.65)
+            {
+                _projectiles.RemoveAt(i);
+            }
+            else
+            {
+                _projectiles[i] = pr with { AgeSec = age, PosNm = pos, Alive = age < pr.DurationSec };
+            }
+        }
 
         // Giro y velocidad del portaaviones
         double hdgDelta = Vec2.AngleDeltaDeg(_shipHeadingDeg, _targetShipHeadingDeg);
@@ -671,7 +856,15 @@ public sealed class CarrierSession
             if (ac.Status == AircraftStatus.ArrestedRollout)
             {
                 double t = ac.DeckTimerSec - dt;
-                _aircraft[i] = t <= 0 ? ac with { Status = AircraftStatus.DeckParked, DeckTimerSec = 0.0 } : ac with { DeckTimerSec = t };
+                _aircraft[i] = t <= 0
+                    ? ac with { Status = AircraftStatus.DeckParked, DeckTimerSec = 0.0, TurnaroundSec = 12.0 }
+                    : ac with { DeckTimerSec = t };
+                continue;
+            }
+
+            if (ac.Status == AircraftStatus.DeckParked && ac.TurnaroundSec > 0.0)
+            {
+                _aircraft[i] = ac with { TurnaroundSec = Math.Max(0.0, ac.TurnaroundSec - dt) };
                 continue;
             }
 
@@ -683,10 +876,12 @@ public sealed class CarrierSession
                 {
                     _aircraft[i] = ac with { Status = AircraftStatus.Lost, FuelMinutes = 0.0 };
                     _aircraftLost++;
+                    if (_interceptAircraftId == ac.Id) { _interceptAircraftId = null; _interceptThreatId = null; }
                     AddLog($"¡MAYDAY! {ac.Callsign} se quedó sin combustible.");
                     continue;
                 }
                 double nextBrg = Vec2.NormalizeDeg(ac.BearingDeg + (dt * 4.0));
+                double nextDist = ac.DistanceNm;
                 double emT = ac.EmergencyTimerSec;
                 if (ac.Emergency == EmergencyKind.EngineFire)
                 {
@@ -695,11 +890,44 @@ public sealed class CarrierSession
                     {
                         _aircraft[i] = ac with { Status = AircraftStatus.Lost, EmergencyTimerSec = 0.0 };
                         _aircraftLost++;
+                        if (_interceptAircraftId == ac.Id) { _interceptAircraftId = null; _interceptThreatId = null; }
                         AddLog($"¡{ac.Callsign} se perdió por fuego de motor! Eyección.");
                         continue;
                     }
                 }
-                _aircraft[i] = ac with { FuelMinutes = fuel, Status = status, BearingDeg = nextBrg, EmergencyTimerSec = emT };
+
+                // Vector de intercepción CAP si esta aeronave fue asignada
+                if (_interceptAircraftId == ac.Id && _interceptThreatId.HasValue)
+                {
+                    var threat = _threats.FirstOrDefault(t => t.Id == _interceptThreatId.Value && t.Alive);
+                    if (threat == null)
+                    {
+                        _interceptAircraftId = null;
+                        _interceptThreatId = null;
+                    }
+                    else
+                    {
+                        Vec2 fighterPos = Vec2.FromHeadingDeg(ac.BearingDeg) * Math.Max(ac.DistanceNm, 0.0);
+                        Vec2 toThreat = threat.PositionNm - fighterPos;
+                        double distToThreat = toThreat.Length;
+                        double speedMult = ac.Loadout == SortieLoadout.Cap ? 2.0 : 1.0;
+                        double stepNm = (Math.Max(spec.CruiseSpeedKnots, 520.0) * speedMult / 3600.0) * dt;
+                        if (distToThreat <= 10.0 || distToThreat - stepNm <= 10.0)
+                        {
+                            Vec2 closePos = distToThreat <= 10.0 ? fighterPos : fighterPos + (toThreat * (stepNm / distToThreat));
+                            nextDist = closePos.Length;
+                            nextBrg = Vec2.NormalizeDeg(Math.Atan2(closePos.X, -closePos.Y) * (180.0 / Math.PI));
+                            _aircraft[i] = ac with { FuelMinutes = fuel, Status = status, BearingDeg = nextBrg, DistanceNm = nextDist, EmergencyTimerSec = emT };
+                            ResolveCapKill(_aircraft[i], closePos, threat);
+                            continue;
+                        }
+                        Vec2 moved = fighterPos + (toThreat * (stepNm / distToThreat));
+                        nextDist = moved.Length;
+                        nextBrg = Vec2.NormalizeDeg(Math.Atan2(moved.X, -moved.Y) * (180.0 / Math.PI));
+                    }
+                }
+
+                _aircraft[i] = ac with { FuelMinutes = fuel, Status = status, BearingDeg = nextBrg, DistanceNm = nextDist, EmergencyTimerSec = emT };
             }
             else if (ac.Status == AircraftStatus.FinalApproach)
             {
@@ -707,8 +935,17 @@ public sealed class CarrierSession
                 double alt = Math.Max(0.0, (dist / 2.4) * 680.0);
                 double f = DifficultyNoise * (CaseMismatch ? 1.6 : 1.0) * (_weather.Night ? 1.2 : 1.0) * (_weather.VisibilityNm < 2.0 ? 1.3 : 1.0)
                     * (ac.Emergency == EmergencyKind.HydraulicFailure ? 1.6 : ac.Emergency == EmergencyKind.Damaged ? 1.3 : 1.0);
-                double gsErr = ac.GlideslopeError + (Math.Sin(_elapsedSeconds * 2.0 + ac.Id) * 0.05 * dt * f) - (_deckPitchDeg * 0.01 * dt * f);
-                double luErr = ac.LineupError + (CrosswindKnots * 0.008 * dt * f) + (_deckRollDeg * 0.007 * dt * f);
+                double blend = Math.Min(1.0, dt * 1.15);
+                double dGs = ac.LsoPitchCorrection * blend;
+                double dLu = ac.LsoLineupCorrection * blend;
+                double nextPitch = ac.LsoPitchCorrection - dGs;
+                double nextLineup = ac.LsoLineupCorrection - dLu;
+                if (Math.Abs(nextPitch) < 0.002) nextPitch = 0.0;
+                if (Math.Abs(nextLineup) < 0.002) nextLineup = 0.0;
+                double nextCallSec = Math.Max(0.0, ac.LsoCallActiveSec - dt);
+
+                double gsErr = ac.GlideslopeError + dGs + (Math.Sin(_elapsedSeconds * 2.0 + ac.Id) * 0.05 * dt * f) - (_deckPitchDeg * 0.01 * dt * f);
+                double luErr = ac.LineupError + dLu + (CrosswindKnots * 0.008 * dt * f) + (_deckRollDeg * 0.007 * dt * f);
 
                 if (dist <= 0.0)
                 {
@@ -716,10 +953,22 @@ public sealed class CarrierSession
                 }
                 else
                 {
-                    _lastLsoCall = Math.Abs(gsErr) > 0.35
-                        ? (gsErr > 0 ? $"{ac.Callsign}: ALTO — reduce." : $"{ac.Callsign}: ¡POWER! Bajo.")
-                        : $"{ac.Callsign}: OK en senda ({dist:0.2} MN)";
-                    _aircraft[i] = ac with { DistanceNm = dist, AltitudeFeet = alt, GlideslopeError = Math.Clamp(gsErr, -1.0, 1.0), LineupError = Math.Clamp(luErr, -1.0, 1.0) };
+                    if (nextCallSec <= 0.0)
+                    {
+                        _lastLsoCall = Math.Abs(gsErr) > 0.35
+                            ? (gsErr > 0 ? $"{ac.Callsign}: ALTO — reduce." : $"{ac.Callsign}: ¡POWER! Bajo.")
+                            : $"{ac.Callsign}: OK en senda ({dist:0.2} MN)";
+                    }
+                    _aircraft[i] = ac with
+                    {
+                        DistanceNm = dist,
+                        AltitudeFeet = alt,
+                        GlideslopeError = Math.Clamp(gsErr, -1.0, 1.0),
+                        LineupError = Math.Clamp(luErr, -1.0, 1.0),
+                        LsoPitchCorrection = nextPitch,
+                        LsoLineupCorrection = nextLineup,
+                        LsoCallActiveSec = nextCallSec
+                    };
                 }
             }
         }
@@ -779,6 +1028,8 @@ public sealed class CarrierSession
 
         if (grade == LsoGrade.Ok3Wire) _perfect3Wires++;
         _recoveriesCompleted++;
+        _lastWireCaught = wire;
+        _lastWireAgeSec = 0.0;
         EmitAudio(CarrierAudioEvent.ArrestorTrap);
         _lastLsoCall = $"{ac.Callsign}: {(grade == LsoGrade.Ok3Wire ? "OK 3-WIRE!" : $"{grade} · Cable #{wire}")}";
         AddLog(_lastLsoCall);
@@ -790,6 +1041,9 @@ public sealed class CarrierSession
             AltitudeFeet = 0.0,
             LastGrade = grade,
             CaughtWire = wire,
+            LsoPitchCorrection = 0.0,
+            LsoLineupCorrection = 0.0,
+            LsoCallActiveSec = 0.0,
             Emergency = EmergencyKind.None,
             EmergencyTimerSec = 0.0,
             FuelMinutes = CarrierCatalog.GetAircraftType(ac.Role).FuelMinutesMax
@@ -830,18 +1084,32 @@ public sealed class CarrierSession
             {
                 _threats[i] = t with { Alive = false };
                 _shipHits++;
+                _hullIntegrityPercent = Math.Max(0.0, _hullIntegrityPercent - 25.0);
+                if (_interceptThreatId == t.Id)
+                {
+                    _interceptAircraftId = null;
+                    _interceptThreatId = null;
+                }
+                int dmgCat = _catapults.FindIndex(c => c.Available);
+                if (dmgCat < 0 && _catapults.Count > 0) dmgCat = 0;
+                if (dmgCat >= 0)
+                {
+                    var dc = _catapults[dmgCat];
+                    _catapults[dmgCat] = dc with { Available = false, ReloadRemainingSec = Math.Max(dc.ReloadRemainingSec, 25.0) };
+                    AddLog($"¡Catapulta C{dc.Number} inoperativa por daño ({_catapults[dmgCat].ReloadRemainingSec:0}s)!");
+                }
                 if (isSub)
                 {
                     _speedFactor = Math.Max(0.5, _speedFactor - 0.15);
                     _targetShipSpeedKnots = Math.Min(_targetShipSpeedKnots, _carrierSpec.MaxSpeedKnots * _speedFactor);
                     EmitAudio(CarrierAudioEvent.CombatAlert);
-                    AddLog($"¡Torpedo impacta el casco ({t.Designator})! Avería: velocidad máxima {(_carrierSpec.MaxSpeedKnots * _speedFactor):0} kt.");
+                    AddLog($"¡Torpedo impacta el casco ({t.Designator})! Casco {_hullIntegrityPercent:0}% · Vel máx {(_carrierSpec.MaxSpeedKnots * _speedFactor):0} kt.");
                 }
                 else
                 {
                     _deckFireActive = true;
                     EmitAudio(CarrierAudioEvent.DeckFireAlarm);
-                    AddLog($"¡Impacto enemigo en perímetro ({t.Designator})! Incendio en cubierta.");
+                    AddLog($"¡Impacto enemigo en perímetro ({t.Designator})! Casco {_hullIntegrityPercent:0}% · Incendio en cubierta.");
                 }
             }
         }
@@ -957,7 +1225,8 @@ public sealed class CarrierSession
             _catapults.ToArray(), _aircraft.ToArray(), _threats.ToArray(),
             _log.ToArray(), audioCopy, _lastLsoCall, BuildObjectiveStatus(),
             new CarrierExtras(_difficulty, _weather, _clockHours, RequiredCase, CurrentCycle, NextCycle, _deckRollDeg, _shipHits, _subKills, _refuels, _onTimeOps, LsoAverage, _lsoLog.ToArray(),
-                _lastLaunchCatapult, _lastLaunchAgeSec, JammingActive, _strikeLaunches, _sarSorties, _aswCooldownSec, _schedule.ToArray(), GetRecommendedAction()));
+                _lastLaunchCatapult, _lastLaunchAgeSec, JammingActive, _strikeLaunches, _sarSorties, _aswCooldownSec, _schedule.ToArray(), GetRecommendedAction(),
+                _lastWireCaught, _lastWireAgeSec, _projectiles.ToArray(), _hullIntegrityPercent, _interceptAircraftId, _interceptThreatId));
     }
 
     public CarrierSummary GetSummary()

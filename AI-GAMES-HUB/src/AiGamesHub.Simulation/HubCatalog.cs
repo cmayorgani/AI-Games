@@ -82,7 +82,16 @@ public static class HubCatalog
             "carrier-ops-icon.svg", "CarrierOps-Linux.x86_64", "CarrierOps-Windows.exe", "CarrierOps", "carrier_ops_settings.cfg"),
         new HubGameEntry("dune-2000", "DUNE-2000", "Dune 2000 — Guerra por la Especia", "1.0.0", GameCategory.Simulacion,
             "RTS clásico: Atreides/Harkonnen/Ordos, 20 mapas grandes, losas, energía, Carryalls, gusano Shai-Hulud y campaña.",
-            "dune-2000-icon.svg", "Dune2000-Linux.x86_64", "Dune2000-Windows.exe", "Dune2000", "dune_2000_settings.cfg")
+            "dune-2000-icon.svg", "Dune2000-Linux.x86_64", "Dune2000-Windows.exe", "Dune2000", "dune_2000_settings.cfg"),
+        new HubGameEntry("rail-dispatch", "RAIL-DISPATCH", "Rail Control — Despacho Ferroviario", "1.0.0", GameCategory.Simulacion,
+            "8 redes regionales + Infinito, trenes articulados, puentes/túneles, agujas, señales ABS y mejoras.",
+            "rail-dispatch-icon.svg", "RailDispatch-Linux.x86_64", "RailDispatch-Windows.exe", "RailDispatch", "rail_dispatch_settings.json"),
+        new HubGameEntry("scorched-tanks", "SCORCHED-TANKS", "Scorched Tanks — Artillería Balística", "1.0.0", GameCategory.Arcade,
+            "Terreno destructible píxel a píxel, 8 biomas, 12 armas/utilidades, viento, tienda, IA y Hotseat 2-4P.",
+            "scorched-tanks-icon.svg", "ScorchedTanks-Linux.x86_64", "ScorchedTanks-Windows.exe", "ScorchedTanks", "scorched_tanks_settings.json"),
+        new HubGameEntry("flight-sim", "FLIGHT-SIM", "Skyline Flight — Simulador de Vuelo 3D", "1.0.0", GameCategory.Simulacion,
+            "Simulador 3D 6-DOF: 4 aviones, 6 regiones, PFD/HUD/ND/ILS/PAPI/AP, Escuela (6 lecciones) y 5 desafíos.",
+            "flight-sim-icon.svg", "FlightSim-Linux.x86_64", "FlightSim-Windows.exe", "FlightSim", "flight_sim_settings.json")
     };
 
     public static string CategoryLabel(GameCategory cat) => cat switch

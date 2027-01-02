@@ -139,6 +139,7 @@ public partial class Main : Control
         _gameRoot.AddChild(body);
 
         _map = new WorldMapCanvas { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
+        _map.SetReducedMotion(_settings.ReducedMotion);
         _map.AirportClicked += icao =>
         {
             _panel.SelectAirportFromMap(icao);
@@ -181,7 +182,7 @@ public partial class Main : Control
 
         string state = snap.Paused ? "PAUSA" : $"{snap.TimeScale:0}x";
         _pauseBtn.Text = snap.Paused ? "Reanudar" : "Pausa";
-        _brandLbl.Text = $"{snap.AirlineName} ({snap.AirlineCode}) · D{snap.ElapsedDays:0} [{state}]";
+        _brandLbl.Text = $"{snap.AirlineName} ({snap.AirlineCode}) · {snap.CurrentDay:00}/{snap.CurrentMonth:00}/{snap.CurrentYear} · OTP {snap.OnTimeRatePercent:0.0}% [{state}]";
         _brandLbl.AddThemeColorOverride("font_color", _palette.Accent);
 
         _cashChip.Text = $"Caja: ${snap.CashUsd / 1_000_000.0:0.0}M";

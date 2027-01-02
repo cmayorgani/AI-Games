@@ -1,0 +1,16 @@
+build/linux/
+build/windows/
+build/installers/
+.godot/
+bin/
+obj/
+TestResults/
+.vs/
+*.user
+*.suo
+*.exe
+*.x86_64
+*.pck
+*.dll
+*.so
+*.dylib

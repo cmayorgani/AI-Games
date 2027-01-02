@@ -5,12 +5,12 @@ namespace AirlineTycoon.Simulation.Tests;
 public sealed class AirlineSimulationTests
 {
     [Fact]
-    public void Catalog_HasFiftyAirportsFourteenModelsAndSixScenarios()
+    public void Catalog_HasFiftyAirportsFourteenModelsAndNineScenarios()
     {
         Assert.Equal(50, WorldCatalog.Airports.Count);
         Assert.Equal(50, WorldCatalog.Airports.Select(a => a.Icao).Distinct().Count());
         Assert.Equal(14, WorldCatalog.AircraftModels.Count);
-        Assert.Equal(6, WorldCatalog.Scenarios.Count);
+        Assert.Equal(9, WorldCatalog.Scenarios.Count);
 
         // Incluye los 13 aeropuertos de ATC
         foreach (string icao in new[] { "MNMG", "MMMX", "KJFK", "KSAN", "SKBO", "SBGR", "LEMD", "EGKK", "EHAM", "OMDB", "FAOR", "RJTT", "YSSY" })
@@ -412,5 +412,224 @@ public sealed class AirlineSimulationTests
         var oilStep = oil.GetNextRecommendedStep();
         Assert.Equal("fuel_hedge", oilStep.Id);
         Assert.Equal("finanzas", oilStep.TargetTab);
+    }
+
+    [Fact]
+    public void AirportSlots_TrackUsageAndBuyBonusSlots()
+    {
+        var s = new AirlineSession(startHubIcao: "MNMG", mode: AirlineGameMode.Sandbox);
+        var initial = s.GetAirportSlots("MNMG");
+        Assert.Equal(0, initial.Used);
+        Assert.Equal(16, initial.Total);
+
+        Assert.True(s.OpenRoute("MNMG", "MMMX").Accepted);
+        var afterRoute = s.GetAirportSlots("MNMG");
+        Assert.Equal(1, afterRoute.Used);
+
+        // KJFK already includes rival routes
+        var jfkSlots = s.GetAirportSlots("KJFK");
+        Assert.True(jfkSlots.Used >= 2);
+
+        long cashBefore = s.CashUsd;
+        Assert.True(s.BuyAirportSlots("MNMG").Accepted);
+        Assert.Equal(cashBefore - AirlineSession.SlotBundleCostUsd, s.CashUsd);
+        Assert.Equal(20, s.GetAirportSlots("MNMG").Total);
+    }
+
+    [Fact]
+    public void CabinConfig_AdjustsRevenueBetweenProfiles()
+    {
+        var std = new AirlineSession(startHubIcao: "KJFK", seed: 300);
+        var hd = new AirlineSession(startHubIcao: "KJFK", seed: 300);
+        var cargo = new AirlineSession(startHubIcao: "KJFK", seed: 300);
+
+        std.OpenRoute("KJFK", "LEMD");
+        hd.OpenRoute("KJFK", "LEMD");
+        cargo.OpenRoute("KJFK", "LEMD");
+
+        Assert.True(hd.SetAircraftCabin(hd.Fleet[0].Id, CabinConfig.HighDensity).Accepted);
+        Assert.True(cargo.SetAircraftCabin(cargo.Fleet[0].Id, CabinConfig.CargoFocus).Accepted);
+
+        std.AssignAircraftToRoute(std.Fleet[0].Id, std.Routes[0].Id);
+        hd.AssignAircraftToRoute(hd.Fleet[0].Id, hd.Routes[0].Id);
+        cargo.AssignAircraftToRoute(cargo.Fleet[0].Id, cargo.Routes[0].Id);
+
+        std.AdvanceDays(3.0);
+        hd.AdvanceDays(3.0);
+        cargo.AdvanceDays(3.0);
+
+        Assert.Equal(CabinConfig.HighDensity, hd.Fleet[0].Cabin);
+        Assert.Equal(CabinConfig.CargoFocus, cargo.Fleet[0].Cabin);
+        Assert.NotEqual(std.Routes[0].DailyRevenueUsd, hd.Routes[0].DailyRevenueUsd);
+        Assert.NotEqual(std.Routes[0].DailyRevenueUsd, cargo.Routes[0].DailyRevenueUsd);
+    }
+
+    [Fact]
+    public void ServiceLevel_AffectsCostsAndReputationDrift()
+    {
+        var basic = new AirlineSession(startHubIcao: "MMMX", model: BusinessModel.FullService, seed: 310);
+        var prem = new AirlineSession(startHubIcao: "MMMX", model: BusinessModel.FullService, seed: 310);
+
+        Assert.True(basic.SetServiceLevel(ServiceLevel.Basico).Accepted);
+        Assert.True(prem.SetServiceLevel(ServiceLevel.Premium).Accepted);
+
+        basic.OpenRoute("MMMX", "KJFK");
+        prem.OpenRoute("MMMX", "KJFK");
+        basic.AssignAircraftToRoute(basic.Fleet[0].Id, basic.Routes[0].Id);
+        prem.AssignAircraftToRoute(prem.Fleet[0].Id, prem.Routes[0].Id);
+
+        basic.AdvanceDays(10.0);
+        prem.AdvanceDays(10.0);
+
+        Assert.True(prem.Reputation > basic.Reputation);
+        Assert.True(prem.Routes[0].DailyCostUsd > basic.Routes[0].DailyCostUsd);
+    }
+
+    [Fact]
+    public void RealCalendarAndSeasonality_DeriveDateAndMultiplier()
+    {
+        var s = new AirlineSession(startHubIcao: "MMMX", seed: 12);
+        Assert.Equal(2026, s.CurrentYear);
+        Assert.Equal(1, s.CurrentMonth);
+        Assert.Equal(1, s.CurrentDay);
+
+        s.AdvanceDays(190.0); // Early July 2026
+        Assert.Equal(2026, s.CurrentYear);
+        Assert.Equal(7, s.CurrentMonth);
+        Assert.Contains("Verano N", s.CurrentSeasonName);
+
+        var jfk = WorldCatalog.FindAirport("KJFK")!;
+        var lhr = WorldCatalog.FindAirport("EGLL")!;
+        var gru = WorldCatalog.FindAirport("SBGR")!;
+        var eze = WorldCatalog.FindAirport("SAEZ")!;
+
+        Assert.True(AirlineSession.GetSeasonalityMultiplier(jfk, lhr, 7) > AirlineSession.GetSeasonalityMultiplier(jfk, lhr, 1));
+        Assert.True(AirlineSession.GetSeasonalityMultiplier(gru, eze, 1) > AirlineSession.GetSeasonalityMultiplier(gru, eze, 7));
+        Assert.True(AirlineSession.GetSeasonalityMultiplier(jfk, lhr, 12) > 1.15);
+    }
+
+    [Fact]
+    public void TechnicalIncidents_LowerOnTimeRateWhenConditionLow()
+    {
+        var s = new AirlineSession(startHubIcao: "MMMX", mode: AirlineGameMode.Sandbox, seed: 91);
+        s.OpenRoute("MMMX", "KJFK");
+        s.AssignAircraftToRoute(s.Fleet[0].Id, s.Routes[0].Id);
+        // Save/load to force low aircraft condition (< 60%) cleanly
+        string json = s.ExportSaveJson();
+        var node = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        node["Fleet"]![0]!["ConditionPercent"] = 35.0;
+        var worn = AirlineSession.LoadFromSaveJson(node.ToJsonString());
+
+        double otpBefore = worn.OnTimeRatePercent;
+        worn.AdvanceDays(12.0);
+        Assert.True(worn.OnTimeRatePercent < otpBefore);
+    }
+
+    [Fact]
+    public void AutoMaintenance_AutomaticallyChecksAircraftBelowThreshold()
+    {
+        var s = new AirlineSession(startHubIcao: "MMMX", mode: AirlineGameMode.Sandbox, seed: 42);
+        s.OpenRoute("MMMX", "KJFK");
+        s.AssignAircraftToRoute(s.Fleet[0].Id, s.Routes[0].Id);
+        string json = s.ExportSaveJson();
+        var node = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        node["Fleet"]![0]!["ConditionPercent"] = 70.0; // Below 75% threshold
+        var loaded = AirlineSession.LoadFromSaveJson(node.ToJsonString());
+
+        Assert.True(loaded.SetAutoMaintenance(true).Accepted);
+        loaded.AdvanceDays(1.0);
+        Assert.True(loaded.Fleet[0].ConditionPercent >= 95.0);
+    }
+
+    [Fact]
+    public void RouteCompetitionAndCodeshareAlliance_EliminatePenaltyAndBoostShare()
+    {
+        var s = new AirlineSession(startHubIcao: "KJFK", mode: AirlineGameMode.Sandbox, seed: 500);
+        // GlobalAir Group (GL) already operates KJFK-EGLL
+        Assert.True(s.OpenRoute("KJFK", "EGLL").Accepted);
+        int rid = s.Routes[0].Id;
+
+        var before = s.GetRouteCompetition(rid);
+        Assert.True(before.RivalCount >= 1);
+        Assert.True(before.AvgRivalFareUsd > 0);
+        Assert.True(before.PlayerSharePercent < 100.0);
+
+        Assert.True(s.SignCodeshareAlliance("GL").Accepted);
+        Assert.Equal("GL", s.AlliedRivalCode);
+        var after = s.GetRouteCompetition(rid);
+        Assert.True(after.PlayerSharePercent > before.PlayerSharePercent);
+        Assert.Equal(100.0, after.PlayerSharePercent);
+
+        Assert.True(s.CancelAlliance().Accepted);
+        Assert.Null(s.AlliedRivalCode);
+    }
+
+    [Fact]
+    public void HubConnectivityBonus_ScalesUpToMax24Percent()
+    {
+        var s = new AirlineSession(startHubIcao: "MMMX", mode: AirlineGameMode.Sandbox, seed: 600);
+        Assert.Equal(0.0, s.GetHubConnectivityBonus("MMMX", "KJFK"), 6);
+
+        string[] dests = { "KJFK", "KLAX", "KMIA", "MPTO", "SKBO", "SPJC", "LEMD", "KATL" };
+        foreach (var d in dests)
+            Assert.True(s.OpenRoute("MMMX", d).Accepted);
+
+        Assert.Equal(0.24, s.GetHubConnectivityBonus("MMMX", "KJFK"), 6);
+    }
+
+    [Fact]
+    public void OptimizeRoutePricing_AndOptimizeAllRoutesPricing_AdjustFares()
+    {
+        var s = new AirlineSession(startHubIcao: "KJFK", model: BusinessModel.LowCost, seed: 700);
+        s.OpenRoute("KJFK", "EGLL", economyPrice: 2000, businessPrice: 6000, cargoRate: 9999);
+        s.OpenRoute("KJFK", "LEMD", economyPrice: 50, businessPrice: 120, cargoRate: 25);
+
+        int r1 = s.Routes[0].Id;
+        Assert.True(s.OptimizeRoutePricing(r1).Accepted);
+        Assert.True(s.Routes[0].EconomyPriceUsd < 2000);
+        Assert.True(s.Routes[0].BusinessPriceUsd < 6000);
+
+        Assert.True(s.OptimizeAllRoutesPricing().Accepted);
+        Assert.True(s.Routes[1].EconomyPriceUsd > 150);
+    }
+
+    [Fact]
+    public void Scenarios_NewEntriesExistAndSaveJsonRoundtripsNewFields()
+    {
+        Assert.Equal("OMDB", WorldCatalog.Scenarios[6].StartHubIcao);
+        Assert.Equal("RJTT", WorldCatalog.Scenarios[7].StartHubIcao);
+        Assert.Equal("KJFK", WorldCatalog.Scenarios[8].StartHubIcao);
+        Assert.Equal(600_000_000, WorldCatalog.Scenarios[8].TargetValuationUsd);
+
+        var s = new AirlineSession(startHubIcao: "OMDB", scenario: WorldCatalog.Scenarios[6], seed: 812);
+        s.BuyAirportSlots("OMDB");
+        s.SetServiceLevel(ServiceLevel.Premium);
+        s.SetAutoMaintenance(true);
+        s.SetAircraftCabin(s.Fleet[0].Id, CabinConfig.Premium);
+        s.SignCodeshareAlliance("EU");
+        s.AdvanceDays(2.0);
+
+        string json = s.ExportSaveJson();
+        var loaded = AirlineSession.LoadFromSaveJson(json);
+
+        Assert.Equal(ServiceLevel.Premium, loaded.ServiceLevel);
+        Assert.True(loaded.AutoMaintenanceEnabled);
+        Assert.Equal("EU", loaded.AlliedRivalCode);
+        Assert.Equal(CabinConfig.Premium, loaded.Fleet[0].Cabin);
+        Assert.Equal(4, loaded.PurchasedSlots["OMDB"]);
+        Assert.Equal(s.OnTimeRatePercent, loaded.OnTimeRatePercent, 4);
+
+        // Ensure old save files missing all new fields load cleanly
+        var legacy = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        legacy.Remove("PurchasedSlots");
+        legacy.Remove("ServiceLevel");
+        legacy.Remove("AutoMaintenanceEnabled");
+        legacy.Remove("OnTimeRatePercent");
+        legacy.Remove("AlliedRivalCode");
+        var legacyLoaded = AirlineSession.LoadFromSaveJson(legacy.ToJsonString());
+        Assert.Equal(ServiceLevel.Estandar, legacyLoaded.ServiceLevel);
+        Assert.False(legacyLoaded.AutoMaintenanceEnabled);
+        Assert.Null(legacyLoaded.AlliedRivalCode);
+        Assert.Equal(96.0, legacyLoaded.OnTimeRatePercent, 4);
     }
 }

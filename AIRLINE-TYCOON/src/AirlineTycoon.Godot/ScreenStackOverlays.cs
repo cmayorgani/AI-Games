@@ -229,8 +229,9 @@ public sealed partial class ScreenStackOverlays : Control
             modeRow.AddThemeConstantOverride("v_separation", 6);
             var modeOpt = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new GodotVec2(200, 0) };
             modeOpt.AddItem("Startup Global (Carrera)", 0);
-            modeOpt.AddItem("Escenarios / Desafíos (6)", 1);
+            modeOpt.AddItem("Escenarios / Desafíos (9)", 1);
             modeOpt.AddItem("Sandbox ($900M)", 2);
+            modeOpt.ClipText = true;
             modeOpt.Selected = (int)curMode;
 
             var modelOpt = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new GodotVec2(200, 0) };
@@ -402,9 +403,12 @@ public sealed partial class ScreenStackOverlays : Control
             "GESTIÓN Y GRÁFICAS:\n" +
             "• Siguiente paso recomendado: la tarjeta asesora te indica la prioridad actual y te lleva directo a la pestaña.\n" +
             "• Vista previa de ruta en el mapa: al elegir origen y destino verás el arco punteado con semáforo de rentabilidad, flota libre y botón '+ Abrir Ruta'.\n" +
-            "• Rutas: calcula distancia Haversine real, compara rentabilidad en barras, ajusta tarifas ±10% y asigna aviones.\n" +
-            "• Flota: siluetas vectoriales por categoría (Regional, Pasillo Único, Doble Pasillo, Carguero), barras de alcance/capacidad/eficiencia y mantenimiento.\n" +
-            "• Finanzas: gráficas de evolución de caja, ingresos vs gastos, donut de gastos diarios y medidor Jet-A1 con cobertura (hedging).\n\n" +
+            "• Rutas y Competencia: optimizador de tarifa 1-clic ('Optimizar tarifa' / 'Optimizar todas'), tarifa rival y cuota de mercado, bonificación de conectividad Hub (hasta +24%), y estacionalidad real según calendario 2026.\n" +
+            "• Flota, Cabinas y Puntualidad: siluetas vectoriales, configuración de cabina por avión (Estándar / Alta Densidad / Premium / Enfoque Carga), nivel de servicio global (Básico / Estándar / Premium), auto-mantenimiento automático (<75%) y tasa de puntualidad.\n" +
+            "• Alertas en mapa: '!' rojo en aeropuertos cerrados, '!' ámbar junto a aviones con condición <65% y '$' rojo en rutas con pérdidas.\n" +
+            "• Finanzas: gráficas de caja, ingresos vs gastos, donut diario, proyección P&L mensual, Jet-A1 con cobertura y préstamos.\n" +
+            "• Hubs y Alianzas: compra +4 slots ($12M) por aeropuerto, abre hubs ($28M), afronta 13 eventos globales y firma alianzas de códigos compartidos con rivales IA ($8M + $25K/d).\n" +
+            "• 9 Escenarios disponibles incluyendo Medio Oriente (OMDB), Asia-Pacífico (RJTT) y Emperador Global (KJFK, $600M).\n\n" +
             "ACCESIBILIDAD Y ATAJOS:\n" +
             "• 3 paletas: Ejecutivo Nocturno, Carta Diurna (clara) y Alto Contraste (Baja Visión).\n" +
             "• Zoom global de interfaz 100%–200%: botones A- / Zoom / A+ o Ctrl + + / - / 0.\n" +

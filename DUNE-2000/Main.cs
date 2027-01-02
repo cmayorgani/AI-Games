@@ -16,6 +16,7 @@ public sealed partial class Main : Control
     private Label _titleLabel = null!;
     private Label _statusBanner = null!;
     private Label _clockLabel = null!;
+    private Button _speedBtn = null!;
     private Button _zoomBtn = null!;
     private Button _pauseBtn = null!;
     private Button _helpBtn = null!;
@@ -74,6 +75,9 @@ public sealed partial class Main : Control
 
         _clockLabel = new Label { Text = "00:00", VerticalAlignment = VerticalAlignment.Center };
         topRow.AddChild(_clockLabel);
+
+        _speedBtn = MakeTopButton($"Vel {_settings.GameSpeed:0.00}×", CycleGameSpeed);
+        topRow.AddChild(_speedBtn);
 
         var zOutBtn = MakeTopButton("A-", () => StepUiScale(-25));
         _zoomBtn = MakeTopButton($"Zoom {_settings.UiScalePercent}%", CycleUiScale);
@@ -168,6 +172,26 @@ public sealed partial class Main : Control
         _canvas.Palette = p;
         _sidebar.ApplyPalette(p);
         _overlays.ApplyPalette(p);
+    }
+
+    private void CycleGameSpeed()
+    {
+        double next = _settings.GameSpeed switch
+        {
+            < 0.9 => 1.0,
+            < 1.2 => 1.35,
+            _ => 0.75
+        };
+        _settings.GameSpeed = UserSettings.NormalizeGameSpeed(next);
+        _speedBtn.Text = $"Vel {_settings.GameSpeed:0.00}×";
+        _settings.Save();
+        string label = _settings.GameSpeed switch
+        {
+            < 0.9 => "Lenta",
+            < 1.2 => "Normal",
+            _ => "Rápida"
+        };
+        SetStatus($"Velocidad de juego: {label} ({_settings.GameSpeed:0.00}×)");
     }
 
     private void StepUiScale(int deltaPct) => ApplyUiScale(_settings.UiScalePercent + deltaPct, save: true);
@@ -399,7 +423,13 @@ public sealed partial class Main : Control
             return;
         }
 
-        _session.Update(delta);
+        double scaled = delta * _settings.GameSpeed;
+        while (scaled > 1e-6)
+        {
+            double step = Math.Min(DuneSession.FixedMaxDt, scaled);
+            _session.Update(step);
+            scaled -= step;
+        }
 
         int mins = (int)(_session.ElapsedSeconds / 60.0);
         int secs = (int)(_session.ElapsedSeconds % 60.0);

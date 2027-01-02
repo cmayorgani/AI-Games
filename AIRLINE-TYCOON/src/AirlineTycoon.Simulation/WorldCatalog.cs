@@ -108,7 +108,16 @@ public static class WorldCatalog
             "Poseer ≥ 3 cargueros y beneficio diario ≥ $260,000.", "VHHH", 160_000_000, 320_000_000, 260_000, 4, 3, 160, 1.0),
         new ScenarioSpec("lowcost", "6. Revolución Low-Cost",
             "Domina Europa desde Gatwick con rutas de alta ocupación y bajos costos.",
-            "Abrir ≥ 7 rutas y valoración ≥ $280M.", "EGKK", 120_000_000, 280_000_000, 220_000, 7, 0, 150, 0.95)
+            "Abrir ≥ 7 rutas y valoración ≥ $280M.", "EGKK", 120_000_000, 280_000_000, 220_000, 7, 0, 150, 0.95),
+        new ScenarioSpec("megahub_me", "7. Megahub de Medio Oriente",
+            "Convierte a Dubái en el gran puente intercontinental entre Europa, Asia y África.",
+            "Operar ≥ 6 rutas y valoración ≥ $380M.", "OMDB", 150_000_000, 380_000_000, 280_000, 6, 0, 165, 0.95),
+        new ScenarioSpec("asia_boom", "8. Auge Turístico Asia-Pacífico",
+            "Aprovecha el crecimiento turístico regional operando desde Tokio Haneda.",
+            "Lograr beneficio diario ≥ $320,000, ≥ 6 rutas y valoración ≥ $400M.", "RJTT", 175_000_000, 400_000_000, 320_000, 6, 0, 170, 1.0),
+        new ScenarioSpec("emperador_global", "9. Emperador Global",
+            "Construye el mayor imperio aéreo del planeta partiendo desde Nueva York.",
+            "Valoración ≥ $600M, ≥ 8 rutas y beneficio diario ≥ $450,000.", "KJFK", 220_000_000, 600_000_000, 450_000, 8, 0, 220, 1.05)
     };
 
     public static WorldAirport? FindAirport(string? icao) =>
@@ -121,10 +130,13 @@ public static class WorldCatalog
     public static (string Label, int Level) GetScenarioDifficulty(ScenarioSpec sc) => sc.Id switch
     {
         "rescate" => ("Extrema", 4),
+        "emperador_global" => ("Extrema", 4),
         "petroleo" => ("Difícil", 3),
         "atlantico" => ("Difícil", 3),
+        "asia_boom" => ("Difícil", 3),
         "carga" => ("Media", 2),
         "lowcost" => ("Media", 2),
+        "megahub_me" => ("Media", 2),
         _ => ("Fácil", 1)
     };
 

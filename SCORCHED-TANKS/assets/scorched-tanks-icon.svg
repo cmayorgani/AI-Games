@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="52%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#9A3412"/>
+    </linearGradient>
+    <linearGradient id="hill1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#92400E"/>
+      <stop offset="100%" stop-color="#451A03"/>
+    </linearGradient>
+    <linearGradient id="hill2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#57534E"/>
+      <stop offset="100%" stop-color="#1C1917"/>
+    </linearGradient>
+    <radialGradient id="boom" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="40%" stop-color="#F97316"/>
+      <stop offset="75%" stop-color="#DC2626" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#7F1D1D" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hull" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#60A5FA"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="44" fill="url(#sky)" stroke="#F97316" stroke-width="5"/>
+  <!-- Stars -->
+  <circle cx="48" cy="48" r="2.2" fill="#E2E8F0" opacity="0.8"/>
+  <circle cx="96" cy="36" r="1.8" fill="#E2E8F0" opacity="0.65"/>
+  <circle cx="164" cy="42" r="2.4" fill="#FDE68A" opacity="0.75"/>
+  <circle cx="212" cy="64" r="1.8" fill="#E2E8F0" opacity="0.7"/>
+  <!-- Distant terrain with crater -->
+  <path d="M8 148 Q56 126 102 152 Q128 166 156 144 Q190 120 202 138 Q216 154 248 134 L248 248 L8 248 Z" fill="url(#hill2)"/>
+  <!-- Foreground terrain with scorched crater -->
+  <path d="M8 168 L52 162 L96 164 L134 182 Q168 198 198 176 L248 166 L248 248 L8 248 Z" fill="url(#hill1)"/>
+  <!-- Explosion burst at right impact -->
+  <circle cx="196" cy="148" r="46" fill="url(#boom)"/>
+  <polygon points="196,106 206,132 232,126 212,146 226,170 198,158 178,176 184,150 162,138 188,134" fill="#FEF08A" opacity="0.92"/>
+  <circle cx="196" cy="148" r="12" fill="#FFFFFF" opacity="0.9"/>
+  <!-- Parabolic shell arc -->
+  <path d="M84 146 Q128 30 194 136" fill="none" stroke="#FDE047" stroke-width="4" stroke-dasharray="10 8" stroke-linecap="round"/>
+  <!-- Glowing projectile near peak-right -->
+  <circle cx="158" cy="88" r="7" fill="#FEF08A" stroke="#F97316" stroke-width="2.5"/>
+  <!-- Artillery Tank on left hill -->
+  <g transform="translate(32, 134)">
+    <!-- Barrel -->
+    <line x1="34" y1="18" x2="62" y2="-4" stroke="#CBD5E1" stroke-width="8" stroke-linecap="round"/>
+    <line x1="34" y1="18" x2="62" y2="-4" stroke="#3B82F6" stroke-width="4" stroke-linecap="round"/>
+    <!-- Muzzle flash -->
+    <circle cx="64" cy="-6" r="5" fill="#FEF08A"/>
+    <!-- Turret dome -->
+    <path d="M18 22 Q18 6 34 6 Q50 6 50 22 Z" fill="#93C5FD" stroke="#0F172A" stroke-width="2.5"/>
+    <!-- Hull -->
+    <rect x="6" y="18" width="56" height="14" rx="5" fill="url(#hull)" stroke="#0F172A" stroke-width="2.5"/>
+    <!-- Treads -->
+    <rect x="2" y="28" width="64" height="13" rx="6.5" fill="#1E293B" stroke="#0F172A" stroke-width="2.5"/>
+    <circle cx="13" cy="34.5" r="3.5" fill="#94A3B8"/>
+    <circle cx="27" cy="34.5" r="3.5" fill="#94A3B8"/>
+    <circle cx="41" cy="34.5" r="3.5" fill="#94A3B8"/>
+    <circle cx="55" cy="34.5" r="3.5" fill="#94A3B8"/>
+  </g>
+  <!-- Title pill -->
+  <rect x="34" y="206" width="188" height="28" rx="14" fill="#0F172A" stroke="#F97316" stroke-width="2"/>
+  <text x="128" y="226" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="bold" letter-spacing="1.6" fill="#FEF08A">SCORCHED TANKS</text>
+</svg>

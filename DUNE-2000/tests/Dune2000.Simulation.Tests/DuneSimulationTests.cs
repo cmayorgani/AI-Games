@@ -458,15 +458,15 @@ public sealed class DuneSimulationTests
     public void Engineer_CapturesEnemyBuilding()
     {
         var session = CreateCleanSession();
-        var enemyBarracks = session.Buildings.First(b => b.Team == TeamId.Enemy && b.Type == BuildingType.Barracks);
-        var eng = session.SpawnUnit(TeamId.Player, UnitType.Engineer, enemyBarracks.Center + new SimVec2(1.2, 0));
+        var enemyWindTrap = session.Buildings.First(b => b.Team == TeamId.Enemy && b.Type == BuildingType.WindTrap);
+        var eng = session.SpawnUnit(TeamId.Player, UnitType.Engineer, enemyWindTrap.Center + new SimVec2(1.2, 0));
         eng.Order = UnitOrder.Capture;
-        eng.TargetBuildingId = enemyBarracks.Id;
-        eng.TargetPos = enemyBarracks.Center;
+        eng.TargetBuildingId = enemyWindTrap.Id;
+        eng.TargetPos = enemyWindTrap.Center;
 
         TickSeconds(session, 2.0);
-        Assert.True(enemyBarracks.IsAlive);
-        Assert.Equal(TeamId.Player, enemyBarracks.Team);
+        Assert.True(enemyWindTrap.IsAlive);
+        Assert.Equal(TeamId.Player, enemyWindTrap.Team);
         Assert.False(eng.IsAlive);
     }
 
@@ -686,5 +686,72 @@ public sealed class DuneSimulationTests
 
         TickSeconds(session, 12.0);
         Assert.True(tank.Position.DistanceTo(dest) < 1.2, $"Expected tank to replan around new building to {dest}, got {tank.Position}");
+    }
+
+    [Fact]
+    public void StartingSolarisAboveSiloCapacity_IsNotWipedWhenHarvesterUnloads()
+    {
+        var session = CreateCleanSession();
+        // Default skirmish starts with 3000 Solaris while initial SiloCapacity is 1500
+        Assert.True(session.PlayerFaction.Solaris > session.PlayerFaction.SiloCapacity);
+        double startingSolaris = session.PlayerFaction.Solaris;
+
+        var harv = session.Units.First(u => u.Team == TeamId.Player && u.Type == UnitType.Harvester);
+        var refB = session.Buildings.First(b => b.Team == TeamId.Player && b.Type == BuildingType.Refinery);
+        harv.Position = new SimVec2(refB.Center.X, refB.TileY + refB.Height + 0.5);
+        harv.Cargo = 200;
+        harv.HarvesterState = HarvesterState.Unloading;
+
+        TickSeconds(session, 2.0);
+
+        Assert.Equal(startingSolaris, session.PlayerFaction.Solaris, 1);
+        Assert.True(session.PlayerFaction.SpiceOverflowLost > 0);
+    }
+
+    [Fact]
+    public void EnemyAi_RespectsPreparationGracePeriod_DoesNotAttackEarly()
+    {
+        var comandante = CreateCleanSession(ai: true, difficulty: Difficulty.Comandante);
+        TickSeconds(comandante, 120.0);
+        Assert.DoesNotContain(comandante.Units, u => u.Team == TeamId.Enemy && u.Order == UnitOrder.AttackMove);
+
+        var iniciado = CreateCleanSession(ai: true, difficulty: Difficulty.Iniciado);
+        TickSeconds(iniciado, 180.0);
+        Assert.DoesNotContain(iniciado.Units, u => u.Team == TeamId.Enemy && u.Order == UnitOrder.AttackMove);
+    }
+
+    [Fact]
+    public void EnemyAi_LaunchesFirstWaveAfterGracePeriod()
+    {
+        var session = CreateCleanSession(ai: true, difficulty: Difficulty.Comandante);
+        TickSeconds(session, 175.0);
+
+        Assert.True(
+            session.Units.Any(u => u.Team == TeamId.Enemy && u.Order == UnitOrder.AttackMove) ||
+            session.Units.Count(u => u.Team == TeamId.Enemy && u.Type != UnitType.Harvester) >= 4,
+            "After the 155s grace period on Comandante, the AI should have built forces and launched a wave.");
+    }
+
+    [Fact]
+    public void MultipleProductionFactories_AccelerateUnitTrainingLikeOriginalDune2000()
+    {
+        var single = CreateCleanSession();
+        var px1 = single.CurrentMap.PlayerSpawnX;
+        var py1 = single.CurrentMap.PlayerSpawnY;
+        ForcePlace(single, TeamId.Player, BuildingType.Barracks, px1 - 3, py1);
+        Assert.True(single.QueueUnit(TeamId.Player, UnitType.LightInfantry).Success);
+        single.Update(0.05);
+        double singleProgress = single.PlayerFaction.InfantryQueue[0].Progress;
+
+        var dual = CreateCleanSession();
+        var px2 = dual.CurrentMap.PlayerSpawnX;
+        var py2 = dual.CurrentMap.PlayerSpawnY;
+        ForcePlace(dual, TeamId.Player, BuildingType.Barracks, px2 - 3, py2);
+        ForcePlace(dual, TeamId.Player, BuildingType.Barracks, px2 - 3, py2 + 3);
+        Assert.True(dual.QueueUnit(TeamId.Player, UnitType.LightInfantry).Success);
+        dual.Update(0.05);
+        double dualProgress = dual.PlayerFaction.InfantryQueue[0].Progress;
+
+        Assert.Equal(singleProgress * 1.5, dualProgress, 4);
     }
 }

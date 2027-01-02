@@ -99,7 +99,7 @@ public static class CampaignCatalog
             "arrakeen_basin",
             HouseId.Harkonnen,
             Difficulty.Iniciado,
-            1500, 900, 1500,
+            2200, 1100, 1500,
             StartWithBaseBuilt: false,
             ExtraEnemyUnits: 0,
             WormCount: 1),
@@ -111,9 +111,9 @@ public static class CampaignCatalog
             "twin_dunes",
             HouseId.Ordos,
             Difficulty.Iniciado,
-            1650, 1200, 0,
+            2600, 1800, 0,
             StartWithBaseBuilt: true,
-            ExtraEnemyUnits: 2,
+            ExtraEnemyUnits: 1,
             WormCount: 2),
         new(
             2,
@@ -123,9 +123,9 @@ public static class CampaignCatalog
             "sietch_tabr",
             HouseId.Harkonnen,
             Difficulty.Comandante,
-            1800, 1400, 0,
+            2800, 2200, 0,
             StartWithBaseBuilt: true,
-            ExtraEnemyUnits: 3,
+            ExtraEnemyUnits: 2,
             WormCount: 1),
         new(
             3,
@@ -135,9 +135,9 @@ public static class CampaignCatalog
             "emperor_crater",
             HouseId.Ordos,
             Difficulty.Comandante,
-            2000, 1600, 0,
+            3000, 2500, 0,
             StartWithBaseBuilt: true,
-            ExtraEnemyUnits: 4,
+            ExtraEnemyUnits: 3,
             WormCount: 2),
         new(
             4,
@@ -147,9 +147,9 @@ public static class CampaignCatalog
             "shield_wall",
             HouseId.Harkonnen,
             Difficulty.Emperador,
-            2200, 2000, 0,
+            3200, 3000, 0,
             StartWithBaseBuilt: true,
-            ExtraEnemyUnits: 5,
+            ExtraEnemyUnits: 4,
             WormCount: 2),
         new(
             5,
@@ -159,9 +159,9 @@ public static class CampaignCatalog
             "imperial_basin",
             HouseId.Harkonnen,
             Difficulty.Emperador,
-            2400, 2400, 0,
+            3500, 3400, 0,
             StartWithBaseBuilt: true,
-            ExtraEnemyUnits: 6,
+            ExtraEnemyUnits: 5,
             WormCount: 2)
     };
 

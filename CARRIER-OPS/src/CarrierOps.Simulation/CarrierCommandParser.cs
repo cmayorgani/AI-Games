@@ -6,7 +6,8 @@ public static class CarrierCommandParser
 {
     public const string AllCommandsHelp =
         "R <0..360> · V <nudos> · ALVIENTO · SUBIR [id] · CAT [id] [cat] · LANZAR [cat] · " +
-        "RECUPERAR [id] · WAVEOFF · CISTERNA · DEFENSA · ASW · BOMBEROS · " +
+        "RECUPERAR [id] · WAVEOFF · POWER · REDUCIR · IZQ · DER · CARGA [id] <CAP|ATAQUE|RECON> · " +
+        "CISTERNA · DEFENSA · INTERCEPTAR [id] · ASW · BOMBEROS · " +
         "CASO <I|II|III> · CLIMA <visMN> <techoFt> <mar0-9> · HORA <0..24> · " +
         "DIFICULTAD <CADETE|AVIADOR|ALMIRANTE> · EMERGENCIA [id] <HIDR|FUEGO|FUEL|DANO> · " +
         "VELSIM <1..8> · PAUSA · HORARIO · LSO · ESTADO · AYUDA";
@@ -97,6 +98,81 @@ public static class CarrierCommandParser
                 case "ABORTAR":
                     {
                         var r = session.WaveOffFinal();
+                        if (!r.Accepted) return r;
+                        done.Add(r.Message);
+                        break;
+                    }
+
+                case "POWER":
+                case "SUBIR_SENDA":
+                    {
+                        var r = session.IssueLsoCall(LsoCallKind.Power);
+                        if (!r.Accepted) return r;
+                        done.Add(r.Message);
+                        break;
+                    }
+
+                case "REDUCIR":
+                case "BAJAR_SENDA":
+                case "EASY":
+                    {
+                        var r = session.IssueLsoCall(LsoCallKind.Easy);
+                        if (!r.Accepted) return r;
+                        done.Add(r.Message);
+                        break;
+                    }
+
+                case "IZQ":
+                case "LEFT":
+                    {
+                        var r = session.IssueLsoCall(LsoCallKind.ComeLeft);
+                        if (!r.Accepted) return r;
+                        done.Add(r.Message);
+                        break;
+                    }
+
+                case "DER":
+                case "RIGHT":
+                    {
+                        var r = session.IssueLsoCall(LsoCallKind.ComeRight);
+                        if (!r.Accepted) return r;
+                        done.Add(r.Message);
+                        break;
+                    }
+
+                case "INTERCEPTAR":
+                case "INTERCEPT":
+                case "CAP":
+                    {
+                        int? aid = TryReadOptionalInt(tokens, ref i) ?? selectedAircraftId;
+                        var r = session.DispatchCapIntercept(aid);
+                        if (!r.Accepted) return r;
+                        done.Add(r.Message);
+                        break;
+                    }
+
+                case "CARGA":
+                case "LOADOUT":
+                    {
+                        int? aid = TryReadOptionalInt(tokens, ref i) ?? selectedAircraftId;
+                        if (!aid.HasValue)
+                        {
+                            var first = session.Aircraft.FirstOrDefault(a => a.Status != AircraftStatus.Lost);
+                            aid = first?.Id;
+                        }
+                        if (!aid.HasValue || i >= tokens.Length)
+                            return new CarrierCommandResult(false, "Uso: CARGA [id] <CAP|ATAQUE|RECON>");
+                        string lv = tokens[i++].ToUpperInvariant();
+                        SortieLoadout? loadout = lv switch
+                        {
+                            "CAP" or "AIRE" or "DEF" => SortieLoadout.Cap,
+                            "ATAQUE" or "STRIKE" or "ATQ" => SortieLoadout.Strike,
+                            "RECON" or "RCN" or "ISR" => SortieLoadout.Recon,
+                            _ => null
+                        };
+                        if (loadout == null)
+                            return new CarrierCommandResult(false, "Uso: CARGA [id] <CAP|ATAQUE|RECON>");
+                        var r = session.SetAircraftLoadout(aid.Value, loadout.Value);
                         if (!r.Accepted) return r;
                         done.Add(r.Message);
                         break;

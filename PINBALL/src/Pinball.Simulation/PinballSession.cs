@@ -542,6 +542,28 @@ public sealed class PinballSession
                 Emit(PinballEventKind.KickbackFired, "¡KICKBACK!");
             }
 
+            // Salvaguarda anti-atasco (sin interferir con el cradle intencional en flipper levantado)
+            bool cradledOnLeft = LeftFlipper.IsPressed && !IsTilted &&
+                ball.Position.DistanceTo(LeftFlipper.Pivot) <= LeftFlipper.Length + ball.Radius + 16.0 &&
+                ball.Position.Y <= LeftFlipper.Pivot.Y + 12.0;
+            bool cradledOnRight = RightFlipper.IsPressed && !IsTilted &&
+                ball.Position.DistanceTo(RightFlipper.Pivot) <= RightFlipper.Length + ball.Radius + 16.0 &&
+                ball.Position.Y <= RightFlipper.Pivot.Y + 12.0;
+            if (!ball.InShooterLane && !cradledOnLeft && !cradledOnRight && ball.Velocity.Length < 14.0)
+            {
+                ball.SleepTimer += dt;
+                if (ball.SleepTimer >= 1.25)
+                {
+                    ball.SleepTimer = 0.0;
+                    double dirX = ball.Position.X < 276.0 ? 1.0 : -1.0;
+                    ball.Velocity = new Vec2(dirX * 95.0, ball.Position.Y > 700.0 ? 60.0 : -125.0);
+                }
+            }
+            else
+            {
+                ball.SleepTimer = 0.0;
+            }
+
             // Registrar estela visual cada 4 pasos (60 Hz)
             ball.TrailAccumulator++;
             if (ball.TrailAccumulator >= 4)

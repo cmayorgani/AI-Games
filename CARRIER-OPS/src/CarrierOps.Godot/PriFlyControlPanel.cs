@@ -14,7 +14,9 @@ public partial class PriFlyControlPanel : PanelContainer
     private Label _weatherLabel = null!;
     private Label _opsLabel = null!;
     private Label _lsoLabel = null!;
+    private VBoxContainer _lsoControlsBox = null!;
     private OptionButton _aircraftOpt = null!;
+    private HBoxContainer _loadoutRow = null!;
     private VBoxContainer _cardsBox = null!;
     private Button _pauseBtn = null!;
     private Button _speedBtn = null!;
@@ -24,11 +26,15 @@ public partial class PriFlyControlPanel : PanelContainer
     private Label _logLabel = null!;
 
     private readonly Dictionary<string, Button> _tacticalBtns = new();
+    private readonly Dictionary<SortieLoadout, Button> _loadoutBtns = new();
     private readonly Dictionary<int, Button> _cardBtns = new();
     private readonly List<string> _history = new();
     private readonly List<int> _aircraftIds = new();
     private int _selectedAircraftId = -1;
     private int _histIdx = -1;
+    private bool _lsoViewActive;
+
+    public void SetLsoViewActive(bool active) => _lsoViewActive = active;
 
     public event Action<string>? CommandSubmitted;
     public event Action<int>? AircraftSelected;
@@ -73,6 +79,7 @@ public partial class PriFlyControlPanel : PanelContainer
             ("WAVEOFF", "WAVE OFF", "WAVEOFF", "Aborta aterrizaje en curso"),
             ("CISTERNA", "Cisterna", "CISTERNA", "Reabastece con MQ-25 en vuelo"),
             ("DEFENSA", "SAM/CIWS", "DEFENSA", "Intercepta amenaza aérea o misil antibuque"),
+            ("INTERCEPTAR", "CAP Intercept", "INTERCEPTAR", "Envía caza CAP a interceptar amenaza aérea"),
             ("ASW", "ASW Sub", "ASW", "Ataca submarino con torpedo desde MH-60R"),
             ("BOMBEROS", "BOMBEROS", "BOMBEROS", "Extingue incendio en cubierta"),
             ("CASOI", "Caso I", "CASO I", "Procedimiento diurno visual"),
@@ -87,6 +94,31 @@ public partial class PriFlyControlPanel : PanelContainer
             _tacticalBtns[key] = b;
         }
         vbox.AddChild(btns);
+
+        // Panel interactivo LSO ("La Bola") visible en vista LSO o en aproximación final
+        _lsoControlsBox = new VBoxContainer { Visible = false, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _lsoControlsBox.AddThemeConstantOverride("separation", 3);
+        _lsoControlsBox.AddChild(MakeWrapLabel("LLAMADAS LSO EN VIVO (↑/↓/←/→/Espacio)", 10));
+        var lsoRow = new HFlowContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        lsoRow.AddThemeConstantOverride("h_separation", 4);
+        lsoRow.AddThemeConstantOverride("v_separation", 3);
+        foreach (var (lbl, cmd, tip) in new[]
+        {
+            ("¡POWER! (↑)", "POWER", "Ordena subir potencia / senda"),
+            ("REDUCIR (↓)", "REDUCIR", "Ordena reducir potencia / bajar senda"),
+            ("IZQ (←)", "IZQ", "Corrige alineación a babor"),
+            ("DER (→)", "DER", "Corrige alineación a estribor"),
+            ("WAVE OFF (Espacio)", "WAVEOFF", "Aborta el aterrizaje en curso")
+        })
+        {
+            string c = cmd;
+            var lb = new Button { Text = lbl, FocusMode = FocusModeEnum.None, TooltipText = tip };
+            lb.AddThemeFontSizeOverride("font_size", 10);
+            lb.Pressed += () => CommandSubmitted?.Invoke(c);
+            lsoRow.AddChild(lb);
+        }
+        _lsoControlsBox.AddChild(lsoRow);
+        vbox.AddChild(_lsoControlsBox);
 
         var simRow = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         simRow.AddThemeConstantOverride("separation", 4);
@@ -117,6 +149,30 @@ public partial class PriFlyControlPanel : PanelContainer
         };
         selRow.AddChild(_aircraftOpt);
         vbox.AddChild(selRow);
+
+        // Selector compacto de carga / misión (CAP / Ataque / Recon)
+        _loadoutRow = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _loadoutRow.AddThemeConstantOverride("separation", 4);
+        _loadoutRow.AddChild(new Label { Text = "Carga:" });
+        foreach (var (lo, lbl, arg) in new[]
+        {
+            (SortieLoadout.Cap, "CAP", "CAP"),
+            (SortieLoadout.Strike, "Ataque", "ATAQUE"),
+            (SortieLoadout.Recon, "Recon", "RECON")
+        })
+        {
+            string loArg = arg;
+            var lb = new Button { Text = lbl, SizeFlagsHorizontal = SizeFlags.ExpandFill, FocusMode = FocusModeEnum.None };
+            lb.AddThemeFontSizeOverride("font_size", 10);
+            lb.Pressed += () =>
+            {
+                string cmd = _selectedAircraftId > 0 ? $"CARGA {_selectedAircraftId} {loArg}" : $"CARGA {loArg}";
+                CommandSubmitted?.Invoke(cmd);
+            };
+            _loadoutRow.AddChild(lb);
+            _loadoutBtns[lo] = lb;
+        }
+        vbox.AddChild(_loadoutRow);
 
         var cardsScroll = new ScrollContainer
         {
@@ -234,6 +290,8 @@ public partial class PriFlyControlPanel : PanelContainer
         }
 
         UpdateTacticalHighlights(snap);
+        bool hasFinal = snap.Aircraft.Any(a => a.Status == AircraftStatus.FinalApproach);
+        _lsoControlsBox.Visible = _lsoViewActive || hasFinal;
 
         int hangar = snap.Aircraft.Count(a => a.Status == AircraftStatus.Hangar);
         int deck = snap.Aircraft.Count(a => a.Status is AircraftStatus.DeckParked or AircraftStatus.OnCatapult or AircraftStatus.ArrestedRollout);
@@ -269,6 +327,7 @@ public partial class PriFlyControlPanel : PanelContainer
             bool isCritical =
                 (key == "BOMBEROS" && snap.DeckFireActive) ||
                 (key == "DEFENSA" && hasAirThreat) ||
+                (key == "INTERCEPTAR" && hasAirThreat) ||
                 (key == "ASW" && hasSub) ||
                 (key == "WAVEOFF" && hasFinal && snap.RecoveryDeckBlocked);
 
@@ -376,6 +435,15 @@ public partial class PriFlyControlPanel : PanelContainer
             }
         }
 
+        // Actualizar resaltado de botones de carga para aeronave seleccionada
+        var selAc = active.FirstOrDefault(a => a.Id == _selectedAircraftId);
+        foreach (var (lo, lb) in _loadoutBtns)
+        {
+            bool activeLo = selAc != null && selAc.Loadout == lo;
+            lb.AddThemeStyleboxOverride("normal", GameTheme.MakeBox(activeLo ? _palette.Accent.Darkened(0.55f) : _palette.SurfaceAlt, activeLo ? _palette.Accent : _palette.Border, activeLo ? 2 : 1, 3, 4));
+            lb.AddThemeColorOverride("font_color", activeLo ? Colors.White : _palette.Text);
+        }
+
         // Actualizar bordes y colores de las tarjetas según estado y selección
         foreach (var ac in active)
         {
@@ -383,6 +451,7 @@ public partial class PriFlyControlPanel : PanelContainer
             bool selected = ac.Id == _selectedAircraftId;
             Color badgeCol = ac.Emergency != EmergencyKind.None || ac.Status == AircraftStatus.BingoFuel ? _palette.Danger
                 : ac.Status == AircraftStatus.FinalApproach ? _palette.Warn
+                : ac.TurnaroundSec > 0.0 ? new Color("#E879F9")
                 : ac.Status is AircraftStatus.OnCatapult or AircraftStatus.Airborne or AircraftStatus.MarshalStack ? _palette.Safe
                 : _palette.Border;
             Color bgCol = selected ? _palette.SurfaceAlt.Lightened(0.18f) : _palette.Bg;
@@ -401,11 +470,14 @@ public partial class PriFlyControlPanel : PanelContainer
     private static string FormatCardText(CarrierAircraft ac)
     {
         string code = CarrierCatalog.GetAircraftType(ac.Role).Code;
-        string st = CarrierSession.StatusLabelEs(ac.Status, ac.Emergency);
+        string loTag = CarrierSession.LoadoutShortTag(ac.Loadout);
+        string st = ac.TurnaroundSec > 0.0 && ac.Status == AircraftStatus.DeckParked
+            ? $"SERV {ac.TurnaroundSec:0}s"
+            : CarrierSession.StatusLabelEs(ac.Status, ac.Emergency);
         string extra = ac.Status is AircraftStatus.Airborne or AircraftStatus.MarshalStack or AircraftStatus.FinalApproach or AircraftStatus.BingoFuel
             ? $" · {ac.FuelMinutes:0}m"
             : ac.Status == AircraftStatus.OnCatapult && ac.CatapultNumber.HasValue ? $" · CAT {ac.CatapultNumber}" : "";
-        return $"{ac.Callsign} ({code}) — [{st}]{extra}";
+        return $"{ac.Callsign} ({code}·{loTag}) — [{st}]{extra}";
     }
 
     private static string FormatHour(double h)

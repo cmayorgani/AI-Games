@@ -8,6 +8,11 @@ public sealed class AirlineSession
     public const double BaseFuelPricePerTonUsd = 820.0;
     public const long HubOpeningCostUsd = 28_000_000;
     public const long LoanInterestAnnualRate = 8;
+    public const long SlotBundleCostUsd = 12_000_000;
+    public const int SlotBundleSize = 4;
+    public const double AutoMaintenanceThresholdPercent = 75.0;
+    public const long CodeshareUpfrontFeeUsd = 8_000_000;
+    public const long CodeshareDailyFeeUsd = 25_000;
 
     private readonly Random _rng;
     private int _seed;
@@ -45,6 +50,11 @@ public sealed class AirlineSession
     private readonly List<string> _log = new();
     private readonly List<AirlineAudioEvent> _audioEvents = new();
     private readonly List<DailyHistoryEntry> _history = new();
+    private readonly Dictionary<string, int> _purchasedSlots = new(StringComparer.OrdinalIgnoreCase);
+    private ServiceLevel _serviceLevel = ServiceLevel.Estandar;
+    private bool _autoMaintenanceEnabled;
+    private double _onTimeRatePercent = 96.0;
+    private string? _alliedRivalCode;
     private ExpenseBreakdown _lastExpenses = new(0, 0, 0, 0, 0);
     private const int MaxHistoryDays = 180;
 
@@ -103,6 +113,62 @@ public sealed class AirlineSession
     public IReadOnlyList<AirlineRoute> Routes => _routes;
     public IReadOnlyList<RivalAirline> Rivals => _rivals;
     public IReadOnlyList<WorldEvent> Events => _events;
+    public ServiceLevel ServiceLevel => _serviceLevel;
+    public bool AutoMaintenanceEnabled => _autoMaintenanceEnabled;
+    public double OnTimeRatePercent => _onTimeRatePercent;
+    public string? AlliedRivalCode => _alliedRivalCode;
+    public IReadOnlyDictionary<string, int> PurchasedSlots => _purchasedSlots;
+
+    public DateTime CurrentDate => new DateTime(2026, 1, 1).AddDays((int)Math.Floor(_elapsedDays));
+    public int CurrentYear => CurrentDate.Year;
+    public int CurrentMonth => CurrentDate.Month;
+    public int CurrentDay => CurrentDate.Day;
+    public string CurrentSeasonName => GetSeasonName(CurrentMonth);
+
+    public static string GetSeasonName(int month) => month switch
+    {
+        12 => "Fiestas Decembrinas / Verano S",
+        1 or 2 => "Invierno N / Verano S",
+        3 or 4 or 5 => "Primavera N / Otoño S",
+        6 or 7 or 8 => "Verano N / Invierno S",
+        _ => "Otoño N / Primavera S"
+    };
+
+    public static double GetSeasonalityMultiplier(WorldAirport o, WorldAirport d, int month)
+    {
+        static double ForAirport(WorldAirport apt, int m)
+        {
+            if (m == 12) return 1.22; // Pico festivo global de diciembre
+            if (apt.LatDeg >= 0)
+            {
+                if (m is >= 6 and <= 8) return 1.16; // Verano boreal
+                if (m is 1 or 2) return 0.88; // Invierno boreal bajo
+                return 1.00;
+            }
+            else
+            {
+                if (m is 1 or 2) return 1.15; // Verano austral
+                if (m is >= 6 and <= 8) return 0.90; // Invierno austral bajo
+                return 1.00;
+            }
+        }
+        return (ForAirport(o, month) + ForAirport(d, month)) * 0.5;
+    }
+
+    public static string CabinLabel(CabinConfig cabin) => cabin switch
+    {
+        CabinConfig.HighDensity => "Alta Densidad",
+        CabinConfig.Premium => "Premium",
+        CabinConfig.CargoFocus => "Enfoque Carga",
+        _ => "Estándar"
+    };
+
+    public static string ServiceLevelLabel(ServiceLevel level) => level switch
+    {
+        ServiceLevel.Basico => "Básico",
+        ServiceLevel.Premium => "Premium",
+        _ => "Estándar"
+    };
 
     public double EffectiveFuelPriceUsd
     {
@@ -134,6 +200,197 @@ public sealed class AirlineSession
     public void SetPaused(bool paused) => _paused = paused;
     public void SetTimeScale(double scale) => _timeScale = Math.Clamp(scale, 1.0, 60.0);
     public void SetBusinessModel(BusinessModel model) => _model = model;
+
+    public ActionResult SetServiceLevel(ServiceLevel level)
+    {
+        _serviceLevel = level;
+        string msg = $"Nivel de servicio actualizado a {ServiceLevelLabel(level)}.";
+        AddLog(msg);
+        return new ActionResult(true, msg);
+    }
+
+    public ActionResult SetAutoMaintenance(bool enabled)
+    {
+        _autoMaintenanceEnabled = enabled;
+        string msg = enabled
+            ? $"Auto-mantenimiento activado (umbral {AutoMaintenanceThresholdPercent:0}%)."
+            : "Auto-mantenimiento desactivado.";
+        AddLog(msg);
+        return new ActionResult(true, msg);
+    }
+
+    public ActionResult SetAircraftCabin(int aircraftId, CabinConfig cabin)
+    {
+        int idx = _fleet.FindIndex(f => f.Id == aircraftId);
+        if (idx < 0) return new ActionResult(false, "Aeronave no encontrada.");
+        var ac = _fleet[idx];
+        _fleet[idx] = ac with { Cabin = cabin };
+        string msg = $"Cabina de {ac.Registration} configurada a {CabinLabel(cabin)}.";
+        AddLog(msg);
+        return new ActionResult(true, msg);
+    }
+
+    public (int Used, int Total) GetAirportSlots(string icao)
+    {
+        var apt = WorldCatalog.FindAirport(icao);
+        if (apt == null) return (0, 0);
+        int ownUsed = _routes.Count(r => string.Equals(r.OriginIcao, apt.Icao, StringComparison.OrdinalIgnoreCase)
+                                      || string.Equals(r.DestIcao, apt.Icao, StringComparison.OrdinalIgnoreCase));
+        int rivalUsed = _rivals.Sum(rv => rv.RoutePairs.Count(pair =>
+        {
+            var parts = pair.Split('-');
+            return parts.Length == 2 && (string.Equals(parts[0], apt.Icao, StringComparison.OrdinalIgnoreCase)
+                                      || string.Equals(parts[1], apt.Icao, StringComparison.OrdinalIgnoreCase));
+        }));
+        int bonus = _purchasedSlots.TryGetValue(apt.Icao, out int b) ? b : 0;
+        return (ownUsed + rivalUsed, apt.TotalSlots + bonus);
+    }
+
+    public ActionResult BuyAirportSlots(string icao)
+    {
+        var apt = WorldCatalog.FindAirport(icao);
+        if (apt == null) return new ActionResult(false, "Aeropuerto inválido.");
+        if (_cashUsd < SlotBundleCostUsd)
+            return new ActionResult(false, $"Se requieren ${SlotBundleCostUsd:N0} para +{SlotBundleSize} slots en {apt.Iata}.");
+        _cashUsd -= SlotBundleCostUsd;
+        _purchasedSlots[apt.Icao] = (_purchasedSlots.TryGetValue(apt.Icao, out int cur) ? cur : 0) + SlotBundleSize;
+        string msg = $"+{SlotBundleSize} slots comprados en {apt.Iata} ({apt.Icao}) por ${SlotBundleCostUsd:N0}.";
+        AddLog(msg);
+        return new ActionResult(true, msg);
+    }
+
+    public double GetHubConnectivityBonus(string originIcao, string destIcao)
+    {
+        int bestExtra = 0;
+        if (_hubs.Contains(originIcao))
+        {
+            int count = _routes.Count(r => r.OriginIcao == originIcao || r.DestIcao == originIcao);
+            bestExtra = Math.Max(bestExtra, Math.Max(0, count - 1));
+        }
+        if (_hubs.Contains(destIcao))
+        {
+            int count = _routes.Count(r => r.OriginIcao == destIcao || r.DestIcao == destIcao);
+            bestExtra = Math.Max(bestExtra, Math.Max(0, count - 1));
+        }
+        return Math.Min(0.24, bestExtra * 0.04);
+    }
+
+    public (int RivalCount, double AvgRivalFareUsd, double PlayerSharePercent) GetRouteCompetition(int routeId)
+    {
+        var r = _routes.FirstOrDefault(x => x.Id == routeId);
+        if (r == null) return (0, 0, 100.0);
+        string key = PairKey(r.OriginIcao, r.DestIcao);
+        var competing = _rivals.Where(rv => rv.RoutePairs.Contains(key)).ToList();
+        if (competing.Count == 0) return (0, 0, 100.0);
+
+        double refEcon = Math.Max(65.0, 45.0 + (r.DistanceKm * 0.115));
+        double avgRivalFare = competing.Average(rv => Math.Round(refEcon * (1.06 - rv.Aggressiveness * 0.18)));
+        int hostileCount = competing.Count(rv => rv.Code != _alliedRivalCode);
+        if (hostileCount == 0) return (competing.Count, Math.Round(avgRivalFare), 100.0);
+
+        double priceAdvantage = Math.Clamp(avgRivalFare / Math.Max(25.0, r.EconomyPriceUsd), 0.5, 1.6);
+        double repBonus = 0.85 + (_reputation / 250.0);
+        double alliedBoost = competing.Any(rv => rv.Code == _alliedRivalCode) ? 1.15 : 1.0;
+
+        double playerWeight = priceAdvantage * repBonus * alliedBoost;
+        double rivalWeight = hostileCount * 0.95;
+        double share = Math.Clamp((playerWeight / (playerWeight + rivalWeight)) * 100.0, 10.0, 95.0);
+        return (competing.Count, Math.Round(avgRivalFare), Math.Round(share, 1));
+    }
+
+    public ActionResult SignCodeshareAlliance(string rivalCode)
+    {
+        var rival = _rivals.FirstOrDefault(r => string.Equals(r.Code, rivalCode, StringComparison.OrdinalIgnoreCase));
+        if (rival == null) return new ActionResult(false, "Aerolínea rival no encontrada.");
+        if (_alliedRivalCode == rival.Code) return new ActionResult(false, $"Ya tienes alianza con {rival.Name}.");
+        if (_cashUsd < CodeshareUpfrontFeeUsd)
+            return new ActionResult(false, $"Se requieren ${CodeshareUpfrontFeeUsd:N0} para firmar alianza.");
+
+        _cashUsd -= CodeshareUpfrontFeeUsd;
+        _alliedRivalCode = rival.Code;
+        _reputation = Math.Min(100.0, _reputation + 2.0);
+        string msg = $"Alianza de códigos compartidos con {rival.Name} (${CodeshareUpfrontFeeUsd:N0} + ${CodeshareDailyFeeUsd:N0}/día).";
+        AddLog(msg);
+        return new ActionResult(true, msg);
+    }
+
+    public ActionResult CancelAlliance()
+    {
+        if (_alliedRivalCode == null) return new ActionResult(false, "No hay alianza activa.");
+        string prev = _alliedRivalCode;
+        _alliedRivalCode = null;
+        string msg = $"Alianza con {prev} cancelada.";
+        AddLog(msg);
+        return new ActionResult(true, msg);
+    }
+
+    public ActionResult OptimizeRoutePricing(int routeId)
+    {
+        int idx = _routes.FindIndex(r => r.Id == routeId);
+        if (idx < 0) return new ActionResult(false, "Ruta no encontrada.");
+        var r = _routes[idx];
+        var o = WorldCatalog.FindAirport(r.OriginIcao);
+        var d = WorldCatalog.FindAirport(r.DestIcao);
+        if (o == null || d == null) return new ActionResult(false, "Aeropuertos inválidos.");
+
+        double refEcon = Math.Max(65.0, 45.0 + (r.DistanceKm * 0.115));
+        double demandIdx = (o.PaxDemandIndex + d.PaxDemandIndex) * 0.5;
+        double season = GetSeasonalityMultiplier(o, d, CurrentMonth);
+        double hubBonus = 1.0 + GetHubConnectivityBonus(r.OriginIcao, r.DestIcao);
+        var (rivalCount, avgRivalFare, _) = GetRouteCompetition(r.Id);
+
+        double modelFactor = _model switch
+        {
+            BusinessModel.LowCost => 0.88,
+            BusinessModel.FullService => 1.08,
+            _ => 1.00
+        };
+        double serviceFactor = _serviceLevel switch
+        {
+            ServiceLevel.Basico => 0.93,
+            ServiceLevel.Premium => 1.10,
+            _ => 1.00
+        };
+        double demandFactor = Math.Clamp(0.88 + (demandIdx * 0.08), 0.90, 1.16);
+        double optEcon = refEcon * modelFactor * serviceFactor * demandFactor * Math.Clamp(season, 0.90, 1.18) * Math.Clamp(hubBonus, 1.0, 1.12);
+
+        if (rivalCount > 0 && avgRivalFare > 0)
+        {
+            string key = PairKey(r.OriginIcao, r.DestIcao);
+            bool alliedOnly = _rivals.Where(rv => rv.RoutePairs.Contains(key)).All(rv => rv.Code == _alliedRivalCode);
+            if (!alliedOnly)
+                optEcon = (optEcon * 0.65) + (avgRivalFare * 0.96 * 0.35);
+        }
+
+        optEcon = Math.Round(Math.Max(35.0, optEcon));
+        double bizMult = _serviceLevel == ServiceLevel.Premium ? 3.05 : _serviceLevel == ServiceLevel.Basico ? 2.45 : 2.80;
+        double optBiz = Math.Round(Math.Max(95.0, optEcon * bizMult));
+        double cargoDemand = (o.CargoDemandIndex + d.CargoDemandIndex) * 0.5;
+        double refCargo = Math.Max(80.0, r.DistanceKm * 0.45);
+        double optCargo = Math.Round(Math.Max(40.0, refCargo * Math.Clamp(0.85 + cargoDemand * 0.12, 0.90, 1.25)));
+
+        _routes[idx] = r with
+        {
+            EconomyPriceUsd = optEcon,
+            BusinessPriceUsd = optBiz,
+            CargoRatePerTonUsd = optCargo
+        };
+        string msg = $"Tarifa óptima en {o.Iata}–{d.Iata}: Eco ${optEcon:0} · Biz ${optBiz:0} · Carga ${optCargo:0}/t.";
+        AddLog(msg);
+        return new ActionResult(true, msg);
+    }
+
+    public ActionResult OptimizeAllRoutesPricing()
+    {
+        if (_routes.Count == 0) return new ActionResult(false, "No hay rutas abiertas.");
+        foreach (var r in _routes.ToList())
+        {
+            OptimizeRoutePricing(r.Id);
+        }
+        string msg = $"Tarifas optimizadas en {_routes.Count} ruta(s).";
+        AddLog(msg);
+        return new ActionResult(true, msg);
+    }
 
     public ActionResult AcquireAircraft(string modelCode, bool lease)
     {
@@ -212,6 +469,16 @@ public sealed class AirlineSession
         if (_routes.Any(r => (r.OriginIcao == o.Icao && r.DestIcao == d.Icao) || (r.OriginIcao == d.Icao && r.DestIcao == o.Icao)))
         {
             return new ActionResult(false, $"La ruta {o.Icao}–{d.Icao} ya existe.");
+        }
+        var oSlots = GetAirportSlots(o.Icao);
+        if (oSlots.Used >= oSlots.Total)
+        {
+            return new ActionResult(false, $"Sin slots disponibles en {o.Iata} ({oSlots.Used}/{oSlots.Total}). Compra +4 slots.");
+        }
+        var dSlots = GetAirportSlots(d.Icao);
+        if (dSlots.Used >= dSlots.Total)
+        {
+            return new ActionResult(false, $"Sin slots disponibles en {d.Iata} ({dSlots.Used}/{dSlots.Total}). Compra +4 slots.");
         }
 
         double distKm = WorldCatalog.HaversineKm(o, d);
@@ -402,7 +669,29 @@ public sealed class AirlineSession
         long totalCost = 0;
         long expFuel = 0;
         long expOps = 0;
+        int incidentsToday = 0;
         double fuelTonPrice = EffectiveFuelPriceUsd;
+        int currentMonth = CurrentMonth;
+
+        double serviceCostPerPax = _serviceLevel switch
+        {
+            ServiceLevel.Basico => _model == BusinessModel.LowCost ? 2.0 : 4.0,
+            ServiceLevel.Premium => 34.0,
+            _ => 14.0
+        };
+        double serviceBizMult = _serviceLevel switch
+        {
+            ServiceLevel.Basico => 0.70,
+            ServiceLevel.Premium => 1.28,
+            _ => 1.00
+        };
+        double serviceEconMult = (_model, _serviceLevel) switch
+        {
+            (BusinessModel.LowCost, ServiceLevel.Basico) => 1.06,
+            (BusinessModel.FullService, ServiceLevel.Premium) => 1.06,
+            (BusinessModel.FullService, ServiceLevel.Basico) => 0.94,
+            _ => 1.00
+        };
 
         for (int ri = 0; ri < _routes.Count; ri++)
         {
@@ -426,11 +715,27 @@ public sealed class AirlineSession
             }
 
             double evDemand = 1.0;
+            double evCargoMult = 1.0;
             foreach (var e in _events)
             {
                 if (!e.AffectedRegion.HasValue || e.AffectedRegion == o.Region || e.AffectedRegion == d.Region)
+                {
                     evDemand *= e.DemandMultiplier;
+                    if (e.Title.Contains("Carga", StringComparison.OrdinalIgnoreCase)) evCargoMult *= 1.30;
+                }
             }
+
+            double seasonMult = GetSeasonalityMultiplier(o, d, currentMonth);
+            double hubBonus = 1.0 + GetHubConnectivityBonus(r.OriginIcao, r.DestIcao);
+
+            string pairKey = PairKey(r.OriginIcao, r.DestIcao);
+            var competingRivals = _rivals.Where(rv => rv.RoutePairs.Contains(pairKey)).ToList();
+            bool hasHostileRival = competingRivals.Any(rv => rv.Code != _alliedRivalCode);
+            bool hasAlliedBenefit = _alliedRivalCode != null && (
+                competingRivals.Any(rv => rv.Code == _alliedRivalCode) ||
+                _rivals.Any(rv => rv.Code == _alliedRivalCode && (r.OriginIcao == rv.HubIcao || r.DestIcao == rv.HubIcao || _hubs.Contains(rv.HubIcao))));
+            double rivalFactor = hasHostileRival ? 0.86 : 1.0;
+            double allyFeeder = hasAlliedBenefit ? 1.12 : 1.0;
 
             double refEcon = Math.Max(65.0, 45.0 + (r.DistanceKm * 0.115));
             double priceRatio = r.EconomyPriceUsd / refEcon;
@@ -438,8 +743,7 @@ public sealed class AirlineSession
             double modelBonus = _model == BusinessModel.LowCost ? 1.10 : _model == BusinessModel.FullService ? 1.04 : 0.96;
             double mktBonus = _marketingBoostDays > 0 ? 1.14 : 1.0;
             double repFactor = 0.72 + (_reputation / 250.0);
-            double baseDemand = ((o.PaxDemandIndex + d.PaxDemandIndex) * 0.5) * evDemand * modelBonus * mktBonus * repFactor;
-            double rivalFactor = _rivals.Any(rv => rv.RoutePairs.Contains(PairKey(r.OriginIcao, r.DestIcao))) ? 0.86 : 1.0;
+            double baseDemand = ((o.PaxDemandIndex + d.PaxDemandIndex) * 0.5) * evDemand * seasonMult * modelBonus * serviceEconMult * mktBonus * repFactor * hubBonus * allyFeeder;
             double loadFactor = Math.Clamp(elasticity * baseDemand * rivalFactor * 0.72, 0.18, 0.98);
 
             long routeRev = 0;
@@ -452,20 +756,46 @@ public sealed class AirlineSession
                 double bizRatio = (o.BusinessRatio + d.BusinessRatio) * 0.5;
                 if (_model == BusinessModel.LowCost) bizRatio *= 0.4;
 
-                double econPax = spec.PaxCapacity * (1.0 - bizRatio) * loadFactor;
-                double bizPax = spec.PaxCapacity * bizRatio * Math.Clamp(loadFactor * 0.92, 0.1, 0.98);
-                double cargoTons = spec.CargoTons * Math.Clamp((o.CargoDemandIndex + d.CargoDemandIndex) * 0.42 * evDemand, 0.25, 0.98);
+                var (paxMult, bizCfgMult, cargoCfgMult) = ac.Cabin switch
+                {
+                    CabinConfig.HighDensity => (1.15, 0.55, 0.85),
+                    CabinConfig.Premium => (0.88, 1.65, 0.90),
+                    CabinConfig.CargoFocus => (0.65, 0.45, spec.Category == AircraftCategory.Carguero ? 1.25 : 1.95),
+                    _ => (1.0, 1.0, 1.0)
+                };
+
+                double effBizRatio = Math.Clamp(bizRatio * bizCfgMult, 0.02, 0.65);
+                double effPaxCap = spec.PaxCapacity * paxMult;
+                double econPax = effPaxCap * (1.0 - effBizRatio) * loadFactor;
+                double bizPax = effPaxCap * effBizRatio * Math.Clamp(loadFactor * 0.92 * serviceBizMult, 0.08, 0.98);
+                double cargoTons = spec.CargoTons * cargoCfgMult * Math.Clamp((o.CargoDemandIndex + d.CargoDemandIndex) * 0.42 * evDemand * evCargoMult, 0.25, 0.98);
 
                 long revFlight = (long)((econPax * r.EconomyPriceUsd) + (bizPax * r.BusinessPriceUsd) + (cargoTons * r.CargoRatePerTonUsd));
+
+                // Incidencia técnica por baja condición (< 60%)
+                if (ac.ConditionPercent < 60.0)
+                {
+                    double incidentChance = Math.Clamp((60.0 - ac.ConditionPercent) / 50.0, 0.12, 0.85);
+                    if (_rng.NextDouble() < incidentChance)
+                    {
+                        revFlight = (long)(revFlight * 0.72);
+                        _onTimeRatePercent = Math.Max(45.0, _onTimeRatePercent - 2.4);
+                        _reputation = Math.Max(20.0, _reputation - 0.8);
+                        incidentsToday++;
+                        AddLog($"INCIDENCIA: Retraso técnico en {ac.Registration} ({o.Iata}–{d.Iata}, cond. {ac.ConditionPercent:0}%).");
+                    }
+                }
+
                 double fuelKg = spec.FuelKgPerKm * r.DistanceKm;
                 long fuelCost = (long)((fuelKg / 1000.0) * fuelTonPrice);
                 long landing = o.LandingFeeUsd + d.LandingFeeUsd;
                 long crew = (long)(450 + r.DistanceKm * 0.65);
+                long svcCost = (long)((econPax + bizPax) * serviceCostPerPax);
 
                 routeRev += (long)(revFlight * flightsPerDay);
-                routeCost += (long)((fuelCost + landing + crew) * flightsPerDay);
+                routeCost += (long)((fuelCost + landing + crew + svcCost) * flightsPerDay);
                 expFuel += (long)(fuelCost * flightsPerDay);
-                expOps += (long)((landing + crew) * flightsPerDay);
+                expOps += (long)((landing + crew + svcCost) * flightsPerDay);
 
                 // Desgaste diario
                 int fi = _fleet.FindIndex(x => x.Id == ac.Id);
@@ -487,7 +817,25 @@ public sealed class AirlineSession
             totalCost += routeCost;
         }
 
-        // Costos fijos diarios (leasing, mantenimiento, intereses bancarios)
+        // Auto-mantenimiento (< 75%) si está habilitado
+        if (_autoMaintenanceEnabled)
+        {
+            for (int i = 0; i < _fleet.Count; i++)
+            {
+                var ac = _fleet[i];
+                if (ac.ConditionPercent < AutoMaintenanceThresholdPercent)
+                {
+                    var spec = WorldCatalog.FindModel(ac.ModelCode);
+                    long mCost = (long)((spec?.MaintenanceMonthlyUsd ?? 100_000) * 1.2);
+                    if (_cashUsd >= mCost)
+                    {
+                        RunMaintenanceCheck(ac.Id);
+                    }
+                }
+            }
+        }
+
+        // Costos fijos diarios (leasing, mantenimiento, intereses bancarios, alianza codeshare)
         long expLease = 0;
         long expMaint = 0;
         foreach (var ac in _fleet)
@@ -498,7 +846,9 @@ public sealed class AirlineSession
             expMaint += spec.MaintenanceMonthlyUsd / 30;
         }
         long interestDaily = (long)((_debtUsd * (LoanInterestAnnualRate / 100.0)) / 365.0);
-        totalCost += expLease + expMaint + interestDaily;
+        long allianceFee = _alliedRivalCode != null ? CodeshareDailyFeeUsd : 0;
+        expOps += allianceFee;
+        totalCost += expLease + expMaint + interestDaily + allianceFee;
 
         _lastExpenses = new ExpenseBreakdown(expFuel, expOps, expLease, expMaint, interestDaily);
         _dailyRevenue = totalRev;
@@ -516,10 +866,22 @@ public sealed class AirlineSession
             EffectiveFuelPriceUsd));
         if (_history.Count > MaxHistoryDays) _history.RemoveAt(0);
 
-        // Impacto de mantenimiento bajo en reputación
+        // Impacto de mantenimiento, puntualidad y nivel de servicio en reputación
         double avgCond = _fleet.Count > 0 ? _fleet.Average(f => f.ConditionPercent) : 100.0;
+        if (incidentsToday == 0 && avgCond >= 75.0)
+        {
+            _onTimeRatePercent = Math.Min(99.2, _onTimeRatePercent + 0.35);
+        }
         if (avgCond < 65.0) _reputation = Math.Max(20.0, _reputation - 0.6);
         else if (avgCond > 85.0 && _dailyProfit > 0) _reputation = Math.Min(100.0, _reputation + 0.15);
+
+        double svcRepDrift = _serviceLevel switch
+        {
+            ServiceLevel.Basico => _model == BusinessModel.LowCost ? 0.05 : -0.12,
+            ServiceLevel.Premium => _model == BusinessModel.FullService ? 0.25 : 0.14,
+            _ => 0.02
+        };
+        _reputation = Math.Clamp(_reputation + svcRepDrift, 20.0, 100.0);
 
         // Expansión periódica de rivales IA
         if ((int)_elapsedDays % 10 == 0)
@@ -532,12 +894,27 @@ public sealed class AirlineSession
 
     private void SpawnWorldEvent()
     {
-        int roll = _rng.Next(4);
+        var regions = Enum.GetValues<WorldRegion>();
+        WorldRegion randRegion = regions[_rng.Next(regions.Length)];
+        WorldAirport randApt = WorldCatalog.Airports[_rng.Next(WorldCatalog.Airports.Count)];
+        string[] monsoonApts = { "VTBS", "RPLL", "VIDP", "WMKK" };
+        string monsoonIcao = monsoonApts[_rng.Next(monsoonApts.Length)];
+
+        int roll = _rng.Next(13);
         WorldEvent ev = roll switch
         {
-            0 => new WorldEvent(_nextId++, "Pico Petrolero", "El Jet-A1 sube +35% temporalmente.", null, 1.35, 1.0, null, 18),
-            1 => new WorldEvent(_nextId++, "Temporada Alta Global", "Auge turístico (+25% demanda mundial).", null, 1.0, 1.25, null, 20),
-            2 => new WorldEvent(_nextId++, "Desaceleración Regional", "Menor demanda ejecutiva en Europa.", WorldRegion.Europa, 1.0, 0.80, null, 15),
+            0 => new WorldEvent(_nextId++, "Pico Petrolero", "El Jet-A1 sube +35% temporalmente por tensiones energéticas.", null, 1.35, 1.0, null, 18),
+            1 => new WorldEvent(_nextId++, "Desplome Petrolero", "Caída del crudo: el Jet-A1 baja −26%.", null, 0.74, 1.0, null, 20),
+            2 => new WorldEvent(_nextId++, "Temporada Alta Global", "Auge turístico internacional (+25% demanda mundial).", null, 1.0, 1.25, null, 20),
+            3 => new WorldEvent(_nextId++, "Mundial / JJ. OO.", $"Gran evento deportivo en {randRegion}: +38% demanda regional.", randRegion, 1.0, 1.38, null, 24),
+            4 => new WorldEvent(_nextId++, "Huelga Regional ATC", $"Paro de controladores en {randRegion}: −22% demanda regional.", randRegion, 1.0, 0.78, null, 8),
+            5 => new WorldEvent(_nextId++, "Erupción Volcánica", $"Ceniza volcánica cierra {randApt.City} ({randApt.Iata}) temporalmente.", randApt.Region, 1.0, 0.94, randApt.Icao, 4),
+            6 => new WorldEvent(_nextId++, "Auge E-Commerce Carga", "Fuerte subida en envíos express globales (+30% carga).", null, 1.0, 1.12, null, 18),
+            7 => new WorldEvent(_nextId++, "Recesión Ejecutiva", "Recorte de viajes corporativos en Europa (−20% demanda).", WorldRegion.Europa, 1.0, 0.80, null, 16),
+            8 => new WorldEvent(_nextId++, "Subsidio Aviación Verde", "Incentivos fiscales reducen costos de combustible (−15%).", null, 0.85, 1.06, null, 22),
+            9 => new WorldEvent(_nextId++, "Devaluación Monetaria", "Volatilidad cambiaria frena turismo en América Latina.", WorldRegion.AmericaLatina, 1.08, 0.84, null, 15),
+            10 => new WorldEvent(_nextId++, "Cumbre Tecnológica Global", "Feria internacional impulsa Asia-Pacífico (+26% demanda).", WorldRegion.AsiaPacifico, 1.0, 1.26, null, 14),
+            11 => new WorldEvent(_nextId++, "Monzón Severo", $"Lluvias extremas cierran {monsoonIcao} y frenan vuelos en Asia.", WorldRegion.AsiaPacifico, 1.0, 0.82, monsoonIcao, 5),
             _ => new WorldEvent(_nextId++, "Cierre por Tormenta", "Cierre temporal de EGLL por clima extremo.", WorldRegion.Europa, 1.0, 1.0, "EGLL", 3)
         };
         _events.Add(ev);
@@ -601,7 +978,12 @@ public sealed class AirlineSession
             _elapsedDays, _cashUsd, _debtUsd, _reputation, _fuelPricePerTonUsd,
             _hubs.ToList(), _fleet.ToList(), _routes.ToList(), _rivals.ToList(),
             _events.ToList(), _activeHedge, _nextId,
-            _history.ToList(), _lastExpenses);
+            _history.ToList(), _lastExpenses,
+            new Dictionary<string, int>(_purchasedSlots),
+            _serviceLevel,
+            _autoMaintenanceEnabled,
+            _onTimeRatePercent,
+            _alliedRivalCode);
         return JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true });
     }
 
@@ -633,6 +1015,16 @@ public sealed class AirlineSession
             session._history.Add(new DailyHistoryEntry(Math.Round(d.ElapsedDays, 2), d.CashUsd, 0, 0, 0, session.CompanyValuationUsd, session.EffectiveFuelPriceUsd));
         }
         session._lastExpenses = d.LastExpenses ?? new ExpenseBreakdown(0, 0, 0, 0, 0);
+        session._purchasedSlots.Clear();
+        if (d.PurchasedSlots != null)
+        {
+            foreach (var kv in d.PurchasedSlots)
+                session._purchasedSlots[kv.Key] = kv.Value;
+        }
+        session._serviceLevel = d.ServiceLevel ?? ServiceLevel.Estandar;
+        session._autoMaintenanceEnabled = d.AutoMaintenanceEnabled ?? false;
+        session._onTimeRatePercent = d.OnTimeRatePercent ?? 96.0;
+        session._alliedRivalCode = d.AlliedRivalCode;
         return session;
     }
 
@@ -879,7 +1271,10 @@ public sealed class AirlineSession
             _fuelPricePerTonUsd, EffectiveFuelPriceUsd, _activeHedge,
             _hubs.ToArray(), _fleet.ToArray(), _routes.ToArray(), _rivals.ToArray(),
             _events.ToArray(), _log.ToArray(), audioCopy, BuildObjectiveStatus(),
-            _history.ToArray(), _lastExpenses, GetNextRecommendedStep());
+            _history.ToArray(), _lastExpenses, GetNextRecommendedStep(),
+            CurrentYear, CurrentMonth, CurrentDay, CurrentSeasonName,
+            _serviceLevel, _autoMaintenanceEnabled, _onTimeRatePercent,
+            _alliedRivalCode, new Dictionary<string, int>(_purchasedSlots));
     }
 
     public AirlineSummary GetSummary() => new(

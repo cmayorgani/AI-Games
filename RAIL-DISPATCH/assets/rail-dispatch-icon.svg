@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#172536"/>
+      <stop offset="100%" stop-color="#0D1622"/>
+    </linearGradient>
+    <linearGradient id="loco" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+    <linearGradient id="cab" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E2E8F0"/>
+      <stop offset="100%" stop-color="#94A3B8"/>
+    </linearGradient>
+  </defs>
+  <!-- Background tile -->
+  <rect x="8" y="8" width="240" height="240" rx="44" fill="url(#bg)" stroke="#3B82F6" stroke-width="6"/>
+  <!-- Converging tracks -->
+  <path d="M 32 216 Q 108 188 128 176 Q 148 188 224 216" fill="none" stroke="#64748B" stroke-width="14" stroke-linecap="round"/>
+  <path d="M 32 216 Q 108 188 128 176 Q 148 188 224 216" fill="none" stroke="#E2E8F0" stroke-width="4" stroke-linecap="round" stroke-dasharray="14 14"/>
+  <!-- Sleepers -->
+  <g stroke="#475569" stroke-width="7" stroke-linecap="round">
+    <line x1="68" y1="196" x2="86" y2="218"/>
+    <line x1="128" y1="178" x2="128" y2="214"/>
+    <line x1="188" y1="196" x2="170" y2="218"/>
+  </g>
+  <!-- Locomotive front silhouette -->
+  <rect x="64" y="62" width="112" height="106" rx="22" fill="url(#loco)" stroke="#FEF3C7" stroke-width="4"/>
+  <rect x="78" y="78" width="84" height="38" rx="10" fill="#1E293B" stroke="#94A3B8" stroke-width="3"/>
+  <!-- Windshield sheen -->
+  <path d="M 88 86 L 116 86 L 98 108 L 88 108 Z" fill="#38BDF8" opacity="0.55"/>
+  <!-- Stripes -->
+  <rect x="68" y="128" width="104" height="10" rx="4" fill="#0F172A"/>
+  <!-- Twin headlights -->
+  <circle cx="92" cy="150" r="9" fill="#FEF08A"/>
+  <circle cx="148" cy="150" r="9" fill="#FEF08A"/>
+  <circle cx="92" cy="150" r="14" fill="#FDE047" opacity="0.28"/>
+  <circle cx="148" cy="150" r="14" fill="#FDE047" opacity="0.28"/>
+  <!-- Top headlamp -->
+  <circle cx="120" cy="54" r="9" fill="#FEF08A" stroke="#78350F" stroke-width="3"/>
+  <!-- Cowcatcher / chassis -->
+  <polygon points="74,168 166,168 178,194 62,194" fill="url(#cab)" stroke="#334155" stroke-width="3"/>
+  <!-- Rail Signal Mast (right) -->
+  <rect x="196" y="48" width="8" height="138" rx="3" fill="#94A3B8"/>
+  <rect x="182" y="34" width="36" height="86" rx="16" fill="#0F172A" stroke="#E2E8F0" stroke-width="3"/>
+  <!-- LED lenses -->
+  <circle cx="200" cy="54" r="10" fill="#EF4444"/>
+  <circle cx="200" cy="77" r="10" fill="#FACC15"/>
+  <circle cx="200" cy="100" r="10" fill="#22C55E"/>
+  <circle cx="200" cy="100" r="15" fill="#4ADE80" opacity="0.32"/>
+</svg>

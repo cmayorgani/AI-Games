@@ -29,9 +29,15 @@ public partial class CarrierStationCanvas : Control
     private readonly Dictionary<int, Queue<(double Brg, double Dist)>> _radarTrails = new();
     private readonly Dictionary<int, Queue<SimVec2>> _threatTrails = new();
     private readonly List<(int AircraftId, GodotVec2 Pos, float Radius)> _hitTargets = new();
+    private readonly List<(int CatNumber, Rect2 HitRect, bool Loaded)> _catHitTargets = new();
+    private readonly Dictionary<int, GodotVec2> _aircraftVisualPos = new();
+    private readonly CarrierShipRenderer _shipRenderer = new();
     private int _selectedAircraftId = -1;
+    private int _hoveredCatapult = -1;
+    private double _lastFrameDt = 0.016;
 
     public event Action<int>? AircraftClicked;
+    public event Action<int>? CatapultClicked;
 
     // High-contrast naval crew shirt colors (US Navy / NATO)
     private static readonly Color CrewYellow = new("#FACC15"); // Directors / Catapult officers
@@ -51,10 +57,42 @@ public partial class CarrierStationCanvas : Control
         ClipContents = true;
     }
 
+    public override void _ExitTree()
+    {
+        _shipRenderer.Dispose();
+    }
+
     public override void _GuiInput(InputEvent @event)
     {
+        if (@event is InputEventMouseMotion mm)
+        {
+            int hov = -1;
+            foreach (var (catNum, rect, _) in _catHitTargets)
+            {
+                if (rect.HasPoint(mm.Position)) { hov = catNum; break; }
+            }
+            if (hov != _hoveredCatapult)
+            {
+                _hoveredCatapult = hov;
+                QueueRedraw();
+            }
+            return;
+        }
         if (@event is not InputEventMouseButton mb || !mb.Pressed || mb.ButtonIndex != MouseButton.Left) return;
         GodotVec2 click = mb.Position;
+
+        // Check catapult hit-targets first (loaded catapult click launches, empty stages)
+        foreach (var (catNum, rect, _) in _catHitTargets)
+        {
+            if (rect.HasPoint(click))
+            {
+                CatapultClicked?.Invoke(catNum);
+                QueueRedraw();
+                AcceptEvent();
+                return;
+            }
+        }
+
         int bestId = -1;
         float bestDist = float.MaxValue;
         foreach (var (aid, pos, rad) in _hitTargets)
@@ -81,11 +119,14 @@ public partial class CarrierStationCanvas : Control
     {
         _radarTrails.Clear();
         _threatTrails.Clear();
+        _aircraftVisualPos.Clear();
+        _hoveredCatapult = -1;
     }
 
     public void UpdateSnapshot(CarrierSnapshot snap, double dt)
     {
         _snapshot = snap;
+        _lastFrameDt = Math.Clamp(dt, 0.0, 0.1);
         if (!_reducedMotion) _animTime += Math.Min(dt, 0.1);
         _trailTimer += Math.Min(dt, 0.1);
         if (_trailTimer >= 0.45)
@@ -124,6 +165,7 @@ public partial class CarrierStationCanvas : Control
     public override void _Draw()
     {
         _hitTargets.Clear();
+        _catHitTargets.Clear();
         if (_snapshot == null)
         {
             DrawRect(new Rect2(GodotVec2.Zero, Size), _palette.Sea, filled: true);
@@ -175,66 +217,29 @@ public partial class CarrierStationCanvas : Control
         bool isNight = extras?.Weather.Night ?? false;
         float pitch = (float)snap.DeckPitchDeg;
         float roll = (float)(extras?.DeckRollDeg ?? 0.0);
+        float speedKt = (float)snap.ShipSpeedKnots;
 
-        // 1. Mar animado con crestas y estela dependiente de la velocidad del buque
-        DrawOceanAndWake(snap, seaCol, seaState);
+        // 1. Océano texturizado y animado con crestas y reflejos
+        _shipRenderer.DrawOcean(this, Size, _palette, isNight, seaState, speedKt, _animTime, _reducedMotion);
 
         GodotVec2 c = Size * 0.5f + new GodotVec2(roll * 1.4f, pitch * 1.2f);
         float deckH = Math.Clamp(Size.Y * 0.84f, 340f, 590f);
-        float deckW = deckH * (snap.CarrierSpec.Id == CarrierClassId.QueenElizabethR08 ? 0.43f : 0.39f);
+        var metrics = CarrierShipRenderer.ComputeHullMetrics(snap.CarrierSpec.Id, snap.CarrierSpec.System, c, deckH);
+        float deckW = metrics.DeckW;
+        bool isStovl = metrics.IsStovl;
+        bool isStobar = metrics.IsStobar;
 
-        // 2. Sombra en el agua alrededor del casco
-        bool isStovl = snap.CarrierSpec.System == LaunchSystem.SkiJumpStovl;
-        bool isStobar = snap.CarrierSpec.System == LaunchSystem.SkiJumpStobar;
-        bool isFrench = snap.CarrierSpec.Id == CarrierClassId.CharlesDeGaulleR91;
+        // 2. Estela en V de proa (Kelvin), turbulencia lateral y doble estela de hélices en popa
+        _shipRenderer.DrawCarrierWake(this, metrics, Size, speedKt, _animTime, _reducedMotion, _palette, isNight);
 
-        GodotVec2[] hull = BuildCarrierHull(c, deckW, deckH, isStovl, isStobar);
-        GodotVec2[] shadow = hull.Select(p => p + new GodotVec2(8f, 10f)).ToArray();
-        DrawColoredPolygon(shadow, new Color(0f, 0f, 0f, 0.40f));
+        // 3. Casco 2.5D con sombra, francobordo, obra muerta, sponsons, CIWS, elevadores y cubierta antideslizante
+        _shipRenderer.DrawCarrierHullAndDeck(this, metrics, snap.CarrierSpec.Id, _palette, isNight, _animTime, _reducedMotion, font);
 
-        // 3. Elevadores laterales de borde de cubierta (saliendo del casco)
-        DrawElevators(c, deckW, deckH, snap.CarrierSpec.Id);
-
-        // 4. Casco principal y borde metálico de alto contraste
-        DrawColoredPolygon(hull, _palette.Deck);
-        DrawPolyline(hull.Append(hull[0]).ToArray(), _palette.Border, 2.8f);
-
-        // Textura sutil antideslizante
-        for (int i = -4; i <= 4; i++)
-        {
-            float ly = c.Y + deckH * (i * 0.10f);
-            DrawLine(new GodotVec2(c.X - deckW * 0.44f, ly), new GodotVec2(c.X + deckW * 0.42f, ly),
-                new Color(1f, 1f, 1f, 0.04f), 1f);
-        }
-
-        // 5. Rampa Ski-Jump para STOVL / STOBAR
-        if (isStovl || isStobar)
-        {
-            GodotVec2[] ramp =
-            {
-                c + new GodotVec2(-deckW * 0.22f, -deckH * 0.50f),
-                c + new GodotVec2(deckW * 0.14f, -deckH * 0.50f),
-                c + new GodotVec2(deckW * 0.18f, -deckH * 0.27f),
-                c + new GodotVec2(-deckW * 0.26f, -deckH * 0.27f)
-            };
-            DrawColoredPolygon(ramp, _palette.Deck.Lightened(0.16f));
-            DrawPolyline(ramp.Append(ramp[0]).ToArray(), _palette.Warn, 2f);
-            for (int r = 1; r <= 3; r++)
-            {
-                float ry = Mathf.Lerp(-deckH * 0.27f, -deckH * 0.49f, r / 4f);
-                DrawLine(c + new GodotVec2(-deckW * 0.20f, ry), c + new GodotVec2(deckW * 0.13f, ry),
-                    new Color(_palette.Warn.R, _palette.Warn.G, _palette.Warn.B, 0.5f), 1.5f);
-            }
-            if (font != null)
-                DrawString(font, c + new GodotVec2(-deckW * 0.14f, -deckH * 0.36f), "SKI-JUMP", HorizontalAlignment.Left, -1, 10, _palette.Warn);
-        }
-
-        // 6. Marcas reales de cubierta angulada
+        // 4. Marcas reales de cubierta angulada o pads STOVL
         GodotVec2 angleStart = c + new GodotVec2(deckW * 0.04f, deckH * 0.46f);
         GodotVec2 angleEnd = c + new GodotVec2(-deckW * 0.40f, -deckH * 0.40f);
         if (!isStovl)
         {
-            // Borde blanco de la pista oblicua
             GodotVec2 dir = (angleEnd - angleStart).Normalized();
             GodotVec2 perp = new(-dir.Y, dir.X);
             float halfLane = deckW * 0.20f;
@@ -258,63 +263,67 @@ public partial class CarrierStationCanvas : Control
             for (int p = 0; p < 3; p++)
             {
                 GodotVec2 pad = c + new GodotVec2(-deckW * 0.16f, deckH * (0.30f - p * 0.22f));
-                DrawArc(pad, deckW * 0.11f, 0f, Mathf.Tau, 24, _palette.Warn, 2.5f);
+                DrawArc(pad, deckW * 0.115f, 0f, Mathf.Tau, 24, _palette.Warn, 2.6f);
+                DrawArc(pad, deckW * 0.085f, 0f, Mathf.Tau, 20, new Color(1f, 1f, 1f, 0.45f), 1.2f);
                 if (font != null) DrawString(font, pad + new GodotVec2(-6f, 4f), $"H{p + 1}", HorizontalAlignment.Left, -1, 10, _palette.Warn);
             }
         }
 
-        // Número de casco pintado en proa
-        string hullNum = snap.CarrierSpec.Id switch
+        // 5. Número de casco pintado en proa
+        _shipRenderer.DrawHullNumber(this, metrics, _palette, font);
+
+        // 6. Cables de frenado (1..4) con placas de anclaje y poleas tensoras
+        var rolloutAc = snap.Aircraft.FirstOrDefault(a => a.Status == AircraftStatus.ArrestedRollout);
+        int activeCaughtWire = rolloutAc != null
+            ? (rolloutAc.CaughtWire ?? (extras?.LastWireCaught ?? 0))
+            : (extras != null && extras.LastWireAgeSec < 1.2 ? extras.LastWireCaught : 0);
+        GodotVec2 rolloutTailPos = GodotVec2.Zero;
+        if (rolloutAc != null)
         {
-            CarrierClassId.NimitzCvn68 => "68",
-            CarrierClassId.FordCvn78 => "78",
-            CarrierClassId.QueenElizabethR08 => "R08",
-            CarrierClassId.CharlesDeGaulleR91 => "R91",
-            CarrierClassId.LiaoningCv16 => "16",
-            _ => "CV"
-        };
-        if (font != null)
-        {
-            DrawString(font, c + new GodotVec2(-deckW * 0.08f, -deckH * 0.17f), hullNum,
-                HorizontalAlignment.Center, 56, 20, new Color(1f, 1f, 1f, 0.72f));
+            float rt = 1f - Math.Clamp((float)(rolloutAc.DeckTimerSec / 5.0), 0f, 1f);
+            GodotVec2 rolloutTarget = (c + new GodotVec2(-deckW * 0.06f, deckH * 0.34f))
+                .Lerp(c + new GodotVec2(-deckW * 0.25f, -deckH * 0.05f), rt);
+            rolloutTailPos = SmoothVisualPos(rolloutAc.Id, rolloutTarget) + new GodotVec2(4f, 18f);
         }
 
-        // 7. Cables de frenado (1..4) con tensores laterales
         for (int w = 0; w < snap.CarrierSpec.ArrestorWireCount; w++)
         {
             float y = c.Y + deckH * (0.36f - (w * 0.058f));
             GodotVec2 wl = new(c.X - deckW * 0.42f, y);
             GodotVec2 wr = new(c.X + deckW * 0.10f, y);
-            DrawLine(wl, wr, new Color("#E2E8F0"), 2.4f);
-            DrawCircle(wl, 3.2f, _palette.Warn);
-            DrawCircle(wr, 3.2f, _palette.Warn);
-            if (font != null) DrawString(font, wr + new GodotVec2(5f, 4f), $"C{w + 1}", HorizontalAlignment.Left, -1, 9, _palette.TextMuted);
-            // Personal verde junto a cables de arresto
-            DrawCrewDot(wl + new GodotVec2(-10f, 3f), CrewGreen);
+            if (activeCaughtWire == w + 1 && rolloutAc != null)
+            {
+                // Draw stretched V-arresting wire pulled behind the aircraft tailhook
+                DrawLine(wl + new GodotVec2(0, 2f), rolloutTailPos + new GodotVec2(0, 2f), new Color(0f, 0f, 0f, 0.50f), 3.0f);
+                DrawLine(wr + new GodotVec2(0, 2f), rolloutTailPos + new GodotVec2(0, 2f), new Color(0f, 0f, 0f, 0.50f), 3.0f);
+                DrawLine(wl, rolloutTailPos, _palette.Warn, 2.8f);
+                DrawLine(wr, rolloutTailPos, _palette.Warn, 2.8f);
+                DrawLine(wl, rolloutTailPos, Colors.White, 1.0f);
+                DrawLine(wr, rolloutTailPos, Colors.White, 1.0f);
+                DrawCircle(rolloutTailPos, 3.8f, _palette.Warn);
+                if (font != null)
+                    DrawString(font, wr + new GodotVec2(7f, 4f), $"C{w + 1}!", HorizontalAlignment.Left, -1, 10, _palette.Warn);
+            }
+            else
+            {
+                _shipRenderer.DrawArrestingWireDetail(this, wl, wr, w, _palette, font);
+            }
+            DrawCrewDot(wl + new GodotVec2(-12f, 3f), CrewGreen);
             DrawCrewDot(wr + new GodotVec2(24f, -3f), CrewGreen);
         }
 
-        // 8. Plataforma LSO y caja IFLOLS en la banda de babor
+        // 7. Plataforma LSO y caja IFLOLS en la banda de babor
         GodotVec2 lsoPos = c + new GodotVec2(-deckW * 0.54f, deckH * 0.30f);
+        DrawRect(new Rect2(lsoPos - new GodotVec2(8f, 12f), new GodotVec2(22f, 30f)), new Color(0f, 0f, 0f, 0.38f), filled: true);
         DrawRect(new Rect2(lsoPos - new GodotVec2(10f, 14f), new GodotVec2(18f, 28f)), _palette.SurfaceAlt, filled: true);
         DrawRect(new Rect2(lsoPos - new GodotVec2(10f, 14f), new GodotVec2(18f, 28f)), _palette.Safe, filled: false, width: 1.5f);
         DrawCrewDot(lsoPos + new GodotVec2(-2f, -4f), CrewWhite);
         DrawCrewDot(lsoPos + new GodotVec2(-2f, 5f), CrewWhite);
-        if (isNight)
-        {
-            // Luces de pista nocturnas
-            for (int l = 0; l < 6; l++)
-            {
-                GodotVec2 lp = angleStart.Lerp(angleEnd, l / 5f);
-                float pulse = _reducedMotion ? 1f : 0.7f + 0.3f * Mathf.Sin((float)_animTime * 4f + l);
-                DrawCircle(lp, 3.0f, new Color(1f, 0.9f, 0.3f, 0.75f * pulse));
-            }
-        }
 
-        // 9. Isla(s) (superestructura real según clase)
-        DrawIsland(c, deckW, deckH, snap.CarrierSpec.Id, isFrench);
+        // 8. Luces perimetrales codificadas por color (azul/verde/ámbar/rojo)
+        _shipRenderer.DrawDeckPerimeterLights(this, metrics, isNight, _animTime, _reducedMotion);
 
-        // 10. Catapultas / posiciones de despegue + JBD + vapor animado
+        // 9. Catapultas / posiciones de despegue + JBD + vapor animado
         for (int i = 0; i < snap.Catapults.Count; i++)
         {
             var cat = snap.Catapults[i];
@@ -328,15 +337,23 @@ public partial class CarrierStationCanvas : Control
             float cyTop = i < 2 ? c.Y - deckH * 0.45f : c.Y - deckH * 0.13f;
             float cyBot = cyTop + deckH * 0.26f;
             Color col = !cat.Available ? _palette.Warn : cat.LoadedAircraftId.HasValue ? _palette.Safe : _palette.Border;
+            bool justLaunched = extras != null && extras.LastLaunchCatapult == cat.Number && extras.LastLaunchAgeSec < 3.5;
 
-            // Deflector de chorro (JBD)
-            DrawLine(new GodotVec2(cx - 10f, cyBot + 4f), new GodotVec2(cx + 10f, cyBot + 4f), col.Darkened(0.2f), 4f);
-            // Carril doble de catapulta
-            DrawLine(new GodotVec2(cx - 2f, cyBot), new GodotVec2(cx - 2f, cyTop), col, 2.2f);
-            DrawLine(new GodotVec2(cx + 2f, cyBot), new GodotVec2(cx + 2f, cyTop), col, 2.2f);
+            _shipRenderer.DrawCatapultAndJbd(this, cx, cyTop, cyBot, isStovl || isStobar,
+                cat.LoadedAircraftId.HasValue, cat.Available, justLaunched, _palette);
+
+            // Hit-target clickable & hover highlight for C1..C4
+            var catHit = new Rect2(cx - 22f, cyTop - 8f, 44f, (cyBot - cyTop) + 28f);
+            _catHitTargets.Add((cat.Number, catHit, cat.LoadedAircraftId.HasValue));
+            bool isHov = _hoveredCatapult == cat.Number;
+            if (isHov || (cat.Available && !cat.LoadedAircraftId.HasValue && _selectedAircraftId > 0))
+            {
+                Color hlCol = isHov ? _palette.Accent : new Color(_palette.Safe.R, _palette.Safe.G, _palette.Safe.B, 0.42f);
+                DrawRect(catHit, new Color(hlCol.R, hlCol.G, hlCol.B, isHov ? 0.18f : 0.06f), filled: true);
+                DrawRect(catHit, hlCol, filled: false, width: isHov ? 2.2f : 1.2f);
+            }
 
             // Vapor / pulso EMALS
-            bool justLaunched = extras != null && extras.LastLaunchCatapult == cat.Number && extras.LastLaunchAgeSec < 3.5;
             if (justLaunched && !_reducedMotion)
             {
                 float progress = (float)(extras!.LastLaunchAgeSec / 3.5);
@@ -353,7 +370,6 @@ public partial class CarrierStationCanvas : Control
             }
             else if (snap.CarrierSpec.System is LaunchSystem.SteamCatobar or LaunchSystem.SteamCatobarFrench && !_reducedMotion && cat.LoadedAircraftId.HasValue)
             {
-                // Volutas sutiles de vapor esperando lanzamiento
                 float wisp = (float)(_animTime * 2.4 + i) % 1f;
                 DrawCircle(new GodotVec2(cx + (float)snap.CrosswindKnots * 0.25f * wisp, Mathf.Lerp(cyBot - 10f, cyTop, wisp)),
                     5f + wisp * 6f, new Color(1f, 1f, 1f, (1f - wisp) * 0.28f));
@@ -368,19 +384,21 @@ public partial class CarrierStationCanvas : Control
             if (font != null)
             {
                 string cd = !cat.Available ? $" {cat.ReloadRemainingSec:0}s" : "";
-                DrawString(font, new GodotVec2(cx - 12f, cyBot + 17f), catLbl + cd, HorizontalAlignment.Left, -1, 10, col);
+                DrawString(font, new GodotVec2(cx - 12f, cyBot + 19f), catLbl + cd, HorizontalAlignment.Left, -1, 10, col);
             }
 
-            // Aeronave cargada en catapulta
+            // Aeronave cargada en catapulta (con postquemador animado durante lanzamiento)
             if (cat.LoadedAircraftId.HasValue)
             {
                 var loaded = snap.Aircraft.FirstOrDefault(a => a.Id == cat.LoadedAircraftId.Value);
                 if (loaded != null)
                 {
                     float launchOffset = justLaunched ? -(float)(extras!.LastLaunchAgeSec * 140.0) : 0f;
-                    GodotVec2 ap = new(cx, cyBot - 22f + launchOffset);
+                    GodotVec2 targetAp = new(cx, cyBot - 22f + launchOffset);
+                    GodotVec2 ap = justLaunched ? targetAp : SmoothVisualPos(loaded.Id, targetAp);
                     _hitTargets.Add((loaded.Id, ap, 26f));
-                    DrawAircraftSilhouette(ap, loaded.Role, 0f, 1.05f, _palette.Safe, loaded.Id == _selectedAircraftId);
+                    _shipRenderer.DrawAircraft25D(this, ap, loaded.Role, 0f, 1.05f, _palette.Safe,
+                        loaded.Id == _selectedAircraftId, justLaunched, isNight, _animTime, _reducedMotion, _palette);
                     DrawCrewDot(ap + new GodotVec2(14f, 10f), CrewBrown);
                     if (font != null)
                     {
@@ -391,45 +409,60 @@ public partial class CarrierStationCanvas : Control
             }
         }
 
-        // 11. Aeronaves estacionadas / en frenado + personal azul y café
+        // 10. Aeronaves estacionadas / en frenado + personal azul y café
         int parkedIdx = 0;
         foreach (var ac in snap.Aircraft.Where(a => a.Status is AircraftStatus.DeckParked or AircraftStatus.ArrestedRollout))
         {
             bool rollout = ac.Status == AircraftStatus.ArrestedRollout;
-            GodotVec2 pos;
+            GodotVec2 targetPos;
             float angle;
             if (rollout)
             {
                 float t = 1f - Math.Clamp((float)(ac.DeckTimerSec / 5.0), 0f, 1f);
-                pos = (c + new GodotVec2(-deckW * 0.06f, deckH * 0.34f)).Lerp(c + new GodotVec2(-deckW * 0.25f, -deckH * 0.05f), t);
+                targetPos = (c + new GodotVec2(-deckW * 0.06f, deckH * 0.34f)).Lerp(c + new GodotVec2(-deckW * 0.25f, -deckH * 0.05f), t);
                 angle = -0.22f;
             }
             else
             {
                 float sideX = parkedIdx % 2 == 0 ? deckW * 0.31f : deckW * 0.22f;
                 float py = c.Y + deckH * 0.38f - (parkedIdx * 36f);
-                pos = new GodotVec2(c.X + sideX, Math.Max(c.Y - deckH * 0.08f, py));
+                targetPos = new GodotVec2(c.X + sideX, Math.Max(c.Y - deckH * 0.08f, py));
                 angle = -0.5f;
             }
+            GodotVec2 pos = SmoothVisualPos(ac.Id, targetPos);
+            bool servicing = !rollout && ac.TurnaroundSec > 0.0;
             Color fillCol = rollout ? _palette.Warn : (ac.Emergency != EmergencyKind.None ? _palette.Danger : _palette.Accent);
             _hitTargets.Add((ac.Id, pos, 24f));
-            DrawAircraftSilhouette(pos, ac.Role, angle, 0.92f, fillCol, ac.Id == _selectedAircraftId);
+            _shipRenderer.DrawAircraft25D(this, pos, ac.Role, angle, 0.94f, fillCol,
+                ac.Id == _selectedAircraftId, isLaunching: false, isNight, _animTime, _reducedMotion, _palette);
             DrawCrewDot(pos + new GodotVec2(-15f, 8f), CrewBlue);
             DrawCrewDot(pos + new GodotVec2(15f, 6f), CrewBrown);
+            if (servicing)
+            {
+                float pulse = _reducedMotion ? 1f : 0.7f + 0.3f * Mathf.Sin((float)_animTime * 6f);
+                GodotVec2 sDot = pos + new GodotVec2(-14f, -12f);
+                DrawCircle(sDot, 6.2f * pulse, new Color(0.85f, 0.25f, 0.95f, 0.40f));
+                DrawCircle(sDot, 3.8f, new Color("#E879F9"));
+            }
             if (font != null)
             {
-                string tag = rollout ? $"{ac.Callsign} [En Cubierta]" : ac.Id == _selectedAircraftId ? $"{ac.Callsign} [{CarrierSession.StatusLabelEs(ac.Status, ac.Emergency)}]" : ac.Callsign;
-                DrawBadge(font, pos + new GodotVec2(16f, 2f), tag, rollout ? _palette.Warn : _palette.Text, 9);
+                string tag = rollout ? $"{ac.Callsign} [Frenando]"
+                    : servicing ? $"{ac.Callsign} [SERV {ac.TurnaroundSec:0}s]"
+                    : ac.Id == _selectedAircraftId ? $"{ac.Callsign} [{CarrierSession.StatusLabelEs(ac.Status, ac.Emergency)}]"
+                    : ac.Callsign;
+                DrawBadge(font, pos + new GodotVec2(16f, 2f), tag, rollout ? _palette.Warn : servicing ? new Color("#E879F9") : _palette.Text, 9);
             }
             parkedIdx++;
         }
+
+        // 11. Isla(s) multi-nivel con sombra sobre cubierta, puente iluminado y radares giratorios
+        _shipRenderer.DrawIslands(this, metrics, snap.CarrierSpec.Id, _palette, isNight, _animTime, _reducedMotion, (float)snap.CrosswindKnots);
 
         // 12. Fuego en cubierta + humo a sotavento + equipo rojo de bomberos
         if (snap.DeckFireActive)
         {
             GodotVec2 fp = c + new GodotVec2(-deckW * 0.04f, deckH * 0.14f);
             float pulse = _reducedMotion ? 1f : 0.85f + 0.18f * Mathf.Sin((float)_animTime * 11f);
-            // Humo arrastrado por el viento
             for (int k = 0; k < 5; k++)
             {
                 float drift = (k + 1) * 14f;
@@ -440,7 +473,6 @@ public partial class CarrierStationCanvas : Control
             DrawCircle(fp, 28f * pulse, new Color(_palette.Danger.R, _palette.Danger.G, _palette.Danger.B, 0.72f));
             DrawCircle(fp, 17f * pulse, new Color(1f, 0.65f, 0.05f, 0.88f));
             DrawCircle(fp, 8f * pulse, new Color(1f, 0.98f, 0.65f, 0.95f));
-            // Cuadrilla roja acudiendo
             DrawCrewDot(fp + new GodotVec2(-34f, 8f), CrewRed);
             DrawCrewDot(fp + new GodotVec2(-28f, -20f), CrewRed);
             DrawCrewDot(fp + new GodotVec2(32f, 12f), CrewRed);
@@ -463,113 +495,6 @@ public partial class CarrierStationCanvas : Control
                 $"WOD {snap.WindOverDeckKnots:0} kt · Cruzado {snap.CrosswindKnots:+0;-0;0} kt · Cabeceo {pitch:+0.0;-0.0;0.0}° · Bal {roll:+0.0;-0.0;0.0}° · Mar {seaState}",
                 wodCol, 11);
         }
-    }
-
-    private void DrawOceanAndWake(CarrierSnapshot snap, Color seaCol, int seaState)
-    {
-        float spdNorm = Math.Clamp((float)(snap.ShipSpeedKnots / 30.0), 0.1f, 1.2f);
-        float scroll = _reducedMotion ? 0f : (float)(_animTime * (22f + spdNorm * 65f));
-        Color crest = seaCol.Lightened(0.14f + seaState * 0.015f);
-        int rows = 16;
-        for (int r = 0; r < rows; r++)
-        {
-            float y = ((r * (Size.Y / rows)) + scroll) % Size.Y;
-            for (int col = 0; col < 6; col++)
-            {
-                float x = ((col * (Size.X / 5f)) + (r % 2) * 80f) % (Size.X + 40f) - 20f;
-                float len = 24f + seaState * 4f;
-                DrawLine(new GodotVec2(x, y), new GodotVec2(x + len, y + (seaState >= 5 ? 4f : 0f)),
-                    new Color(crest.R, crest.G, crest.B, 0.35f), seaState >= 6 ? 2.2f : 1.4f);
-            }
-        }
-
-        // Estela en V detrás de la popa
-        GodotVec2 stern = Size * 0.5f + new GodotVec2(0f, Math.Clamp(Size.Y * 0.84f, 340f, 590f) * 0.44f);
-        float wakeLen = Size.Y * 0.30f;
-        float foamW = 48f + spdNorm * 40f;
-        Color foam = new(0.88f, 0.95f, 1.0f, 0.20f + spdNorm * 0.15f);
-        GodotVec2[] wakePoly =
-        {
-            stern + new GodotVec2(-40f, -6f),
-            stern + new GodotVec2(40f, -6f),
-            stern + new GodotVec2(foamW * 1.4f, wakeLen),
-            stern + new GodotVec2(-foamW * 1.4f, wakeLen)
-        };
-        DrawColoredPolygon(wakePoly, foam);
-        for (int k = 0; k < 5; k++)
-        {
-            float frac = ((k / 5f) + (_reducedMotion ? 0f : (float)(_animTime * 0.45 * spdNorm))) % 1f;
-            float wy = stern.Y + frac * wakeLen;
-            float spread = Mathf.Lerp(32f, foamW * 1.25f, frac);
-            DrawLine(new GodotVec2(stern.X - spread, wy), new GodotVec2(stern.X + spread, wy),
-                new Color(1f, 1f, 1f, (1f - frac) * 0.32f), 2.5f);
-        }
-    }
-
-    private static GodotVec2[] BuildCarrierHull(GodotVec2 c, float w, float h, bool isStovl, bool isStobar)
-    {
-        if (isStovl)
-        {
-            return new[]
-            {
-                c + new GodotVec2(-w * 0.22f, -h * 0.50f),
-                c + new GodotVec2(w * 0.18f, -h * 0.50f),
-                c + new GodotVec2(w * 0.48f, -h * 0.24f),
-                c + new GodotVec2(w * 0.50f, h * 0.48f),
-                c + new GodotVec2(-w * 0.48f, h * 0.48f),
-                c + new GodotVec2(-w * 0.48f, -h * 0.26f)
-            };
-        }
-        return new[]
-        {
-            c + new GodotVec2(isStobar ? -w * 0.18f : 0f, -h * 0.50f),
-            c + new GodotVec2(w * 0.38f, -h * 0.28f),
-            c + new GodotVec2(w * 0.48f, -h * 0.05f),
-            c + new GodotVec2(w * 0.50f, h * 0.48f),
-            c + new GodotVec2(-w * 0.50f, h * 0.48f),
-            c + new GodotVec2(-w * 0.58f, -h * 0.08f),
-            c + new GodotVec2(-w * 0.32f, -h * 0.46f)
-        };
-    }
-
-    private void DrawElevators(GodotVec2 c, float deckW, float deckH, CarrierClassId id)
-    {
-        float[] stbdY = id == CarrierClassId.FordCvn78 ? new[] { -0.20f, 0.28f } : new[] { -0.22f, 0.02f, 0.30f };
-        foreach (float fy in stbdY)
-        {
-            var r = new Rect2(c.X + deckW * 0.44f, c.Y + deckH * fy, deckW * 0.14f, deckH * 0.085f);
-            DrawRect(r, _palette.SurfaceAlt, filled: true);
-            DrawRect(r, _palette.Warn, filled: false, width: 1.6f);
-        }
-        // Elevador de babor (popa)
-        var portEl = new Rect2(c.X - deckW * 0.58f, c.Y + deckH * 0.06f, deckW * 0.12f, deckH * 0.085f);
-        DrawRect(portEl, _palette.SurfaceAlt, filled: true);
-        DrawRect(portEl, _palette.Warn, filled: false, width: 1.6f);
-    }
-
-    private void DrawIsland(GodotVec2 c, float deckW, float deckH, CarrierClassId id, bool isFrench)
-    {
-        if (id == CarrierClassId.QueenElizabethR08)
-        {
-            // Islas gemelas características de la clase Queen Elizabeth
-            var fwd = new Rect2(c.X + deckW * 0.28f, c.Y - deckH * 0.22f, deckW * 0.18f, deckH * 0.13f);
-            var aft = new Rect2(c.X + deckW * 0.28f, c.Y + deckH * 0.06f, deckW * 0.18f, deckH * 0.14f);
-            foreach (var r in new[] { fwd, aft })
-            {
-                DrawRect(r, _palette.SurfaceAlt, filled: true);
-                DrawRect(r, _palette.Accent, filled: false, width: 2f);
-                DrawCircle(r.GetCenter(), 4.5f, _palette.Warn);
-            }
-            return;
-        }
-        float iy = isFrench ? -deckH * 0.22f : id == CarrierClassId.FordCvn78 ? deckH * 0.10f : -deckH * 0.04f;
-        var island = new Rect2(c.X + deckW * 0.28f, c.Y + iy, deckW * 0.19f, deckH * 0.22f);
-        DrawRect(island, _palette.SurfaceAlt, filled: true);
-        DrawRect(island, _palette.Accent, filled: false, width: 2.2f);
-        // Puente / mástil / domo radar
-        DrawRect(new Rect2(island.Position + new GodotVec2(4f, 6f), new GodotVec2(island.Size.X - 8f, 12f)), _palette.Accent.Darkened(0.3f), filled: true);
-        DrawCircle(island.GetCenter() + new GodotVec2(0f, 8f), 5.5f, _palette.Border);
-        DrawCircle(island.Position + new GodotVec2(island.Size.X - 4f, island.Size.Y - 4f), 3f, _palette.Danger);
     }
 
     private void DrawCrewDot(GodotVec2 pos, Color shirt)
@@ -612,82 +537,6 @@ public partial class CarrierStationCanvas : Control
         {
             DrawString(font, center + new GodotVec2(-18f, rad + 14f), $"V {windKt:0}kt", HorizontalAlignment.Left, -1, 10, _palette.Safe);
             DrawString(font, center + new GodotVec2(-11f, -rad - 4f), $"{shipHdg:000}°", HorizontalAlignment.Left, -1, 10, _palette.Accent);
-        }
-    }
-
-    // Siluetas reconocibles por modelo de aeronave (apuntando hacia arriba en ángulo 0)
-    private void DrawAircraftSilhouette(GodotVec2 pos, AircraftRole role, float angleRad, float s, Color fill, bool selected)
-    {
-        float cos = Mathf.Cos(angleRad), sin = Mathf.Sin(angleRad);
-        GodotVec2 T(float x, float y) => pos + new GodotVec2((x * cos - y * sin) * s, (x * sin + y * cos) * s);
-
-        if (selected) DrawArc(pos, 18f * s, 0f, Mathf.Tau, 20, _palette.Warn, 2f);
-
-        GodotVec2[] poly;
-        switch (role)
-        {
-            case AircraftRole.AswHelo:
-            case AircraftRole.UtilityHelo:
-                // Fuselaje helicóptero + rotores giratorios
-                poly = new[] { T(0, -10), T(4, -5), T(3, 5), T(1, 13), T(-1, 13), T(-3, 5), T(-4, -5) };
-                DrawColoredPolygon(poly, fill);
-                DrawPolyline(poly.Append(poly[0]).ToArray(), Colors.Black, 1.3f);
-                float rot = _reducedMotion ? 0.5f : (float)(_animTime * 9.0);
-                for (int b = 0; b < 4; b++)
-                {
-                    float ba = rot + b * Mathf.Pi * 0.5f;
-                    DrawLine(pos, pos + new GodotVec2(Mathf.Cos(ba), Mathf.Sin(ba)) * 12f * s, _palette.Text, 1.8f);
-                }
-                return;
-
-            case AircraftRole.Awacs:
-                // Alas rectas altas + disco rotodomo E-2D
-                poly = new[] { T(0, -12), T(3, -5), T(16, -2), T(16, 3), T(3, 4), T(2, 11), T(7, 13), T(-7, 13), T(-2, 11), T(-3, 4), T(-16, 3), T(-16, -2), T(-3, -5) };
-                DrawColoredPolygon(poly, fill);
-                DrawPolyline(poly.Append(poly[0]).ToArray(), Colors.Black, 1.3f);
-                DrawCircle(T(0, 1), 5.5f * s, _palette.Bg);
-                DrawArc(T(0, 1), 5.5f * s, 0f, Mathf.Tau, 16, _palette.Accent, 1.8f);
-                return;
-
-            case AircraftRole.CargoCod:
-                // C-2A Greyhound: fuselaje ancho, alas rectas y doble deriva
-                poly = new[] { T(0, -13), T(4.5f, -6), T(16, -2), T(16, 3), T(4.5f, 4), T(4, 12), T(8, 14), T(-8, 14), T(-4, 12), T(-4.5f, 4), T(-16, 3), T(-16, -2), T(-4.5f, -6) };
-                break;
-
-            case AircraftRole.Tanker:
-                // MQ-25 Stingray: ala volante en flecha
-                poly = new[] { T(0, -10), T(5, -4), T(17, 6), T(14, 9), T(4, 5), T(0, 10), T(-4, 5), T(-14, 9), T(-17, 6), T(-5, -4) };
-                break;
-
-            case AircraftRole.NavalMultirole:
-                // Rafale M: delta + canards delanteros
-                poly = new[] { T(0, -15), T(2, -9), T(6, -6), T(2.5f, -4), T(12, 7), T(12, 11), T(2, 10), T(0, 13), T(-2, 10), T(-12, 11), T(-12, 7), T(-2.5f, -4), T(-6, -6), T(-2, -9) };
-                break;
-
-            case AircraftRole.StobarFighter:
-            case AircraftRole.StobarLight:
-                // Su-33 / MiG-29K: alas amplias, canards (Su-33) y doble cola separada
-                poly = new[] { T(0, -16), T(2.5f, -9), T(6.5f, -6), T(3, -3), T(13, 6), T(13, 10), T(5, 8), T(6, 14), T(2, 11), T(-2, 11), T(-6, 14), T(-5, 8), T(-13, 10), T(-13, 6), T(-3, -3), T(-6.5f, -6), T(-2.5f, -9) };
-                break;
-
-            case AircraftRole.StealthStrike:
-            case AircraftRole.StovlStrike:
-                // F-35C/B: ala trapezoidal sigilosa
-                poly = new[] { T(0, -14), T(3, -6), T(13, 2), T(11, 7), T(4, 6), T(6, 13), T(2, 11), T(-2, 11), T(-6, 13), T(-4, 6), T(-11, 7), T(-13, 2), T(-3, -6) };
-                break;
-
-            default:
-                // F/A-18E/F / EA-18G
-                poly = new[] { T(0, -15), T(2.5f, -7), T(13, 1), T(12, 5), T(3.5f, 5), T(6, 12), T(2, 10), T(-2, 10), T(-6, 12), T(-3.5f, 5), T(-12, 5), T(-13, 1), T(-2.5f, -7) };
-                break;
-        }
-        DrawColoredPolygon(poly, fill);
-        DrawPolyline(poly.Append(poly[0]).ToArray(), Colors.Black, 1.3f);
-        if (role == AircraftRole.ElectronicWarfare)
-        {
-            // Pods de guerra electrónica en punta de ala (EA-18G)
-            DrawCircle(T(-13, 3), 2.5f * s, _palette.Warn);
-            DrawCircle(T(13, 3), 2.5f * s, _palette.Warn);
         }
     }
 
@@ -884,30 +733,9 @@ public partial class CarrierStationCanvas : Control
         DrawRect(new Rect2(0, horY, Size.X, Size.Y - horY), GetAmbientSeaColor(snap), filled: true);
         DrawLine(new GodotVec2(0, horY), new GodotVec2(Size.X, horY), _palette.Border, 2f);
 
-        // Cubierta de popa en perspectiva (basculando con balanceo/cabeceo)
+        // Cubierta de popa, transom con numeral, isla, estela y luces de borde (silueta naval 2.5D)
         float deckW = Math.Min(420f, Size.X * 0.52f);
-        float dSlope = Mathf.Sin(rollRad) * deckW * 0.5f;
-        GodotVec2[] aftDeck =
-        {
-            new(c.X - deckW * 0.52f, horY + 125f - dSlope),
-            new(c.X + deckW * 0.52f, horY + 125f + dSlope),
-            new(c.X + deckW * 0.30f, horY + 38f + dSlope * 0.5f),
-            new(c.X - deckW * 0.30f, horY + 38f - dSlope * 0.5f)
-        };
-        DrawColoredPolygon(aftDeck, _palette.Deck);
-        DrawPolyline(aftDeck.Append(aftDeck[0]).ToArray(), _palette.Border, 2f);
-        // Popa / transom rojo
-        DrawLine(aftDeck[0], aftDeck[1], _palette.Danger, 5f);
-        // Eje central de la pista en perspectiva
-        DrawLine(new GodotVec2(c.X, horY + 125f), new GodotVec2(c.X, horY + 38f), Colors.White, 3f);
-        // Cables en perspectiva
-        for (int w = 1; w <= snap.CarrierSpec.ArrestorWireCount; w++)
-        {
-            float frac = 0.2f + (w * 0.14f);
-            GodotVec2 wl = aftDeck[0].Lerp(aftDeck[3], frac);
-            GodotVec2 wr = aftDeck[1].Lerp(aftDeck[2], frac);
-            DrawLine(wl, wr, _palette.Warn, 1.8f);
-        }
+        _shipRenderer.DrawLsoCarrierStern(this, snap, c, horY, deckW, rollRad, _palette, isNight, _animTime, _reducedMotion, font);
 
         // Caja del espejo óptico IFLOLS (horizontal verde datum + bola + luces wave-off)
         float boxW = Math.Min(420f, Size.X * 0.58f);
@@ -954,6 +782,27 @@ public partial class CarrierStationCanvas : Control
             DrawCircle(new GodotVec2(ballX, ballY), 19f, ballCol);
             DrawCircle(new GodotVec2(ballX - 5f, ballY - 5f), 6f, Colors.White);
 
+            // Directional correction arrow toward optimal center / 3-wire
+            GodotVec2 optCenter = new(c.X, datumY - 0.14f * (boxH * 0.38f));
+            GodotVec2 ballPt = new(ballX, ballY);
+            GodotVec2 corrVec = optCenter - ballPt;
+            float corrLen = corrVec.Length();
+            if (corrLen > 18f)
+            {
+                GodotVec2 dir = corrVec.Normalized();
+                GodotVec2 arrowStart = ballPt + dir * 24f;
+                GodotVec2 arrowEnd = ballPt + dir * Math.Min(corrLen - 8f, 68f);
+                Color arrowCol = finalAc.LsoCallActiveSec > 0.0 ? _palette.Accent : new Color(_palette.Warn.R, _palette.Warn.G, _palette.Warn.B, 0.80f);
+                DrawLine(arrowStart, arrowEnd, arrowCol, finalAc.LsoCallActiveSec > 0.0 ? 4.0f : 2.6f);
+                GodotVec2 perp = new(-dir.Y, dir.X);
+                DrawColoredPolygon(new[] { arrowEnd, arrowEnd - dir * 10f + perp * 6f, arrowEnd - dir * 10f - perp * 6f }, arrowCol);
+            }
+            if (finalAc.LsoCallActiveSec > 0.0 && font != null)
+            {
+                DrawBadge(font, new GodotVec2(c.X, lensRect.Position.Y + 24f),
+                    $"ORDEN LSO ACTIVA: {snap.LastLsoCall}", _palette.Accent, 12, HorizontalAlignment.Center);
+            }
+
             // Avión acercándose con escala dinámica y estela de punta de ala (cola de estela)
             float approachFrac = Math.Clamp(1f - (float)(finalAc.DistanceNm / 2.4), 0.15f, 1f);
             GodotVec2 planePos = new(c.X + lu * 120f, horY + 15f - gs * 58f + approachFrac * 30f);
@@ -962,7 +811,8 @@ public partial class CarrierStationCanvas : Control
             Color wakeCol = new(0.85f, 0.94f, 1f, 0.38f);
             DrawLine(planePos + new GodotVec2(-16f * pScale, 0), planePos + new GodotVec2(-36f * pScale, -22f), wakeCol, 2f);
             DrawLine(planePos + new GodotVec2(16f * pScale, 0), planePos + new GodotVec2(36f * pScale, -22f), wakeCol, 2f);
-            DrawAircraftSilhouette(planePos, finalAc.Role, -lu * 0.25f, pScale, _palette.Accent, false);
+            _shipRenderer.DrawAircraft25D(this, planePos, finalAc.Role, -lu * 0.25f, pScale,
+                _palette.Accent, selected: false, isLaunching: false, isNight, _animTime, _reducedMotion, _palette);
 
             // Telemetría de rumbo / velocidad / AOA / cable estimado
             double estAoa = 8.1 - (gs * 2.4);
@@ -1091,10 +941,8 @@ public partial class CarrierStationCanvas : Control
             DrawString(font, c + new GodotVec2(-14f, -ciwsR - 4f), "CIWS", HorizontalAlignment.Left, -1, 9, _palette.Warn);
         }
 
-        // Portaaviones en el centro + vector de rumbo
-        SimVec2 hDir = SimVec2.FromHeadingDeg(snap.ShipHeadingDeg);
-        DrawLine(c, c + new GodotVec2((float)hDir.X, (float)hDir.Y) * 28f, _palette.Accent, 2.5f);
-        DrawCircle(c, 7f, _palette.Accent);
+        // Portaaviones y escoltas del grupo de combate (siluetas navales tácticas)
+        _shipRenderer.DrawCicCarrierAndEscorts(this, c, rad, snap.ShipHeadingDeg, snap.CarrierSpec.Id, _palette, font);
 
         // Aeronaves amigas (AWACS, Tanquero MQ-25, CAP/ASW)
         foreach (var ac in snap.Aircraft.Where(a => a.Status is AircraftStatus.Airborne or AircraftStatus.MarshalStack or AircraftStatus.BingoFuel))
@@ -1171,11 +1019,58 @@ public partial class CarrierStationCanvas : Control
             }
         }
 
+        // Vector de intercepción CAP activo
+        if (extras?.InterceptAircraftId != null && extras.InterceptThreatId != null)
+        {
+            var iac = snap.Aircraft.FirstOrDefault(a => a.Id == extras.InterceptAircraftId.Value && a.Status is AircraftStatus.Airborne or AircraftStatus.MarshalStack or AircraftStatus.BingoFuel);
+            var ith = snap.Threats.FirstOrDefault(t => t.Id == extras.InterceptThreatId.Value && t.Alive);
+            if (iac != null && ith != null)
+            {
+                SimVec2 iDir = SimVec2.FromHeadingDeg(iac.BearingDeg);
+                double iDist = Math.Max(iac.DistanceNm, 10.0);
+                GodotVec2 ip = c + new GodotVec2((float)iDir.X, (float)iDir.Y) * (float)(Math.Min(1.0, iDist / maxNm) * rad);
+                GodotVec2 itp = c + new GodotVec2((float)ith.PositionNm.X, (float)ith.PositionNm.Y) * (float)(rad / maxNm);
+                DrawDashedLine(ip, itp, _palette.Safe, 2.2f, 8f);
+                if (font != null)
+                {
+                    GodotVec2 mid = (ip + itp) * 0.5f;
+                    DrawBadge(font, mid + new GodotVec2(0, -6f), "CAP INTERCEPT", _palette.Safe, 9, HorizontalAlignment.Center);
+                }
+            }
+        }
+
+        // Proyectiles activos en vuelo (SAM / CIWS / AAM) y destellos de impacto
+        if (extras?.ActiveProjectiles != null)
+        {
+            foreach (var pr in extras.ActiveProjectiles)
+            {
+                GodotVec2 sp = c + new GodotVec2((float)pr.StartNm.X, (float)pr.StartNm.Y) * (float)(rad / maxNm);
+                GodotVec2 pp = c + new GodotVec2((float)pr.PosNm.X, (float)pr.PosNm.Y) * (float)(rad / maxNm);
+                GodotVec2 tp = c + new GodotVec2((float)pr.TargetNm.X, (float)pr.TargetNm.Y) * (float)(rad / maxNm);
+                Color pCol = pr.Kind == "AAM" ? _palette.Accent : pr.Kind == "CIWS" ? _palette.Warn : _palette.Safe;
+                if (pr.Alive)
+                {
+                    DrawLine(sp, pp, new Color(pCol.R, pCol.G, pCol.B, 0.52f), pr.Kind == "CIWS" ? 1.8f : 2.5f);
+                    DrawCircle(pp, 4.2f, Colors.White);
+                    DrawCircle(pp, 7.5f, new Color(pCol.R, pCol.G, pCol.B, 0.45f));
+                }
+                else
+                {
+                    float burstFrac = Math.Clamp((float)((pr.AgeSec - pr.DurationSec) / 0.65), 0f, 1f);
+                    float br = 8f + burstFrac * 24f;
+                    float alpha = 1f - burstFrac;
+                    DrawCircle(tp, br, new Color(1f, 0.65f, 0.10f, alpha * 0.45f));
+                    DrawArc(tp, br, 0f, Mathf.Tau, 18, new Color(1f, 0.92f, 0.50f, alpha * 0.85f), 2.5f);
+                }
+            }
+        }
+
         // Barra inferior de ventanas de lanzamiento/recuperación (ciclo 24h)
         DrawScheduleStrip(new GodotVec2(14f, Size.Y - 46f), Size.X - 28f, extras, font);
 
         if (font != null)
         {
+            double hullPct = extras?.HullIntegrityPercent ?? 100.0;
             DrawBadge(font, new GodotVec2(14f, 24f),
                 $"CIC GRUPO DE COMBATE — Alcance {maxNm:0} MN · Impactos {extras?.ShipHits ?? 0}/3",
                 _palette.Accent, 13);
@@ -1186,7 +1081,28 @@ public partial class CarrierStationCanvas : Control
             DrawBadge(font, new GodotVec2(14f, 70f),
                 $"Amenazas aire/misil: {airThreatCount} · Submarinos: {subCount} · ASW: {((extras?.AswCooldownSec ?? 0) <= 0 ? "LISTO" : $"{extras!.AswCooldownSec:0}s")}{ewTxt}",
                 (airThreatCount + subCount > 0) ? _palette.Danger : _palette.Safe, 11);
+
+            // Hull integrity bar
+            var hBarBg = new Rect2(14f, 84f, 180f, 14f);
+            Color hCol = hullPct > 60.0 ? _palette.Safe : hullPct > 30.0 ? _palette.Warn : _palette.Danger;
+            DrawRect(hBarBg, _palette.Bg, filled: true);
+            DrawRect(new Rect2(hBarBg.Position + new GodotVec2(1f, 1f), new GodotVec2((float)(178.0 * hullPct / 100.0), 12f)), hCol, filled: true);
+            DrawRect(hBarBg, _palette.Border, filled: false, width: 1.2f);
+            DrawString(font, new GodotVec2(20f, 95f), $"CASCO {hullPct:0}%", HorizontalAlignment.Left, -1, 10, Colors.White);
         }
+    }
+
+    private GodotVec2 SmoothVisualPos(int aircraftId, GodotVec2 target)
+    {
+        if (_reducedMotion || !_aircraftVisualPos.TryGetValue(aircraftId, out var prev) || prev.DistanceTo(target) > 260f)
+        {
+            _aircraftVisualPos[aircraftId] = target;
+            return target;
+        }
+        float alpha = Math.Clamp((float)(_lastFrameDt * 7.5), 0.08f, 0.45f);
+        GodotVec2 next = prev.Lerp(target, alpha);
+        _aircraftVisualPos[aircraftId] = next;
+        return next;
     }
 
     private void DrawScheduleStrip(GodotVec2 pos, float width, CarrierExtras? extras, Font? font)

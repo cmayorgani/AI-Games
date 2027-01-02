@@ -95,12 +95,12 @@ public sealed class DuneSession
 
     private void InitializeMatch(HouseId playerHouse, HouseId enemyHouse, CampaignMissionDef? mission)
     {
-        int playerSolaris = mission?.PlayerStartSolaris ?? 2000;
+        int playerSolaris = mission?.PlayerStartSolaris ?? 3000;
         int enemySolaris = mission?.EnemyStartSolaris ?? (Difficulty switch
         {
-            Difficulty.Iniciado => 1200,
-            Difficulty.Comandante => 1800,
-            _ => 2400
+            Difficulty.Iniciado => 1800,
+            Difficulty.Comandante => 2600,
+            _ => 3200
         });
 
         _factions[TeamId.Player] = new FactionState
@@ -145,7 +145,7 @@ public sealed class DuneSession
             SpawnUnit(TeamId.Player, UnitType.Trooper, new SimVec2(px + 6.5, py + 3.5));
         }
 
-        // Enemy starting base
+        // Enemy starting base (parity with player in Skirmish and early Campaign missions)
         int ex = CurrentMap.EnemySpawnX;
         int ey = CurrentMap.EnemySpawnY;
         PlaceConcreteImmediate(TeamId.Enemy, ex, ey, 3, 2);
@@ -155,14 +155,50 @@ public sealed class DuneSession
         PlaceConcreteImmediate(TeamId.Enemy, ex, ey + 3, 3, 2);
         var enemyRef = SpawnBuildingInternal(TeamId.Enemy, BuildingType.Refinery, ex, ey + 3, onFullConcrete: true);
         SpawnHarvesterForRefinery(enemyRef);
-        PlaceConcreteImmediate(TeamId.Enemy, ex - 3, ey + 3, 2, 2);
-        SpawnBuildingInternal(TeamId.Enemy, BuildingType.Barracks, ex - 3, ey + 3, onFullConcrete: true);
-
-        int extraEnemy = mission?.ExtraEnemyUnits ?? (Difficulty == Difficulty.Emperador ? 3 : 1);
-        for (int i = 0; i < 2 + extraEnemy; i++)
+        if (mission != null && mission.Index >= 2)
         {
-            var uType = i % 3 == 0 ? UnitType.Quad : (i % 2 == 0 ? UnitType.Trooper : HouseCatalog.HousesById[enemyHouse].LightScoutUnit);
-            SpawnUnit(TeamId.Enemy, uType, new SimVec2(ex - 1.5 - (i * 0.6), ey + 5.8));
+            PlaceConcreteImmediate(TeamId.Enemy, ex - 3, ey + 3, 2, 2);
+            SpawnBuildingInternal(TeamId.Enemy, BuildingType.Barracks, ex - 3, ey + 3, onFullConcrete: true);
+        }
+
+        var enemyScout = HouseCatalog.HousesById[enemyHouse].LightScoutUnit;
+        if (mission != null && !mission.StartWithBaseBuilt)
+        {
+            // Misión 1: defensa inicial mínima mientras el jugador despliega su MCV
+            SpawnUnit(TeamId.Enemy, UnitType.LightInfantry, new SimVec2(ex - 1.5, ey + 5.8));
+            SpawnUnit(TeamId.Enemy, UnitType.LightInfantry, new SimVec2(ex - 2.3, ey + 5.8));
+        }
+        else if (mission == null)
+        {
+            // Escaramuza: paridad justa con el jugador según dificultad
+            switch (Difficulty)
+            {
+                case Difficulty.Iniciado:
+                    SpawnUnit(TeamId.Enemy, UnitType.LightInfantry, new SimVec2(ex - 1.5, ey + 5.8));
+                    SpawnUnit(TeamId.Enemy, enemyScout, new SimVec2(ex - 2.3, ey + 5.8));
+                    break;
+                case Difficulty.Comandante:
+                    SpawnUnit(TeamId.Enemy, enemyScout, new SimVec2(ex - 1.5, ey + 5.8));
+                    SpawnUnit(TeamId.Enemy, UnitType.LightInfantry, new SimVec2(ex - 2.3, ey + 5.8));
+                    SpawnUnit(TeamId.Enemy, UnitType.Trooper, new SimVec2(ex - 3.1, ey + 5.8));
+                    break;
+                default:
+                    SpawnUnit(TeamId.Enemy, enemyScout, new SimVec2(ex - 1.5, ey + 5.8));
+                    SpawnUnit(TeamId.Enemy, UnitType.LightInfantry, new SimVec2(ex - 2.3, ey + 5.8));
+                    SpawnUnit(TeamId.Enemy, UnitType.Trooper, new SimVec2(ex - 3.1, ey + 5.8));
+                    SpawnUnit(TeamId.Enemy, UnitType.Quad, new SimVec2(ex - 3.9, ey + 5.8));
+                    break;
+            }
+        }
+        else
+        {
+            // Campaña Misiones 2-6: escalado progresivo
+            int totalEnemy = 2 + mission.ExtraEnemyUnits;
+            for (int i = 0; i < totalEnemy; i++)
+            {
+                var uType = i % 4 == 3 ? UnitType.Quad : (i % 2 == 1 ? UnitType.Trooper : enemyScout);
+                SpawnUnit(TeamId.Enemy, uType, new SimVec2(ex - 1.5 - (i * 0.6), ey + 5.8));
+            }
         }
 
         // Spawn sandworms on open sand
@@ -180,7 +216,8 @@ public sealed class DuneSession
             });
         }
 
-        _enemyAi = new DuneAi(TeamId.Enemy, Difficulty);
+        bool extraGrace = mission != null && !mission.StartWithBaseBuilt;
+        _enemyAi = new DuneAi(TeamId.Enemy, Difficulty, extraGrace);
         RecalculatePowerAndSilos(TeamId.Player);
         RecalculatePowerAndSilos(TeamId.Enemy);
         UpdateFogOfWar();
@@ -1079,10 +1116,17 @@ public sealed class DuneSession
         }
     }
 
+    private static double GetPowerSpeedFactor(FactionState f)
+    {
+        if (!f.HasLowPower) return 1.0;
+        if (f.PowerConsumed > 0 && f.PowerProduced < f.PowerConsumed * 0.5) return 0.33;
+        return 0.5;
+    }
+
     private void UpdateProduction(TeamId team, double dt)
     {
         var f = GetFaction(team);
-        double powerFactor = f.HasLowPower ? 0.5 : 1.0;
+        double powerFactor = GetPowerSpeedFactor(f);
 
         if (f.ActiveBuilding != null)
         {
@@ -1105,11 +1149,15 @@ public sealed class DuneSession
     {
         if (queue.Count == 0) return;
 
-        var producer = _buildings.FirstOrDefault(b => b.Team == faction.Team && b.IsAlive && b.Type == producerType);
-        if (producer == null) return;
+        int producerCount = _buildings.Count(b => b.Team == faction.Team && b.IsAlive && b.Type == producerType);
+        if (producerCount == 0) return;
+
+        var producer = _buildings.First(b => b.Team == faction.Team && b.IsAlive && b.Type == producerType);
+        // Aceleración clásica de Dune 2000 por múltiples fábricas (2 -> 1.5x, 3+ -> 2.0x)
+        double multiFactoryFactor = producerCount >= 3 ? 2.0 : (producerCount == 2 ? 1.5 : 1.0);
 
         var item = queue[0];
-        item.Progress += dt;
+        item.Progress += dt * multiFactoryFactor;
         if (item.Progress >= item.TotalTime)
         {
             queue.RemoveAt(0);
@@ -1322,7 +1370,9 @@ public sealed class DuneSession
                     var cell = Tiles[tx, ty];
                     if (cell.SpiceAmount <= 0)
                     {
-                        if (h.Cargo >= def.MaxCargo * 0.85)
+                        var nextSpice = FindNearestSpiceTile(h.Position);
+                        bool noNearbySpice = !nextSpice.HasValue || nextSpice.Value.DistanceTo(h.Position) > 6.0;
+                        if (h.Cargo >= def.MaxCargo * 0.75 || (noNearbySpice && h.Cargo >= def.MaxCargo * 0.35))
                         {
                             h.HarvesterState = HarvesterState.ReturningToRefinery;
                         }
@@ -1334,8 +1384,17 @@ public sealed class DuneSession
                     }
 
                     double taken = Math.Min(Math.Min(HarvesterHarvestRate * dt, cell.SpiceAmount), def.MaxCargo - h.Cargo);
+                    int cargoFloorBefore = (int)Math.Floor(h.Cargo);
                     h.Cargo += taken;
-                    cell.SpiceAmount -= (int)Math.Ceiling(taken);
+                    int removed = (int)Math.Floor(h.Cargo) - cargoFloorBefore;
+                    if (taken >= cell.SpiceAmount - 1e-6)
+                    {
+                        cell.SpiceAmount = 0;
+                    }
+                    else
+                    {
+                        cell.SpiceAmount -= removed;
+                    }
                     if (cell.SpiceAmount <= 0)
                     {
                         cell.SpiceAmount = 0;
@@ -2350,7 +2409,12 @@ public sealed class DuneSession
     {
         var f = GetFaction(team);
         f.SpiceHarvested += amount;
-        double room = Math.Max(0.0, f.SiloCapacity - f.Solaris);
+        if (f.Solaris >= f.SiloCapacity)
+        {
+            f.SpiceOverflowLost += (int)Math.Ceiling(amount);
+            return;
+        }
+        double room = f.SiloCapacity - f.Solaris;
         if (amount <= room)
         {
             f.Solaris += amount;

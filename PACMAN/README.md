@@ -46,5 +46,5 @@ GODOT_BIN=/ruta/a/godot-mono ./scripts/build.sh all
 
 - **Autor:** Carlos Mayorga Hernández ([@cmayorgani](https://github.com/cmayorgani))
 - **Repositorio:** https://github.com/cmayorgani/AI-Games
-- **Licencia:** MIT · Copyright (c) 2026 Carlos Mayorga Hernández — AI-Games Series (MIT)
+- **Licencia:** GNU GPL-3.0 · Copyright (c) 2026 Carlos Mayorga Hernández — AI-Games Series (GPL-3.0)
 - **Herramientas:** Godot 4.5 .NET · C# .NET 8 · xUnit · Google Antigravity / Google Gemini

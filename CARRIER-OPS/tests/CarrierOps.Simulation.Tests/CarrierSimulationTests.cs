@@ -466,4 +466,182 @@ public sealed class CarrierSimulationTests
         Assert.Equal("CRITICA", recEm.Urgency);
         Assert.NotNull(s2.GetSnapshot().Extras?.RecommendedAction);
     }
+
+    [Fact]
+    public void LsoCall_PowerEasyComeLeftComeRight_CorrectsApproachOverTicks()
+    {
+        var s = new CarrierSession(CarrierClassId.NimitzCvn68, difficulty: Difficulty.Aviador);
+        s.DebugSetShipHeadingAndSpeed(s.AmbientWindDeg, 24.0);
+        Assert.True(s.ClearToLand().Accepted);
+        var f = s.Aircraft.First(a => a.Status == AircraftStatus.FinalApproach);
+        double gs0 = f.GlideslopeError;
+        double lu0 = f.LineupError;
+
+        Assert.True(s.IssueLsoCall(LsoCallKind.Power).Accepted);
+        Assert.True(s.IssueLsoCall(LsoCallKind.ComeRight).Accepted);
+        StepSec(s, 2.0);
+        var afterUpRight = s.Aircraft.First(a => a.Id == f.Id);
+        Assert.True(afterUpRight.GlideslopeError > gs0 + 0.08);
+        Assert.True(afterUpRight.LineupError > lu0 + 0.08);
+        Assert.True(Math.Abs(afterUpRight.LsoPitchCorrection) < 0.05);
+
+        double gs1 = afterUpRight.GlideslopeError;
+        double lu1 = afterUpRight.LineupError;
+        Assert.True(s.IssueLsoCall(LsoCallKind.Easy).Accepted);
+        Assert.True(s.IssueLsoCall(LsoCallKind.ComeLeft).Accepted);
+        StepSec(s, 2.0);
+        var afterDownLeft = s.Aircraft.First(a => a.Id == f.Id);
+        Assert.True(afterDownLeft.GlideslopeError < gs1 - 0.08);
+        Assert.True(afterDownLeft.LineupError < lu1 - 0.08);
+    }
+
+    [Fact]
+    public void LsoCall_TextCommands_WorkAndRejectWithoutFinal()
+    {
+        var s = new CarrierSession();
+        Assert.False(s.ExecuteTextCommand("POWER").Accepted);
+        Assert.True(s.ClearToLand().Accepted);
+
+        Assert.True(s.ExecuteTextCommand("POWER").Accepted);
+        Assert.True(s.ExecuteTextCommand("REDUCIR").Accepted);
+        Assert.True(s.ExecuteTextCommand("IZQ").Accepted);
+        Assert.True(s.ExecuteTextCommand("DER").Accepted);
+        var f = s.Aircraft.First(a => a.Status == AircraftStatus.FinalApproach);
+        Assert.True(f.LsoCallActiveSec > 0.0);
+    }
+
+    [Fact]
+    public void LsoCall_ReducedResponseUnderHydraulicFailureAndAlmirante()
+    {
+        var normal = new CarrierSession(difficulty: Difficulty.Cadete);
+        var hard = new CarrierSession(difficulty: Difficulty.Almirante);
+        Assert.True(normal.ClearToLand().Accepted);
+        Assert.True(hard.ClearToLand().Accepted);
+        var acHard = hard.Aircraft.First(a => a.Status == AircraftStatus.FinalApproach);
+        Assert.True(hard.DeclareEmergency(acHard.Id, EmergencyKind.HydraulicFailure).Accepted);
+
+        Assert.True(normal.IssueLsoCall(LsoCallKind.Power).Accepted);
+        Assert.True(hard.IssueLsoCall(LsoCallKind.Power).Accepted);
+        double normCorr = normal.Aircraft.First(a => a.Status == AircraftStatus.FinalApproach).LsoPitchCorrection;
+        double hardCorr = hard.Aircraft.First(a => a.Status == AircraftStatus.FinalApproach).LsoPitchCorrection;
+        Assert.True(normCorr > hardCorr * 2.0);
+    }
+
+    [Fact]
+    public void ArrestedTrap_SetsTurnaroundTimerAndLastWireCaught()
+    {
+        var s = new CarrierSession(CarrierClassId.NimitzCvn68);
+        s.DebugSetShipHeadingAndSpeed(s.AmbientWindDeg, 24.0);
+        var air = s.Aircraft.First(a => a.Status == AircraftStatus.MarshalStack);
+        s.DebugForceFinalApproach(air.Id, gsErr: 0.14, luErr: 0.05);
+        StepSec(s, 1.0);
+
+        var snap = s.GetSnapshot();
+        Assert.NotNull(snap.Extras);
+        Assert.Equal(3, snap.Extras!.LastWireCaught);
+        Assert.True(snap.Extras.LastWireAgeSec < 2.0);
+
+        // Wait for ArrestedRollout (5 s) to finish -> TurnaroundSec becomes ~12 s
+        StepSec(s, 5.2);
+        var parked = s.Aircraft.First(a => a.Id == air.Id);
+        Assert.Equal(AircraftStatus.DeckParked, parked.Status);
+        Assert.True(parked.TurnaroundSec > 9.0);
+
+        // Cannot stage servicing aircraft directly until turnaround finishes
+        Assert.False(s.StageOnCatapult(parked.Id).Accepted);
+        StepSec(s, 12.5);
+        Assert.Equal(0.0, s.Aircraft.First(a => a.Id == air.Id).TurnaroundSec, 3);
+        Assert.True(s.StageOnCatapult(parked.Id).Accepted);
+    }
+
+    [Fact]
+    public void CapIntercept_AndTextCommand_ShootsDownAirThreatWithAamTrail()
+    {
+        var s = new CarrierSession(CarrierClassId.NimitzCvn68);
+        s.DebugAddThreat(new ThreatContact(200, "T-200", "Caza hostil", new Vec2(0, -14), 180, 350, true));
+
+        var r = s.ExecuteTextCommand("INTERCEPTAR");
+        Assert.True(r.Accepted);
+        var snapMid = s.GetSnapshot();
+        Assert.NotNull(snapMid.Extras?.InterceptAircraftId);
+
+        // Advance until CAP closes within 10 MN and fires AAM
+        StepSec(s, 45.0);
+        Assert.Equal(1, s.ThreatsDestroyed);
+        Assert.False(s.Threats.First(t => t.Id == 200).Alive);
+
+        // Verify immediate close-range intercept emits AAM projectile trail
+        var s2 = new CarrierSession(CarrierClassId.NimitzCvn68);
+        s2.DebugAddThreat(new ThreatContact(201, "T-201", "Caza hostil", new Vec2(0, -4), 180, 350, true));
+        Assert.True(s2.DispatchCapIntercept().Accepted);
+        Assert.Equal(1, s2.ThreatsDestroyed);
+        Assert.Contains(s2.GetSnapshot().Extras!.ActiveProjectiles!, p => p.Kind == "AAM");
+    }
+
+    [Fact]
+    public void PointDefense_SpawnsActiveProjectileAndKeepsDeterministicKill()
+    {
+        var s = new CarrierSession();
+        s.DebugAddThreat(new ThreatContact(210, "T-210", "Misil antibuque", new Vec2(32, 0), 270, 500, true));
+        Assert.True(s.FirePointDefense().Accepted);
+        Assert.Equal(1, s.ThreatsDestroyed);
+        var projs = s.GetSnapshot().Extras!.ActiveProjectiles!;
+        Assert.Single(projs);
+        Assert.Equal("SAM", projs[0].Kind);
+        Assert.True(projs[0].Alive);
+
+        StepSec(s, 2.0);
+        Assert.False(s.ActiveProjectiles[0].Alive); // burst phase
+        StepSec(s, 1.0);
+        Assert.Empty(s.ActiveProjectiles);
+    }
+
+    [Fact]
+    public void CarrierDamage_ReducesHullIntegrityAndDisablesCatapult()
+    {
+        var s = new CarrierSession(CarrierClassId.NimitzCvn68);
+        Assert.Equal(100.0, s.HullIntegrityPercent);
+        Assert.All(s.Catapults, c => Assert.True(c.Available));
+
+        s.DebugAddThreat(new ThreatContact(220, "T-220", "Misil antibuque", new Vec2(2.0, 0), 270, 600, true));
+        StepSec(s, 1.0);
+
+        Assert.Equal(1, s.ShipHits);
+        Assert.Equal(75.0, s.HullIntegrityPercent);
+        Assert.Equal(75.0, s.GetSnapshot().Extras!.HullIntegrityPercent);
+        Assert.Contains(s.Catapults, c => !c.Available && c.ReloadRemainingSec >= 23.0);
+        Assert.True(s.DeckFireActive);
+    }
+
+    [Fact]
+    public void SortieLoadout_ReconBoostsRadarRange_AndCargaCommandSwitchesLoadout()
+    {
+        var s = new CarrierSession(CarrierClassId.NimitzCvn68);
+        int baseRange = s.AwacsBonusRangeNm;
+        var fighter = s.Aircraft.First(a => a.Status == AircraftStatus.MarshalStack);
+
+        Assert.True(s.ExecuteTextCommand($"CARGA {fighter.Id} RECON").Accepted);
+        Assert.Equal(SortieLoadout.Recon, s.Aircraft.First(a => a.Id == fighter.Id).Loadout);
+        Assert.Equal(baseRange + 15, s.AwacsBonusRangeNm);
+
+        Assert.True(s.ExecuteTextCommand($"CARGA {fighter.Id} ATAQUE").Accepted);
+        Assert.Equal(SortieLoadout.Strike, s.Aircraft.First(a => a.Id == fighter.Id).Loadout);
+        Assert.Equal(baseRange, s.AwacsBonusRangeNm);
+
+        Assert.True(s.ExecuteTextCommand($"CARGA {fighter.Id} CAP").Accepted);
+        Assert.Equal(SortieLoadout.Cap, s.Aircraft.First(a => a.Id == fighter.Id).Loadout);
+        Assert.False(s.ExecuteTextCommand($"CARGA {fighter.Id} BOMBA").Accepted);
+    }
+
+    [Fact]
+    public void SortieLoadout_StrikeCountsTowardStrikeLaunches()
+    {
+        var s = new CarrierSession(CarrierClassId.NimitzCvn68);
+        s.DebugSetShipHeadingAndSpeed(s.AmbientWindDeg, 26.0);
+        var parked = s.Aircraft.First(a => a.Status == AircraftStatus.DeckParked);
+        Assert.True(s.SetAircraftLoadout(parked.Id, SortieLoadout.Strike).Accepted);
+        Assert.True(s.StageOnCatapult(parked.Id).Accepted);
+        Assert.True(s.LaunchCatapult().Accepted);
+        Assert.Equal(1, s.StrikeLaunches);
+    }
 }
