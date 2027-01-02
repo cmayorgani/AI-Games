@@ -7,9 +7,9 @@ public sealed record GamePalette(
     string Id,
     string DisplayName,
     bool IsDark,
-    bool IsHighContrast,
     Color MapBg,
     Color WaterFill,
+    Color WaterDeep,
     Color WaterShore,
     Color GridLine,
     Color Ink,
@@ -33,104 +33,80 @@ public static class GameTheme
     public const int HeaderFontSize = 22;
     public const int TitleFontSize = 36;
 
-    // 8 colorblind-friendly transit line colors (distinct hue & luminance) with L1..L8 labels
-    public static readonly Color[] LineColors =
+    // 8 high-contrast, colorblind-friendly transit line colors tailored per theme
+    public static readonly Color[] LineColorsDark =
     {
-        new("#E03131"), // L1 Crimson Red
-        new("#1971C2"), // L2 Transit Blue
-        new("#F08C00"), // L3 Amber Orange
-        new("#2F9E44"), // L4 Emerald Green
-        new("#9C36B5"), // L5 Royal Violet
-        new("#0C8599"), // L6 Deep Teal
-        new("#C2255C"), // L7 Magenta Rose
-        new("#6D4C41")  // L8 Umber Brown
+        new("#FF5263"), // L1 Coral Red
+        new("#38BDF8"), // L2 Sky Blue
+        new("#FBBF24"), // L3 Amber Gold
+        new("#34D399"), // L4 Mint Emerald
+        new("#C084FC"), // L5 Soft Violet
+        new("#22D3EE"), // L6 Bright Cyan
+        new("#F472B6"), // L7 Rose Pink
+        new("#FB923C")  // L8 Warm Orange
     };
 
-    public static readonly Color[] LineColorsHighContrast =
+    public static readonly Color[] LineColorsLight =
     {
-        new("#FF4D4D"), // L1
-        new("#4DABF7"), // L2
-        new("#FFD43B"), // L3
-        new("#69DB7C"), // L4
-        new("#DA77F2"), // L5
-        new("#3BC9DB"), // L6
-        new("#FF87B2"), // L7
-        new("#FFA94D")  // L8
+        new("#DC2626"), // L1 Crimson Red
+        new("#1D4ED8"), // L2 Royal Blue
+        new("#EA580C"), // L3 Deep Orange
+        new("#15803D"), // L4 Forest Green
+        new("#9333EA"), // L5 Transit Purple
+        new("#0E7490"), // L6 Deep Teal
+        new("#BE185D"), // L7 Magenta Rose
+        new("#78350F")  // L8 Umber Brown
     };
 
     public static readonly GamePalette[] Palettes =
     {
-        // 1. Mapa Día Clásico (Harry Beck light paper style)
+        // 0. Modo Oscuro (Default)
         new(
-            Id: "classic_day",
-            DisplayName: "Mapa Día Clásico",
-            IsDark: false,
-            IsHighContrast: false,
-            MapBg: new Color("#F6F4EE"),
-            WaterFill: new Color("#CBE4F3"),
-            WaterShore: new Color("#9EC8E2"),
-            GridLine: new Color(0.12f, 0.14f, 0.18f, 0.065f),
-            Ink: new Color("#1F242D"),
-            StationFill: new Color("#FFFFFF"),
-            UiWindow: new Color("#ECE8DE"),
-            UiPanel: new Color("#FFFFFF"),
-            UiCard: new Color("#F3F0E8"),
-            UiBorder: new Color("#C8C2B4"),
-            Accent: new Color("#1971C2"),
-            TextPrimary: new Color("#1F242D"),
-            TextMuted: new Color("#5B6370"),
-            Success: new Color("#2B8A3E"),
-            Warning: new Color("#E67700"),
-            Danger: new Color("#C92A2A"),
-            ShinkansenGold: new Color("#D4A017")),
-
-        // 2. Metro Nocturno (Modern transit ops dark map)
-        new(
-            Id: "night",
-            DisplayName: "Metro Nocturno",
+            Id: "dark",
+            DisplayName: "Modo Oscuro",
             IsDark: true,
-            IsHighContrast: false,
-            MapBg: new Color("#121722"),
-            WaterFill: new Color("#1B2B44"),
-            WaterShore: new Color("#2A446B"),
-            GridLine: new Color(0.55f, 0.68f, 0.90f, 0.08f),
-            Ink: new Color("#E8EEF8"),
-            StationFill: new Color("#182030"),
-            UiWindow: new Color("#0D111A"),
-            UiPanel: new Color("#171E2C"),
-            UiCard: new Color("#1F293B"),
-            UiBorder: new Color("#334460"),
+            MapBg: new Color("#0F172A"),
+            WaterFill: new Color("#1B365D"),
+            WaterDeep: new Color("#142847"),
+            WaterShore: new Color("#2A528A"),
+            GridLine: new Color(0.58f, 0.72f, 0.92f, 0.08f),
+            Ink: new Color("#F8FAFC"),
+            StationFill: new Color("#0B1220"),
+            UiWindow: new Color("#090E1A"),
+            UiPanel: new Color("#131C2E"),
+            UiCard: new Color("#1E293B"),
+            UiBorder: new Color("#3B4D6B"),
             Accent: new Color("#38BDF8"),
-            TextPrimary: new Color("#E8EEF8"),
-            TextMuted: new Color("#9AA8BE"),
+            TextPrimary: new Color("#F8FAFC"),
+            TextMuted: new Color("#94A3B8"),
             Success: new Color("#34D399"),
             Warning: new Color("#FBBF24"),
             Danger: new Color("#F87171"),
             ShinkansenGold: new Color("#FACC15")),
 
-        // 3. Alto Contraste (WCAG maximal legibility)
+        // 1. Modo Claro
         new(
-            Id: "high_contrast",
-            DisplayName: "Alto Contraste",
-            IsDark: true,
-            IsHighContrast: true,
-            MapBg: new Color("#080A0F"),
-            WaterFill: new Color("#163A63"),
-            WaterShore: new Color("#4DABF7"),
-            GridLine: new Color(1f, 1f, 1f, 0.12f),
-            Ink: new Color("#FFFFFF"),
-            StationFill: new Color("#000000"),
-            UiWindow: new Color("#000000"),
-            UiPanel: new Color("#0E1117"),
-            UiCard: new Color("#161B22"),
-            UiBorder: new Color("#FFFFFF"),
-            Accent: new Color("#FFD43B"),
-            TextPrimary: new Color("#FFFFFF"),
-            TextMuted: new Color("#E2E8F0"),
-            Success: new Color("#4ADE80"),
-            Warning: new Color("#FFD43B"),
-            Danger: new Color("#FF4D4D"),
-            ShinkansenGold: new Color("#FFE066"))
+            Id: "light",
+            DisplayName: "Modo Claro",
+            IsDark: false,
+            MapBg: new Color("#F8F6F0"),
+            WaterFill: new Color("#C5E4F7"),
+            WaterDeep: new Color("#B2D8F2"),
+            WaterShore: new Color("#7EB8DC"),
+            GridLine: new Color(0.10f, 0.14f, 0.20f, 0.06f),
+            Ink: new Color("#18202C"),
+            StationFill: new Color("#FFFFFF"),
+            UiWindow: new Color("#ECE8DF"),
+            UiPanel: new Color("#FFFFFF"),
+            UiCard: new Color("#F2EFE7"),
+            UiBorder: new Color("#BCB6A8"),
+            Accent: new Color("#1971C2"),
+            TextPrimary: new Color("#18202C"),
+            TextMuted: new Color("#4B5563"),
+            Success: new Color("#2B8A3E"),
+            Warning: new Color("#D97706"),
+            Danger: new Color("#DC2626"),
+            ShinkansenGold: new Color("#D4A017"))
     };
 
     public static GamePalette GetPalette(int index)
@@ -141,11 +117,17 @@ public static class GameTheme
 
     public static Color GetLineColor(int lineId, GamePalette palette)
     {
-        var arr = palette.IsHighContrast ? LineColorsHighContrast : LineColors;
+        var arr = palette.IsDark ? LineColorsDark : LineColorsLight;
         return arr[Math.Clamp(lineId, 0, arr.Length - 1)];
     }
 
     public static string GetLineLabel(int lineId) => $"L{lineId + 1}";
+
+    public static Color GetContrastTextColor(Color bg)
+    {
+        float lum = (0.299f * bg.R) + (0.587f * bg.G) + (0.114f * bg.B);
+        return lum > 0.56f ? new Color("#0F172A") : new Color("#FFFFFF");
+    }
 
     public static StyleBoxFlat MakePanelStyle(Color bg, Color border, int borderWidth = 2, int radius = 8, int pad = 8)
     {
@@ -175,30 +157,62 @@ public static class GameTheme
             DefaultFontSize = BaseFontSize
         };
 
+        Color hoverText = p.IsDark ? p.UiWindow : new Color("#FFFFFF");
+
         theme.SetColor("font_color", "Label", p.TextPrimary);
         theme.SetFontSize("font_size", "Label", BaseFontSize);
 
-        Color hoverText = p.IsDark ? p.UiWindow : new Color("#FFFFFF");
+        // Buttons
         theme.SetColor("font_color", "Button", p.TextPrimary);
         theme.SetColor("font_hover_color", "Button", hoverText);
         theme.SetColor("font_pressed_color", "Button", hoverText);
+        theme.SetColor("font_hover_pressed_color", "Button", hoverText);
         theme.SetColor("font_focus_color", "Button", p.TextPrimary);
         theme.SetColor("font_disabled_color", "Button", p.TextMuted.Lerp(p.UiPanel, 0.45f));
         theme.SetFontSize("font_size", "Button", SmallFontSize + 1);
         theme.SetStylebox("normal", "Button", MakePanelStyle(p.UiCard, p.UiBorder, 1, 6, 7));
         theme.SetStylebox("hover", "Button", MakePanelStyle(p.Accent, p.Accent, 1, 6, 7));
         theme.SetStylebox("pressed", "Button", MakePanelStyle(p.Accent.Darkened(0.12f), p.Ink, 1, 6, 7));
+        theme.SetStylebox("focus", "Button", MakePanelStyle(p.UiCard, p.Accent, 2, 6, 7));
         theme.SetStylebox("disabled", "Button", MakePanelStyle(p.UiPanel, p.UiBorder.Lerp(p.UiPanel, 0.55f), 1, 6, 7));
 
+        // PanelContainer
         theme.SetStylebox("panel", "PanelContainer", MakePanelStyle(p.UiPanel, p.UiBorder, 2, 8, 8));
-        theme.SetColor("font_color", "CheckBox", p.TextPrimary);
-        theme.SetFontSize("font_size", "CheckBox", BaseFontSize - 1);
 
+        // CheckBox (all states so text is never invisible)
+        theme.SetColor("font_color", "CheckBox", p.TextPrimary);
+        theme.SetColor("font_hover_color", "CheckBox", p.Accent);
+        theme.SetColor("font_pressed_color", "CheckBox", p.TextPrimary);
+        theme.SetColor("font_hover_pressed_color", "CheckBox", p.Accent);
+        theme.SetColor("font_focus_color", "CheckBox", p.TextPrimary);
+        theme.SetFontSize("font_size", "CheckBox", BaseFontSize - 1);
+        var transparentBox = new StyleBoxEmpty();
+        theme.SetStylebox("normal", "CheckBox", transparentBox);
+        theme.SetStylebox("hover", "CheckBox", transparentBox);
+        theme.SetStylebox("pressed", "CheckBox", transparentBox);
+        theme.SetStylebox("hover_pressed", "CheckBox", transparentBox);
+        theme.SetStylebox("focus", "CheckBox", transparentBox);
+
+        // OptionButton (all states)
         theme.SetColor("font_color", "OptionButton", p.TextPrimary);
         theme.SetColor("font_hover_color", "OptionButton", p.TextPrimary);
+        theme.SetColor("font_pressed_color", "OptionButton", p.TextPrimary);
+        theme.SetColor("font_hover_pressed_color", "OptionButton", p.TextPrimary);
+        theme.SetColor("font_focus_color", "OptionButton", p.TextPrimary);
         theme.SetStylebox("normal", "OptionButton", MakePanelStyle(p.UiCard, p.UiBorder, 1, 6, 7));
         theme.SetStylebox("hover", "OptionButton", MakePanelStyle(p.UiCard, p.Accent, 2, 6, 7));
+        theme.SetStylebox("pressed", "OptionButton", MakePanelStyle(p.UiCard.Lightened(p.IsDark ? 0.08f : 0f), p.Accent, 2, 6, 7));
+        theme.SetStylebox("focus", "OptionButton", MakePanelStyle(p.UiCard, p.Accent, 2, 6, 7));
 
+        // PopupMenu (dropdown list for OptionButton so popups match the theme)
+        theme.SetStylebox("panel", "PopupMenu", MakePanelStyle(p.UiPanel, p.UiBorder, 2, 8, 6));
+        theme.SetStylebox("hover", "PopupMenu", MakePanelStyle(p.Accent, p.Accent, 0, 5, 4));
+        theme.SetColor("font_color", "PopupMenu", p.TextPrimary);
+        theme.SetColor("font_hover_color", "PopupMenu", hoverText);
+        theme.SetColor("font_disabled_color", "PopupMenu", p.TextMuted);
+        theme.SetFontSize("font_size", "PopupMenu", SmallFontSize + 1);
+
+        // ProgressBar
         theme.SetStylebox("background", "ProgressBar", MakePanelStyle(p.UiCard, p.UiBorder, 1, 4, 1));
         theme.SetStylebox("fill", "ProgressBar", MakePanelStyle(p.Accent, p.Accent, 0, 3, 0));
 

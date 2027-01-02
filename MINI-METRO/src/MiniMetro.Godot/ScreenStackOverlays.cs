@@ -137,6 +137,13 @@ public sealed partial class ScreenStackOverlays : Control
         CallDeferred(nameof(UpdateCardSizes));
     }
 
+    public void SyncPaletteSelection(int index)
+    {
+        int clamped = Math.Clamp(index, 0, GameTheme.Palettes.Length - 1);
+        if (_paletteOption != null) _paletteOption.Selected = clamped;
+        if (_pausePaletteOption != null) _pausePaletteOption.Selected = clamped;
+    }
+
     public void ApplyPalette(GamePalette p)
     {
         _palette = p;
@@ -307,7 +314,7 @@ public sealed partial class ScreenStackOverlays : Control
         _recordLabel.AddThemeFontSizeOverride("font_size", GameTheme.SmallFontSize);
         vb.AddChild(_recordLabel);
 
-        var palRow = MakeRow("Paleta visual:");
+        var palRow = MakeRow("Tema visual:");
         _paletteOption = MakeOptionButton();
         for (int i = 0; i < GameTheme.Palettes.Length; i++) _paletteOption.AddItem(GameTheme.Palettes[i].DisplayName, i);
         _paletteOption.ItemSelected += idx =>
@@ -387,7 +394,7 @@ public sealed partial class ScreenStackOverlays : Control
         title.HorizontalAlignment = HorizontalAlignment.Center;
         vb.AddChild(title);
 
-        var palRow = MakeRow("Paleta:");
+        var palRow = MakeRow("Tema:");
         _pausePaletteOption = MakeOptionButton();
         for (int i = 0; i < GameTheme.Palettes.Length; i++) _pausePaletteOption.AddItem(GameTheme.Palettes[i].DisplayName, i);
         _pausePaletteOption.ItemSelected += idx =>

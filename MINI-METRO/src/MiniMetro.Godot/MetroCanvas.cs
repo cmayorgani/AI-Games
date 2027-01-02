@@ -691,8 +691,33 @@ public sealed partial class MetroCanvas : Control
         // 6. Stations (8 geometric shapes + overcrowd ring + interchange double halo + EXP badge + passengers)
         DrawStations(Session, scale);
 
-        // 7. Off-screen overcrowd radar arrow
+        // 7. Subtle city watermark (bottom-left)
+        DrawCityWatermark(Session);
+
+        // 8. Off-screen overcrowd radar arrow
         DrawOvercrowdRadar(Session);
+    }
+
+    private void DrawCityWatermark(MetroSession session)
+    {
+        var font = ThemeDB.FallbackFont;
+        string cityLabel = session.City.Name.ToUpperInvariant();
+        string subLabel = $"{session.City.Country} · {session.Stations.Count} estaciones";
+        Color mainCol = new(Palette.TextPrimary.R, Palette.TextPrimary.G, Palette.TextPrimary.B, Palette.IsDark ? 0.22f : 0.26f);
+        Color subCol = new(Palette.TextMuted.R, Palette.TextMuted.G, Palette.TextMuted.B, Palette.IsDark ? 0.30f : 0.38f);
+        DrawString(font, new GodotVec2(24f, Size.Y - 36f), cityLabel, HorizontalAlignment.Left, -1, 28, mainCol);
+        DrawString(font, new GodotVec2(24f, Size.Y - 16f), subLabel, HorizontalAlignment.Left, -1, 14, subCol);
+    }
+
+    private void DrawRoundedPolyline(GodotVec2[] pts, Color color, float width)
+    {
+        if (pts.Length < 2) return;
+        DrawPolyline(pts, color, width, true);
+        float r = width * 0.5f;
+        for (int i = 0; i < pts.Length; i++)
+        {
+            DrawCircle(pts[i], r, color);
+        }
     }
 
     private void DrawEmptyCityHint()
@@ -705,7 +730,7 @@ public sealed partial class MetroCanvas : Control
 
     private void DrawMetroLines(MetroSession session, Dictionary<string, List<int>> sharedMap, float scale)
     {
-        float lineWidth = MathF.Max(4.5f, 9.0f * scale);
+        float lineWidth = MathF.Max(5.0f, 9.5f * scale);
         bool dimOthers = _hoverLineId >= 0;
 
         for (int l = 0; l < session.Lines.Count; l++)
@@ -717,11 +742,11 @@ public sealed partial class MetroCanvas : Control
             bool isHighlighted = line.Id == SelectedLineId || line.Id == _hoverLineId;
             if (dimOthers && line.Id != _hoverLineId)
             {
-                color = new Color(color, 0.35f);
+                color = new Color(color, 0.28f);
             }
-            else if (isHighlighted && !Palette.IsHighContrast)
+            else if (isHighlighted && !Palette.IsDark)
             {
-                color = color.Lightened(0.06f);
+                color = color.Lightened(0.05f);
             }
 
             float width = isHighlighted ? lineWidth * 1.18f : lineWidth;
@@ -739,18 +764,57 @@ public sealed partial class MetroCanvas : Control
                 float off = GetParallelOffset(sharedMap, line.Id, u, v, scale);
                 var poly = OffsetPolyline(BuildOctilinearPath(sa, sb), off);
 
-                // Subtle outline for high-contrast & crisp separation over water
-                float outlineW = width + MathF.Max(2f, 3f * scale);
-                DrawPolyline(poly, new Color(Palette.MapBg, 0.65f), outlineW, true);
-                DrawPolyline(poly, color, width, true);
+                // Dark-mode subtle glow behind active/hovered line
+                if (Palette.IsDark && isHighlighted && (!dimOthers || line.Id == _hoverLineId))
+                {
+                    DrawRoundedPolyline(poly, new Color(color.R, color.G, color.B, 0.22f), width + MathF.Max(8f, 12f * scale));
+                }
+
+                // Crisp casing separating overlapping lines & water crossings
+                float outlineW = width + MathF.Max(2.5f, 3.6f * scale);
+                DrawRoundedPolyline(poly, new Color(Palette.MapBg, 0.88f), outlineW);
+                DrawRoundedPolyline(poly, color, width);
 
                 // Express line dashed center accent
                 if (line.IsExpressLine)
                 {
-                    DrawDashedPolyline(poly, Palette.StationFill, MathF.Max(1.5f, 2.2f * scale), 10f * scale, 8f * scale);
+                    DrawDashedPolyline(poly, Palette.StationFill, MathF.Max(1.6f, 2.4f * scale), 10f * scale, 8f * scale);
+                }
+
+                // Iconic Mini Metro T-cap handles at both ends of non-loop lines
+                if (!line.IsLoop && poly.Length >= 2)
+                {
+                    if (s == 0)
+                    {
+                        var dir = (poly[0] - poly[1]).Normalized();
+                        DrawTerminalCap(poly[0], dir, color, width, scale);
+                    }
+                    if (s == segCount - 1)
+                    {
+                        var dir = (poly[^1] - poly[^2]).Normalized();
+                        DrawTerminalCap(poly[^1], dir, color, width, scale);
+                    }
                 }
             }
         }
+    }
+
+    private void DrawTerminalCap(GodotVec2 stationPos, GodotVec2 outDir, Color color, float lineWidth, float scale)
+    {
+        if (outDir.LengthSquared() < 0.001f) return;
+        float dist = 24f * scale;
+        float halfBar = 9.5f * scale;
+        var capCenter = stationPos + (outDir * dist);
+        var perp = new GodotVec2(-outDir.Y, outDir.X);
+        var p1 = capCenter - (perp * halfBar);
+        var p2 = capCenter + (perp * halfBar);
+
+        DrawLine(stationPos, capCenter, new Color(Palette.MapBg, 0.85f), lineWidth + (2.5f * scale), true);
+        DrawLine(stationPos, capCenter, color, lineWidth * 0.92f, true);
+        DrawLine(p1, p2, new Color(Palette.MapBg, 0.90f), lineWidth + (2.5f * scale), true);
+        DrawLine(p1, p2, color, MathF.Max(3.5f, lineWidth * 0.88f), true);
+        DrawCircle(p1, lineWidth * 0.42f, color);
+        DrawCircle(p2, lineWidth * 0.42f, color);
     }
 
     private void DrawDragPreview(MetroSession session, float scale)
@@ -925,12 +989,18 @@ public sealed partial class MetroCanvas : Control
             // Interchange double halo
             if (st.HasInterchange)
             {
+                DrawCircle(pos, r + (8.5f * scale), new Color(Palette.MapBg, 0.85f));
                 DrawCircle(pos, r + (7.5f * scale), Palette.StationFill);
                 DrawArc(pos, r + (7.5f * scale), 0f, Mathf.Tau, 32, Palette.Ink, MathF.Max(2f, 3f * scale), true);
             }
+            else
+            {
+                // Subtle outer contrast halo so stations pop cleanly over intersecting lines
+                DrawCircle(pos, r + (4.0f * scale), new Color(Palette.MapBg, 0.78f));
+            }
 
             // Main station geometric shape
-            DrawShape(st.Shape, pos, r, Palette.StationFill, Palette.Ink, MathF.Max(2.5f, 4.0f * scale));
+            DrawShape(st.Shape, pos, r, Palette.StationFill, Palette.Ink, MathF.Max(2.6f, 4.0f * scale));
 
             // EXP bypass indicator badge
             if (st.ExpressBypass)

@@ -53,6 +53,7 @@ public sealed partial class Main : Control
     private Button _speed2Btn = null!;
     private Button _undoBtn = null!;
     private Button _zoomBtn = null!;
+    private Button _themeBtn = null!;
     private Button _helpBtn = null!;
     private Button _menuBtn = null!;
 
@@ -206,6 +207,9 @@ public sealed partial class Main : Control
         _zoomBtn = MakeHudButton($"Zoom {_settings.UiScalePercent}%", CycleUiScale);
         row.AddChild(_zoomBtn);
         row.AddChild(MakeHudButton("A+", () => StepUiScale(25)));
+
+        _themeBtn = MakeHudButton(GetThemeButtonLabel(), TogglePalette);
+        row.AddChild(_themeBtn);
 
         _helpBtn = MakeHudButton("Ayuda (F1)", OpenHelp);
         _menuBtn = MakeHudButton("Menú", OpenMenuOrPause);
@@ -483,12 +487,25 @@ public sealed partial class Main : Control
         }
     }
 
+    private string GetThemeButtonLabel() => _settings.PaletteIndex == 0 ? "Tema: Oscuro" : "Tema: Claro";
+
+    private void TogglePalette()
+    {
+        int next = _settings.PaletteIndex == 0 ? 1 : 0;
+        _settings.PaletteIndex = next;
+        _settings.Save();
+        _overlays.SyncPaletteSelection(next);
+        ApplyPalette(next);
+        _audio.PlayClick();
+    }
+
     private void ApplyPalette(int index)
     {
         var p = GameTheme.GetPalette(index);
         Theme = GameTheme.BuildTheme(p);
         _topBar.AddThemeStyleboxOverride("panel", GameTheme.MakePanelStyle(p.UiPanel, p.UiBorder, 0, 0, 8));
         _bottomDock.AddThemeStyleboxOverride("panel", GameTheme.MakePanelStyle(p.UiPanel, p.UiBorder, 0, 0, 8));
+        if (_themeBtn != null) _themeBtn.Text = GetThemeButtonLabel();
         _canvas.Palette = p;
         _clockWidget.Palette = p;
         _overlays.ApplyPalette(p);
@@ -586,11 +603,12 @@ public sealed partial class Main : Control
             {
                 var bg = selected ? lc : p.UiCard;
                 var border = selected ? p.Ink : lc;
-                var fg = selected ? new Color("#FFFFFF") : p.TextPrimary;
+                var fg = selected ? GameTheme.GetContrastTextColor(lc) : p.TextPrimary;
+                var hoverFg = GameTheme.GetContrastTextColor(lc);
                 btn.AddThemeStyleboxOverride("normal", GameTheme.MakePanelStyle(bg, border, selected ? 3 : 2, 18, 6));
                 btn.AddThemeStyleboxOverride("hover", GameTheme.MakePanelStyle(lc, p.Ink, 2, 18, 6));
                 btn.AddThemeColorOverride("font_color", fg);
-                btn.AddThemeColorOverride("font_hover_color", new Color("#FFFFFF"));
+                btn.AddThemeColorOverride("font_hover_color", hoverFg);
             }
             else
             {

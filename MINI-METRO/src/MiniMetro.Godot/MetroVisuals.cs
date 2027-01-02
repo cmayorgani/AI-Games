@@ -8,9 +8,17 @@ namespace MiniMetro.GodotUi;
 
 public static class MetroVisuals
 {
-    private const int TexWidth = 800;
-    private const int TexHeight = 450;
+    private const int TexWidth = 1280;
+    private const int TexHeight = 720;
     private static readonly Dictionary<string, ImageTexture> Cache = new();
+
+    private static readonly (float Ox, float Oy)[] SubSamples =
+    {
+        (0.25f, 0.25f),
+        (0.75f, 0.25f),
+        (0.25f, 0.75f),
+        (0.75f, 0.75f)
+    };
 
     public static ImageTexture GetBackdropTexture(CityMapDef city, GamePalette palette)
     {
@@ -26,61 +34,75 @@ public static class MetroVisuals
 
         var mapBg = palette.MapBg;
         var waterFill = palette.WaterFill;
+        var waterDeep = palette.WaterDeep;
         var waterShore = palette.WaterShore;
         var grid = palette.GridLine;
-        bool hiContrast = palette.IsHighContrast;
+        var waters = city.WaterRivers;
 
+        // Pre-pass: coarse mask for fast anti-aliasing only on shoreline transitions
         for (int py = 0; py < TexHeight; py++)
         {
-            float wy = (py + 0.5f) * scaleY;
+            float baseWy = py * scaleY;
+            float ny = ((float)py / TexHeight) - 0.5f;
             for (int px = 0; px < TexWidth; px++)
             {
-                float wx = (px + 0.5f) * scaleX;
+                float baseWx = px * scaleX;
+                float wx = baseWx + (0.5f * scaleX);
+                float wy = baseWy + (0.5f * scaleY);
                 var wp = new Vec2f(wx, wy);
 
                 Color c = mapBg;
 
-                // Subtle paper vignette / cartographic border tint
-                if (!hiContrast)
-                {
-                    float nx = ((float)px / TexWidth) - 0.5f;
-                    float ny = ((float)py / TexHeight) - 0.5f;
-                    float vig = Math.Clamp((nx * nx + ny * ny) * 0.24f, 0f, 0.08f);
-                    c = palette.IsDark ? c.Lightened(vig * 0.6f) : c.Darkened(vig * 0.6f);
-                }
+                // Subtle radial vignette for polished cartographic depth
+                float nx = ((float)px / TexWidth) - 0.5f;
+                float vig = Math.Clamp((nx * nx + ny * ny) * 0.28f, 0f, 0.09f);
+                c = palette.IsDark ? c.Lightened(vig * 0.45f) : c.Darkened(vig * 0.55f);
 
-                // Water body check with soft shoreline band
-                bool inWater = false;
-                bool onShore = false;
-                var waters = city.WaterRivers;
-                for (int w = 0; w < waters.Count; w++)
-                {
-                    if (SimGeometry2D.IsPointInWater(wp, waters[w], 0f))
-                    {
-                        inWater = true;
-                        break;
-                    }
-                    if (SimGeometry2D.IsPointInWater(wp, waters[w], 5.5f))
-                    {
-                        onShore = true;
-                    }
-                }
-
-                if (inWater)
-                {
-                    c = waterFill;
-                }
-                else if (onShore)
-                {
-                    c = waterShore;
-                }
-
-                // Crisp subtle cartographic grid (every 80 world units)
-                int gx = ((int)wx) % 80;
-                int gy = ((int)wy) % 80;
-                if (gx <= 1 || gy <= 1)
+                // Subtle cartographic grid (every 80 world units)
+                float gx = wx % 80f;
+                float gy = wy % 80f;
+                if (gx < 1.2f || gy < 1.2f)
                 {
                     c = c.Lerp(grid, grid.A);
+                }
+
+                bool inWaterCenter = IsInAnyWater(wp, waters, 0f);
+                bool nearEdge = IsInAnyWater(wp, waters, 9.0f) && !IsInAnyWater(wp, waters, -9.0f);
+
+                if (nearEdge)
+                {
+                    // 4× supersampled anti-aliasing along shorelines, rivers and islands
+                    int waterHits = 0;
+                    int shoreHits = 0;
+                    for (int s = 0; s < SubSamples.Length; s++)
+                    {
+                        var sp = new Vec2f(baseWx + (SubSamples[s].Ox * scaleX), baseWy + (SubSamples[s].Oy * scaleY));
+                        if (IsInAnyWater(sp, waters, 0f))
+                        {
+                            waterHits++;
+                        }
+                        else if (IsInAnyWater(sp, waters, 4.5f))
+                        {
+                            shoreHits++;
+                        }
+                    }
+
+                    Color finalWater = c;
+                    if (shoreHits > 0)
+                    {
+                        finalWater = finalWater.Lerp(waterShore, (float)shoreHits / SubSamples.Length * 0.85f);
+                    }
+                    if (waterHits > 0)
+                    {
+                        finalWater = finalWater.Lerp(waterFill, (float)waterHits / SubSamples.Length);
+                    }
+                    c = finalWater;
+                }
+                else if (inWaterCenter)
+                {
+                    // Soft depth gradient in wide bays / rivers
+                    bool isDeep = IsInAnyWater(wp, waters, -16f);
+                    c = isDeep ? waterFill.Lerp(waterDeep, 0.55f) : waterFill;
                 }
 
                 img.SetPixel(px, py, c);
@@ -90,6 +112,18 @@ public static class MetroVisuals
         var tex = ImageTexture.CreateFromImage(img);
         Cache[key] = tex;
         return tex;
+    }
+
+    private static bool IsInAnyWater(Vec2f p, IReadOnlyList<WaterBody> waters, float expand)
+    {
+        for (int w = 0; w < waters.Count; w++)
+        {
+            if (SimGeometry2D.IsPointInWater(p, waters[w], expand))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static void ClearCache()

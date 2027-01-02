@@ -15,7 +15,7 @@ Simulador minimalista de diseño y gestión de redes de metro inspirado en la ca
 - **Enrutamiento inteligente multi-salto (BFS):** los pasajeros transbordan automáticamente entre líneas para alcanzar estaciones raras por el camino más corto.
 - **Líneas octilineales 45°/90°:** desplazamiento paralelo automático en corredores compartidos, vista previa con coste de túneles en verde/rojo y edición completa incluso en pausa.
 - **Mejoras semanales (cada domingo):** 1 Locomotora base + elección entre Nueva Línea, Vagón, Túneles, Intercambiador o Tren Exprés (Shinkansen 1.65×).
-- **Accesibilidad:** 3 paletas (Mapa Día Clásico, Metro Nocturno, Alto Contraste), 8 colores de línea aptos para daltonismo con etiquetas `L1..L8`, zoom de UI `100 %–200 %`, movimiento reducido y silencio rápido.
+- **Accesibilidad:** 2 modos visuales (**Modo Oscuro** por defecto y **Modo Claro** con cambio rápido en la barra superior), 8 colores de línea aptos para daltonismo con etiquetas `L1..L8`, zoom de UI `100 %–200 %`, movimiento reducido y silencio rápido.
 - **Audio procedural pentatónico:** síntesis en tiempo real con escala pentatónica (C4–E5) para embarques, entregas, nuevas estaciones, alertas y mejoras.
 
 ## Controles
