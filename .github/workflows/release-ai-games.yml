@@ -32,6 +32,8 @@ jobs:
             slug: scorched-tanks
           - dir: FLIGHT-SIM
             slug: flight-sim
+          - dir: MINI-METRO
+            slug: mini-metro
           - dir: ASTEROIDES
             slug: asteroides
           - dir: BRICKBREAKER
@@ -132,6 +134,11 @@ jobs:
             bin: FlightSim
             slug: flight-sim
             iss: flight-sim-setup.iss
+          - dir: MINI-METRO
+            sln: MiniMetro.sln
+            bin: MiniMetro
+            slug: mini-metro
+            iss: mini-metro-setup.iss
           - dir: ASTEROIDES
             sln: Asteroides.sln
             bin: Asteroides

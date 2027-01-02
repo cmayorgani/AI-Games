@@ -37,6 +37,8 @@ jobs:
             sln: F1.sln
           - dir: FLIGHT-SIM
             sln: FlightSim.sln
+          - dir: MINI-METRO
+            sln: MiniMetro.sln
           - dir: PACMAN
             sln: PacMan.sln
           - dir: PARATROOPER

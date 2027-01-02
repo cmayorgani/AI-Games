@@ -91,7 +91,10 @@ public static class HubCatalog
             "scorched-tanks-icon.svg", "ScorchedTanks-Linux.x86_64", "ScorchedTanks-Windows.exe", "ScorchedTanks", "scorched_tanks_settings.json"),
         new HubGameEntry("flight-sim", "FLIGHT-SIM", "Skyline Flight — Simulador de Vuelo 3D", "1.0.0", GameCategory.Simulacion,
             "Simulador 3D 6-DOF: 4 aviones, 6 regiones, PFD/HUD/ND/ILS/PAPI/AP, Escuela (6 lecciones) y 5 desafíos.",
-            "flight-sim-icon.svg", "FlightSim-Linux.x86_64", "FlightSim-Windows.exe", "FlightSim", "flight_sim_settings.json")
+            "flight-sim-icon.svg", "FlightSim-Linux.x86_64", "FlightSim-Windows.exe", "FlightSim", "flight_sim_settings.json"),
+        new HubGameEntry("mini-metro", "MINI-METRO", "Mini Metro+ — Red de Metro", "1.0.0", GameCategory.Puzzle,
+            "20 ciudades mundiales, enrutamiento BFS con transbordos, Shinkansen, trazado octilineal, Undo, 4 modos y audio pentatónico.",
+            "mini-metro-icon.svg", "MiniMetro-Linux.x86_64", "MiniMetro-Windows.exe", "MiniMetro", "mini_metro_settings.json")
     };
 
     public static string CategoryLabel(GameCategory cat) => cat switch

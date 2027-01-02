@@ -1,12 +1,12 @@
 # AI-Games — Serie v1.0.0
 
-Colección de **22 juegos de escritorio** + **AI-Games Hub** estandarizados en versión **1.0.0** sobre **Godot 4.5 .NET**, **C# / .NET 8** y **xUnit**, con instaladores nativos para **Linux (`.deb`)** y **Windows 11 (`.zip` / Inno Setup `.exe`)**, accesibilidad para baja visión (zoom global `100%–200%`, 3 paletas incluyendo alto contraste), audio procedural y guía integrada (`F1`).
+Colección de **23 juegos de escritorio** + **AI-Games Hub** estandarizados en versión **1.0.0** sobre **Godot 4.5 .NET**, **C# / .NET 8** y **xUnit**, con instaladores nativos para **Linux (`.deb`)** y **Windows 11 (`.zip` / Inno Setup `.exe`)**, accesibilidad para baja visión (zoom global `100%–200%`, 3 paletas incluyendo alto contraste), audio procedural y guía integrada (`F1`).
 
 ## Lanzador Gráfico
 
-- **[AI-Games Hub](AI-GAMES-HUB/README.md)** (`1.0.0`) — Lanzador de escritorio con filtros, búsqueda e iconos SVG para los 22 juegos (`./AI-GAMES-HUB/scripts/build.sh all`).
+- **[AI-Games Hub](AI-GAMES-HUB/README.md)** (`1.0.0`) — Lanzador de escritorio con filtros, búsqueda e iconos SVG para los 23 juegos (`./AI-GAMES-HUB/scripts/build.sh all`).
 
-## Juegos incluidos (22)
+## Juegos incluidos (23)
 
 | Juego | Versión | Contenido destacado | Compilar / Probar | Instaladores | Créditos |
 |---|---|---|---|---|---|
@@ -16,6 +16,7 @@ Colección de **22 juegos de escritorio** + **AI-Games Hub** estandarizados en v
 | **[Rail Control](RAIL-DISPATCH/README.md)** | `1.0.0` | Despacho ferroviario: 8 redes + Infinito, trenes articulados, puentes/túneles, agujas, señales ABS y mejoras | `./RAIL-DISPATCH/scripts/build.sh all` | `rail-dispatch_1.0.0_amd64.deb` · `RailDispatch-Windows-1.0.0-x64.zip` | [CREDITS](RAIL-DISPATCH/CREDITS.md) |
 | **[Scorched Tanks](SCORCHED-TANKS/README.md)** | `1.0.0` | Artillería balística: terreno destructible píxel a píxel, 8 biomas, 12 armas/utilidades, tienda, IA y Hotseat 2-4P | `./SCORCHED-TANKS/scripts/build.sh all` | `scorched-tanks_1.0.0_amd64.deb` · `ScorchedTanks-Windows-1.0.0-x64.zip` | [CREDITS](SCORCHED-TANKS/CREDITS.md) |
 | **[Skyline Flight](FLIGHT-SIM/README.md)** | `1.0.0` | Simulador de vuelo 3D 6-DOF: 4 aviones, 6 regiones, PFD/HUD/ND/ILS/PAPI/AP, Escuela (6 lecciones) y 5 desafíos | `./FLIGHT-SIM/scripts/build.sh all` | `flight-sim_1.0.0_amd64.deb` · `FlightSim-Windows-1.0.0-x64.zip` | [CREDITS](FLIGHT-SIM/CREDITS.md) |
+| **[Mini Metro+](MINI-METRO/README.md)** | `1.0.0` | Red de metro minimalista: **20 ciudades mundiales**, enrutamiento BFS con transbordos, Shinkansen, trazado octilineal, `Undo`, 4 modos y audio pentatónico | `./MINI-METRO/scripts/build.sh all` | `mini-metro_1.0.0_amd64.deb` · `MiniMetro-Windows-1.0.0-x64.zip` | [CREDITS](MINI-METRO/CREDITS.md) |
 | **[Skyline CEO](AIRLINE-TYCOON/README.md)** | `1.0.0` | Gestión global de aerolíneas: 50 aeropuertos, 14 modelos, leasing, Jet-A1 hedge, 4 rivales IA, guardado JSON | `./AIRLINE-TYCOON/scripts/build.sh all` | `airline-tycoon_1.0.0_amd64.deb` · `AirlineTycoon-Windows-1.0.0-x64.zip` | [CREDITS](AIRLINE-TYCOON/CREDITS.md) |
 | **[ASTEROIDES](ASTEROIDES/README.md)** | `1.0.0` | Física real 0G, 4 direcciones + `Espacio`, fragmentación multi-tamaño, oleadas | `./ASTEROIDES/scripts/build.sh all` | `asteroides_1.0.0_amd64.deb` · `Asteroides-Windows-1.0.0-x64.zip` | [CREDITS](ASTEROIDES/CREDITS.md) |
 | **[BrickBreaker](BRICKBREAKER/README.md)** | `1.0.0` | 20 niveles, rebote ±65° + *English*, 5 tipos de ladrillo, 7 cápsulas (`M/L/C/W/S/F/E`) | `./BRICKBREAKER/scripts/build.sh all` | `brickbreaker_1.0.0_amd64.deb` · `BrickBreaker-Windows-1.0.0-x64.zip` | [CREDITS](BRICKBREAKER/CREDITS.md) |
@@ -42,7 +43,7 @@ Colección de **22 juegos de escritorio** + **AI-Games Hub** estandarizados en v
 
 ## Lanzador en Linux
 
-Desde la raíz del repositorio puedes iniciar **AI-Games Hub** o cualquiera de los 22 juegos nativos con:
+Desde la raíz del repositorio puedes iniciar **AI-Games Hub** o cualquiera de los 23 juegos nativos con:
 
 ```bash
 ./lanzar-linux.sh
@@ -56,7 +57,7 @@ Desde la raíz del repositorio puedes iniciar **AI-Games Hub** o cualquiera de l
 
 ## Binarios y GitHub Releases
 
-Los binarios compilados (`*.exe`, `*.x86_64`, `*.pck`, `*.dll`, `*.deb`, `*.zip`, salidas en `build/`, `bin/`, `obj/`, `.godot/`) están excluidos del control de versiones mediante [`.gitignore`](.gitignore). Las pruebas unitarias de las 23 soluciones `.sln` se ejecutan automáticamente en cada push/PR mediante [`.github/workflows/ci-tests.yml`](.github/workflows/ci-tests.yml), y los instaladores para Linux (`.deb`) y Windows 11 (`.exe` vía Inno Setup 6) se construyen mediante [`.github/workflows/release-ai-games.yml`](.github/workflows/release-ai-games.yml). Consulta el estado y la hoja de ruta completa en [`docs/PROPUESTA_MEJORAS_TODOS_LOS_JUEGOS.md`](docs/PROPUESTA_MEJORAS_TODOS_LOS_JUEGOS.md).
+Los binarios compilados (`*.exe`, `*.x86_64`, `*.pck`, `*.dll`, `*.deb`, `*.zip`, salidas en `build/`, `bin/`, `obj/`, `.godot/`) están excluidos del control de versiones mediante [`.gitignore`](.gitignore). Las pruebas unitarias de las 24 soluciones `.sln` se ejecutan automáticamente en cada push/PR mediante [`.github/workflows/ci-tests.yml`](.github/workflows/ci-tests.yml), y los instaladores para Linux (`.deb`) y Windows 11 (`.exe` vía Inno Setup 6) se construyen mediante [`.github/workflows/release-ai-games.yml`](.github/workflows/release-ai-games.yml). Consulta el estado y la hoja de ruta completa en [`docs/PROPUESTA_MEJORAS_TODOS_LOS_JUEGOS.md`](docs/PROPUESTA_MEJORAS_TODOS_LOS_JUEGOS.md).
 
 ## Autoría y Herramientas
 

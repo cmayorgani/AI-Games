@@ -79,7 +79,7 @@ public partial class Main : Control
 
         _titleLabel = new Label
         {
-            Text = "AI-GAMES HUB v1.0.0 · 22 JUEGOS",
+            Text = "AI-GAMES HUB v1.0.0 · 23 JUEGOS",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             VerticalAlignment = VerticalAlignment.Center
         };

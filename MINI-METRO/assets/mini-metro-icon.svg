@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Minimalist transit map icon on warm light paper background -->
+  <rect x="8" y="8" width="240" height="240" rx="44" fill="#F6F4EE" stroke="#1F242D" stroke-width="6"/>
+  <!-- Soft river band -->
+  <path d="M 10 176 Q 76 154 128 184 T 246 156 L 246 212 Q 190 232 128 212 T 10 218 Z" fill="#CBE4F3"/>
+  <!-- Metro lines (octilinear 45/90 degrees) -->
+  <!-- Line 1 (Red) -->
+  <polyline points="42,74 96,74 148,126 214,126" fill="none" stroke="#E03131" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Line 2 (Blue) -->
+  <polyline points="62,208 62,152 148,66 208,66" fill="none" stroke="#1971C2" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Line 3 (Amber) -->
+  <polyline points="96,214 96,158 148,158 186,196 220,196" fill="none" stroke="#F08C00" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Circle station (Interchange) -->
+  <circle cx="96" cy="74" r="20" fill="#FFFFFF" stroke="#1F242D" stroke-width="7"/>
+  <!-- Square station -->
+  <rect x="130" y="108" width="36" height="36" rx="5" fill="#FFFFFF" stroke="#1F242D" stroke-width="7"/>
+  <!-- Triangle station -->
+  <polygon points="186,42 212,86 160,86" fill="#FFFFFF" stroke="#1F242D" stroke-width="7" stroke-linejoin="round"/>
+  <!-- Small terminal circle -->
+  <circle cx="62" cy="180" r="14" fill="#FFFFFF" stroke="#1F242D" stroke-width="6"/>
+  <!-- Small amber node -->
+  <circle cx="186" cy="196" r="13" fill="#FFFFFF" stroke="#1F242D" stroke-width="6"/>
+</svg>
