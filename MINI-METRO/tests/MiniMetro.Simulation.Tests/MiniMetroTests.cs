@@ -507,4 +507,57 @@ public sealed class MiniMetroTests
         }
         Assert.Equal(MetroSession.MaxUndoDepth, session.UndoDepth);
     }
+
+    [Fact]
+    public void StationAlertLevel_ProgressesThroughThreeLevels_ForNormalStation()
+    {
+        var st = new StationNode { Id = 1, X = 100, Y = 100, Shape = StationShape.Circle, HasInterchange = false };
+        const float limit = 45f;
+
+        // 0..3 passengers -> None
+        st.Passengers.AddRange([StationShape.Triangle, StationShape.Triangle, StationShape.Square]);
+        Assert.Equal(StationAlertLevel.None, st.GetAlertLevel(limit));
+
+        // 4/6 passengers -> Level 1 (WarningSpin)
+        st.Passengers.Add(StationShape.Square);
+        Assert.Equal(StationAlertLevel.WarningSpin, st.GetAlertLevel(limit));
+
+        // 8/6 passengers (Capacity + 2) -> Level 2 (EscalatingMediumBlink)
+        st.Passengers.AddRange([StationShape.Triangle, StationShape.Square, StationShape.Triangle, StationShape.Square]);
+        Assert.Equal(StationAlertLevel.EscalatingMediumBlink, st.GetAlertLevel(limit));
+
+        // Timer at 30% also triggers Level 2 even with 7/6
+        st.Passengers.RemoveAt(st.Passengers.Count - 1);
+        st.OvercrowdTimer = limit * 0.30f;
+        Assert.Equal(StationAlertLevel.EscalatingMediumBlink, st.GetAlertLevel(limit));
+
+        // Timer at 66% -> Level 3 (CriticalIntenseBlink)
+        st.OvercrowdTimer = limit * 0.66f;
+        Assert.Equal(StationAlertLevel.CriticalIntenseBlink, st.GetAlertLevel(limit));
+
+        // 10/6 (Capacity + 4) -> Level 3 even with timer = 0
+        st.OvercrowdTimer = 0f;
+        st.Passengers.AddRange([StationShape.Triangle, StationShape.Square, StationShape.Triangle]);
+        Assert.Equal(StationAlertLevel.CriticalIntenseBlink, st.GetAlertLevel(limit));
+    }
+
+    [Fact]
+    public void StationAlertLevel_ScalesWithInterchangeCapacity()
+    {
+        var st = new StationNode { Id = 2, X = 200, Y = 200, Shape = StationShape.Square, HasInterchange = true };
+        const float limit = 45f;
+
+        for (int i = 0; i < 7; i++) st.Passengers.Add(StationShape.Circle);
+        Assert.Equal(StationAlertLevel.None, st.GetAlertLevel(limit));
+
+        // 8/12 (2/3 of Interchange capacity) -> WarningSpin
+        st.Passengers.Add(StationShape.Circle);
+        Assert.Equal(StationAlertLevel.WarningSpin, st.GetAlertLevel(limit));
+
+        while (st.Passengers.Count < 14) st.Passengers.Add(StationShape.Circle); // Capacity + 2
+        Assert.Equal(StationAlertLevel.EscalatingMediumBlink, st.GetAlertLevel(limit));
+
+        while (st.Passengers.Count < 16) st.Passengers.Add(StationShape.Circle); // Capacity + 4
+        Assert.Equal(StationAlertLevel.CriticalIntenseBlink, st.GetAlertLevel(limit));
+    }
 }

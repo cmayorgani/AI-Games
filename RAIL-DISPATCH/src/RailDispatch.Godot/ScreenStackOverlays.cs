@@ -111,10 +111,19 @@ public sealed partial class ScreenStackOverlays : Control
         CallDeferred(nameof(UpdateCardSizes));
     }
 
+    public void SyncPaletteSelection(int index)
+    {
+        int clamped = Math.Clamp(index, 0, GameTheme.Palettes.Length - 1);
+        if (_paletteOption != null) _paletteOption.Selected = clamped;
+        if (_pausePaletteOption != null) _pausePaletteOption.Selected = clamped;
+    }
+
     public void ApplyPalette(GamePalette p)
     {
         _palette = p;
-        _backdrop.Color = new Color(p.BgWindow.R, p.BgWindow.G, p.BgWindow.B, 0.86f);
+        _backdrop.Color = p.IsDark
+            ? new Color(p.BgWindow.R, p.BgWindow.G, p.BgWindow.B, 0.86f)
+            : new Color(0.12f, 0.14f, 0.18f, 0.56f);
         foreach (var (panel, _, _) in _responsiveCards)
         {
             panel.AddThemeStyleboxOverride("panel", GameTheme.MakePanelStyle(p.BgPanel, p.Border, 2, 10, 16));
@@ -265,7 +274,7 @@ public sealed partial class ScreenStackOverlays : Control
         _campaignInfoLabel.AddThemeFontSizeOverride("font_size", GameTheme.SmallFontSize);
         vb.AddChild(_campaignInfoLabel);
 
-        var palRow = MakeRow("Paleta visual:");
+        var palRow = MakeRow("Tema visual:");
         _paletteOption = MakeOptionButton();
         for (int i = 0; i < GameTheme.Palettes.Length; i++) _paletteOption.AddItem(GameTheme.Palettes[i].DisplayName, i);
         _paletteOption.ItemSelected += idx =>
@@ -357,7 +366,7 @@ public sealed partial class ScreenStackOverlays : Control
         title.HorizontalAlignment = HorizontalAlignment.Center;
         vb.AddChild(title);
 
-        var palRow = MakeRow("Paleta:");
+        var palRow = MakeRow("Tema:");
         _pausePaletteOption = MakeOptionButton();
         for (int i = 0; i < GameTheme.Palettes.Length; i++) _pausePaletteOption.AddItem(GameTheme.Palettes[i].DisplayName, i);
         _pausePaletteOption.ItemSelected += idx =>

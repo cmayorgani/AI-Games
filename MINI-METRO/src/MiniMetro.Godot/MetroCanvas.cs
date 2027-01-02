@@ -976,14 +976,20 @@ public sealed partial class MetroCanvas : Control
                 DrawCircle(pos, r + (8f * scale), new Color(Palette.Accent, 0.28f));
             }
 
-            // Overcrowd radial countdown ring
+            // Overcrowd radial countdown ring (outer arc when timer is active)
             if (st.IsOvercrowded || st.OvercrowdTimer > 0.1f)
             {
                 float frac = st.GetOvercrowdFraction(session.City.OvercrowdSeconds);
-                float pulse = ReducedMotion ? 1f : (0.9f + (0.1f * MathF.Sin(_animTime * 8f)));
-                float ringR = (r + (13f * scale)) * pulse;
-                Color ringColor = frac >= 0.7f ? Palette.Danger : Palette.Warning;
-                DrawArc(pos, ringR, -MathF.PI * 0.5f, (-MathF.PI * 0.5f) + (MathF.Tau * Math.Max(0.05f, frac)), 36, ringColor, MathF.Max(3f, 5.5f * scale), true);
+                float timerRingR = r + ((st.HasInterchange ? 21f : 17f) * scale);
+                Color timerColor = frac >= 0.65f ? Palette.Danger : Palette.Warning;
+                DrawArc(pos, timerRingR, -MathF.PI * 0.5f, (-MathF.PI * 0.5f) + (MathF.Tau * Math.Max(0.05f, frac)), 36, timerColor, MathF.Max(2.8f, 4.4f * scale), true);
+            }
+
+            // 3-tier rotating dashed red alert ring around stations nearing/in saturation
+            var alert = st.GetAlertLevel(session.City.OvercrowdSeconds);
+            if (alert != StationAlertLevel.None)
+            {
+                DrawStationAlertRing(pos, r, st.HasInterchange, alert, scale);
             }
 
             // Interchange double halo
@@ -1032,6 +1038,85 @@ public sealed partial class MetroCanvas : Control
                 int fs = Math.Max(10, (int)(11 * scale));
                 DrawString(font, pos + new GodotVec2(-14f * scale, r + (16f * scale)), countTxt, HorizontalAlignment.Left, -1, fs, st.IsOvercrowded ? Palette.Danger : Palette.TextMuted);
             }
+        }
+    }
+
+    private void DrawStationAlertRing(GodotVec2 pos, float stationRadius, bool hasInterchange, StationAlertLevel alert, float scale)
+    {
+        float baseR = stationRadius + ((hasInterchange ? 13.5f : 9.5f) * scale);
+        Color red = Palette.IsDark ? new Color("#FF3B3B") : new Color("#EF4444");
+
+        if (ReducedMotion)
+        {
+            // Accessible static fallback differentiating levels by thickness and opacity
+            float staticAlpha = alert switch
+            {
+                StationAlertLevel.WarningSpin => 0.72f,
+                StationAlertLevel.EscalatingMediumBlink => 0.88f,
+                _ => 1.0f
+            };
+            float staticW = alert switch
+            {
+                StationAlertLevel.WarningSpin => MathF.Max(2.2f, 2.8f * scale),
+                StationAlertLevel.EscalatingMediumBlink => MathF.Max(2.8f, 3.6f * scale),
+                _ => MathF.Max(3.6f, 4.6f * scale)
+            };
+            if (alert == StationAlertLevel.CriticalIntenseBlink)
+            {
+                DrawCircle(pos, baseR + (5f * scale), new Color(red.R, red.G, red.B, 0.22f));
+            }
+            DrawDashedSpinningRing(pos, baseR, 0f, 12, 0.56f, new Color(red.R, red.G, red.B, staticAlpha), staticW);
+            return;
+        }
+
+        switch (alert)
+        {
+            case StationAlertLevel.WarningSpin:
+            {
+                // Level 1: gently spinning dashed red ring, steady opacity (no blink)
+                float angle = _animTime * 1.4f;
+                float w = MathF.Max(2.2f, 2.8f * scale);
+                DrawDashedSpinningRing(pos, baseR, angle, 12, 0.55f, new Color(red.R, red.G, red.B, 0.88f), w);
+                break;
+            }
+
+            case StationAlertLevel.EscalatingMediumBlink:
+            {
+                // Level 2: faster spin + medium blink (3.2 Hz) + soft halo
+                float angle = _animTime * 2.6f;
+                float wave = 0.5f + (0.5f * MathF.Sin(_animTime * MathF.Tau * 3.2f));
+                float alpha = 0.30f + (0.70f * wave);
+                float r = baseR * (0.95f + (0.10f * wave));
+                float w = MathF.Max(2.8f, 3.5f * scale);
+                DrawCircle(pos, r + (4f * scale), new Color(red.R, red.G, red.B, 0.14f * wave));
+                DrawDashedSpinningRing(pos, r, angle, 12, 0.56f, new Color(red.R, red.G, red.B, alpha), w);
+                break;
+            }
+
+            case StationAlertLevel.CriticalIntenseBlink:
+            {
+                // Level 3: fast spin + intense rapid blink (7.5 Hz) + strong pulsing halo + counter-rotating outer ring
+                float angle = _animTime * 4.6f;
+                float wave = 0.5f + (0.5f * MathF.Sin(_animTime * MathF.Tau * 7.5f));
+                float alpha = 0.15f + (0.85f * wave);
+                float r = baseR * (0.91f + (0.18f * wave));
+                float w = MathF.Max(3.6f, 4.6f * scale);
+                DrawCircle(pos, r + (7f * scale), new Color(red.R, red.G, red.B, 0.30f * wave));
+                DrawDashedSpinningRing(pos, r, angle, 12, 0.58f, new Color(red.R, red.G, red.B, alpha), w);
+                DrawDashedSpinningRing(pos, r + (6.5f * scale), -angle * 0.75f, 8, 0.42f, new Color(red.R, red.G, red.B, 0.20f + (0.75f * wave)), MathF.Max(1.6f, 2.2f * scale));
+                break;
+            }
+        }
+    }
+
+    private void DrawDashedSpinningRing(GodotVec2 center, float radius, float startAngle, int dashCount, float dashDuty, Color color, float width)
+    {
+        float step = Mathf.Tau / dashCount;
+        float arcLen = step * Math.Clamp(dashDuty, 0.15f, 0.85f);
+        for (int i = 0; i < dashCount; i++)
+        {
+            float a0 = startAngle + (i * step);
+            DrawArc(center, radius, a0, a0 + arcLen, 6, color, width, true);
         }
     }
 

@@ -153,6 +153,14 @@ public sealed record CityMapDef(
     SpawnBounds SpawnBounds,
     IReadOnlyList<StationSeedDef> InitialStations);
 
+public enum StationAlertLevel
+{
+    None = 0,
+    WarningSpin = 1,
+    EscalatingMediumBlink = 2,
+    CriticalIntenseBlink = 3
+}
+
 public sealed class StationNode
 {
     public int Id { get; init; }
@@ -172,6 +180,25 @@ public sealed class StationNode
 
     public float GetOvercrowdFraction(float limitSeconds) =>
         limitSeconds <= 0f ? 0f : Math.Clamp(OvercrowdTimer / limitSeconds, 0f, 1f);
+
+    public StationAlertLevel GetAlertLevel(float limitSeconds)
+    {
+        float frac = GetOvercrowdFraction(limitSeconds);
+        if (frac >= 0.65f || Passengers.Count >= Capacity + 4)
+        {
+            return StationAlertLevel.CriticalIntenseBlink;
+        }
+        if (frac >= 0.25f || Passengers.Count >= Capacity + 2)
+        {
+            return StationAlertLevel.EscalatingMediumBlink;
+        }
+        int warnThreshold = (int)MathF.Ceiling((Capacity * 2f) / 3f);
+        if (IsOvercrowded || OvercrowdTimer > 0.1f || Passengers.Count >= warnThreshold)
+        {
+            return StationAlertLevel.WarningSpin;
+        }
+        return StationAlertLevel.None;
+    }
 }
 
 public sealed class TrainUnit

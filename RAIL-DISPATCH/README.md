@@ -16,7 +16,7 @@ Simulador táctico de control y despacho ferroviario en tiempo real desarrollado
   - **Alta Velocidad (Express):** veloz, omite paradas menores y otorga bonificación de puntualidad.
 - **8 redes regionales de campaña + Modo Infinito:** desde *Valle Verde* (bucle de adelantamiento básico) hasta *Gran Metrópoli* (nodo multi-ramal con puentes, túneles y tráfico mixto intenso).
 - **Mejoras de red en partida:** apertura de vías de adelantamiento/bypass, instalación de señales ABS, modernización de velocidad (+20%) y ampliación de capacidad de andenes.
-- **Accesibilidad:** 3 paletas visuales (*Cartográfico Alpino*, *Despacho Nocturno*, *Alto Contraste*), escala global de interfaz `100 %–200 %`, opción de movimiento reducido, silencio de audio, ayuda `F1` y asesor de despacho integrado.
+- **Accesibilidad:** 2 temas visuales (**Modo Oscuro** por defecto y **Modo Claro** con cambio rápido en la barra superior), escala global de interfaz `100 %–200 %`, opción de movimiento reducido, silencio de audio, ayuda `F1` y asesor de despacho integrado.
 
 ## Controles
 

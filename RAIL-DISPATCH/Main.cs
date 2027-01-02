@@ -17,6 +17,7 @@ public sealed partial class Main : Control
     private Label _clockLabel = null!;
     private Button _speedBtn = null!;
     private Button _zoomBtn = null!;
+    private Button _themeBtn = null!;
     private Button _pauseBtn = null!;
     private Button _helpBtn = null!;
     private Button _menuBtn = null!;
@@ -83,6 +84,9 @@ public sealed partial class Main : Control
         topRow.AddChild(zOutBtn);
         topRow.AddChild(_zoomBtn);
         topRow.AddChild(zInBtn);
+
+        _themeBtn = MakeTopButton(GetThemeButtonLabel(), TogglePalette);
+        topRow.AddChild(_themeBtn);
 
         _pauseBtn = MakeTopButton("Pausa (P)", TogglePause);
         _helpBtn = MakeTopButton("Ayuda (F1)", OpenHelp);
@@ -154,6 +158,18 @@ public sealed partial class Main : Control
         Resized += UpdateSidebarWidth;
     }
 
+    private string GetThemeButtonLabel() => _settings.PaletteIndex == 0 ? "Tema: Oscuro" : "Tema: Claro";
+
+    private void TogglePalette()
+    {
+        int next = _settings.PaletteIndex == 0 ? 1 : 0;
+        _settings.PaletteIndex = next;
+        _settings.Save();
+        _overlays.SyncPaletteSelection(next);
+        ApplyPalette(next);
+        _audio.PlayClick();
+    }
+
     private void ApplyPalette(int index)
     {
         var p = GameTheme.GetPalette(index);
@@ -161,6 +177,7 @@ public sealed partial class Main : Control
         _topBar.AddThemeStyleboxOverride("panel", GameTheme.MakePanelStyle(p.BgHeader, p.Border, 1, 0, 8));
         _titleLabel.AddThemeColorOverride("font_color", p.Accent);
         _statusBanner.AddThemeColorOverride("font_color", p.TextPrimary);
+        if (_themeBtn != null) _themeBtn.Text = GetThemeButtonLabel();
         _canvas.Palette = p;
         _sidebar.ApplyPalette(p);
         _overlays.ApplyPalette(p);

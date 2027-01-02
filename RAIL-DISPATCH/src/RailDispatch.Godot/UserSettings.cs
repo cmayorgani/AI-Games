@@ -38,7 +38,10 @@ public sealed class UserSettings
                 var loaded = JsonSerializer.Deserialize<UserSettings>(File.ReadAllText(path), JsonOptions);
                 if (loaded != null)
                 {
-                    loaded.PaletteIndex = Math.Clamp(loaded.PaletteIndex, 0, GameTheme.Palettes.Length - 1);
+                    if (loaded.PaletteIndex < 0 || loaded.PaletteIndex >= GameTheme.Palettes.Length)
+                    {
+                        loaded.PaletteIndex = 0; // Default to Modo Oscuro
+                    }
                     loaded.UiScalePercent = Math.Clamp(loaded.UiScalePercent, 100, 200);
                     loaded.GameSpeed = NormalizeGameSpeed(loaded.GameSpeed);
                     return loaded;
