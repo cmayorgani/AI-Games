@@ -1022,6 +1022,26 @@ public partial class RadarCanvas : Control
             {
                 DrawDataBlock(font, pt, flight, symbolColor, usedLabelRects, selected);
             }
+
+            // Insignia brillante pulsante MAYDAY sobre el eco radar
+            if (flight.IsMayday)
+            {
+                float pulse = _reducedMotion ? 1.0f : 0.55f + 0.45f * MathF.Abs(MathF.Sin((float)Time.GetTicksMsec() * 0.007f));
+                Color maydayBg = new Color(0.88f, 0.10f, 0.10f, 0.78f + pulse * 0.22f);
+                Color maydayBorder = new Color(1.0f, 0.75f, 0.75f, pulse);
+                string badgeText = flight.EmergencyKind switch
+                {
+                    EmergencyKind.EngineFailure => "MAYDAY ENG",
+                    EmergencyKind.LowFuel => "MAYDAY FUEL",
+                    EmergencyKind.Medical => "MAYDAY MED",
+                    _ => "MAYDAY"
+                };
+                var badgeRect = new Rect2(pt + new GodotVec2(-40, -34), new GodotVec2(80, 16));
+                DrawArc(pt, _reducedMotion ? 15f : 14f + pulse * 6f, 0, Mathf.Tau, 24, maydayBg, 2.2f);
+                DrawRect(badgeRect, maydayBg);
+                DrawRect(badgeRect, maydayBorder, false, 1.4f);
+                DrawString(font, badgeRect.Position + new GodotVec2(4, 12), badgeText, HorizontalAlignment.Center, badgeRect.Size.X - 8, 10, Colors.White);
+            }
         }
     }
 

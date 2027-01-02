@@ -40,3 +40,7 @@ Juego #13 de la serie **AI-Games**, estandarizado en **Godot 4.5 .NET**, **C# / 
 - **Repositorio:** [github.com/cmayorgani/AI-Games](https://github.com/cmayorgani/AI-Games)
 - **Licencia:** MIT — ver [CREDITS.md](CREDITS.md)
 - **Diseño y arquitectura:** [GDD.md](docs/GDD.md) · [INTERFAZ.md](docs/INTERFAZ.md) · [ARQUITECTURA.md](docs/ARQUITECTURA.md) · [CHECKLIST.md](docs/CHECKLIST.md)
+
+## Licencia
+
+Este proyecto se distribuye bajo la licencia **GNU General Public License v3.0 (GPL-3.0)**. Consulta el archivo [`LICENSE`](LICENSE) y la licencia en la raíz del repositorio.

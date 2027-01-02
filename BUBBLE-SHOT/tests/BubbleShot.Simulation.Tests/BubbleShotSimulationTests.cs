@@ -652,4 +652,136 @@ public class BubbleShotSimulationTests
         Assert.Equal(p1.AttackSent - 1, p1.ConsumeOutgoingAttackBubbles());
         Assert.Equal(0, p1.ConsumeOutgoingAttackBubbles());
     }
+
+    [Fact]
+    public void SpecialBubble_BombHelper_ClearsRadiusOneAndTriggersAvalanche()
+    {
+        var session = new BubbleShotSession();
+        session.Grid.Clear(0);
+        // Anchored stem holding a chain extending beyond BombBlastRadius
+        session.Grid.SetCell(new GridCoord(0, 3), new BubbleCell(BubbleColor.Ruby, BubbleKind.Normal));
+        session.Grid.SetCell(new GridCoord(1, 3), new BubbleCell(BubbleColor.Sapphire, BubbleKind.Normal));
+        session.Grid.SetCell(new GridCoord(1, 4), new BubbleCell(BubbleColor.Amber, BubbleKind.Normal));
+        session.Grid.SetCell(new GridCoord(2, 5), new BubbleCell(BubbleColor.Emerald, BubbleKind.Normal));
+        session.Grid.SetCell(new GridCoord(3, 5), new BubbleCell(BubbleColor.Amethyst, BubbleKind.Normal));
+        // Distant anchored bubble keeps the level alive
+        session.Grid.SetCell(new GridCoord(0, 0), new BubbleCell(BubbleColor.Cyan, BubbleKind.Normal));
+
+        // Find an angle landing to the left of (1,3) so Bomb breaks the anchor while (2,5)-(3,5) drop in an avalanche
+        bool aimed = false;
+        for (double deg = -25.0; deg <= -1.0; deg += 0.5)
+        {
+            session.SetAimAngle(deg);
+            AimPreview p = session.ComputeAimPreview();
+            if (p.LandingCell.HasValue && p.LandingCell.Value == new GridCoord(1, 2))
+            {
+                aimed = true;
+                break;
+            }
+        }
+        Assert.True(aimed);
+
+        session.SpawnSpecialBubble(SpecialBubbleKind.Bomb);
+        Assert.Equal(SpecialBubbleKind.Bomb, session.CurrentBubble.SpecialKind);
+
+        session.TryFire();
+        AdvanceUntilSettled(session);
+
+        Assert.False(session.Grid.Contains(new GridCoord(0, 3)));
+        Assert.False(session.Grid.Contains(new GridCoord(1, 3)));
+        Assert.False(session.Grid.Contains(new GridCoord(1, 4)));
+        Assert.False(session.Grid.Contains(new GridCoord(2, 5)));
+        Assert.False(session.Grid.Contains(new GridCoord(3, 5)));
+        Assert.True(session.Grid.Contains(new GridCoord(0, 0)));
+        Assert.True(session.BubblesPopped >= 3);
+        Assert.True(session.BubblesDropped >= 2);
+    }
+
+    [Fact]
+    public void SpecialBubble_RainbowHelper_MatchesMultipleAdjacentColors()
+    {
+        var session = new BubbleShotSession();
+        session.Grid.Clear(0);
+        session.Grid.SetCell(new GridCoord(0, 2), new BubbleCell(BubbleColor.Emerald, BubbleKind.Normal));
+        session.Grid.SetCell(new GridCoord(0, 3), new BubbleCell(BubbleColor.Emerald, BubbleKind.Normal));
+        session.Grid.SetCell(new GridCoord(0, 4), new BubbleCell(BubbleColor.Amethyst, BubbleKind.Normal));
+        session.Grid.SetCell(new GridCoord(0, 5), new BubbleCell(BubbleColor.Amethyst, BubbleKind.Normal));
+        session.Grid.SetCell(new GridCoord(0, 0), new BubbleCell(BubbleColor.Cyan, BubbleKind.Normal));
+
+        session.LoadNextSpecial(SpecialBubbleKind.Rainbow);
+        Assert.Equal(SpecialBubbleKind.Rainbow, session.NextBubble.SpecialKind);
+        Assert.True(session.SwapCurrentAndNextBubble());
+
+        session.SetAimAngle(0.0);
+        AimPreview preview = session.ComputeAimPreview();
+        Assert.Equal(new GridCoord(1, 3), preview.LandingCell);
+
+        session.TryFire();
+        AdvanceUntilSettled(session);
+
+        Assert.Equal(5, session.BubblesPopped);
+        Assert.Equal(1, session.Grid.Count);
+    }
+
+    [Fact]
+    public void SpecialBubble_Scoring_AwardsBonusForBombAndRainbow()
+    {
+        var bombSession = new BubbleShotSession();
+        bombSession.Grid.Clear(0);
+        bombSession.Grid.SetCell(new GridCoord(0, 3), new BubbleCell(BubbleColor.Ruby, BubbleKind.Normal));
+        bombSession.Grid.SetCell(new GridCoord(0, 4), new BubbleCell(BubbleColor.Sapphire, BubbleKind.Normal));
+        bombSession.Grid.SetCell(new GridCoord(0, 0), new BubbleCell(BubbleColor.Cyan, BubbleKind.Normal));
+
+        bombSession.SpawnSpecialBubble(SpecialBubbleKind.Bomb);
+        bombSession.SetAimAngle(0.0);
+        bombSession.TryFire();
+        AdvanceUntilSettled(bombSession);
+
+        // 3 popped * 100 + BombScoreBonus (150)
+        int expectedBombMin = (bombSession.BubblesPopped * 100) + BubbleShotSession.BombScoreBonus;
+        Assert.True(bombSession.Score >= expectedBombMin, $"Bomb score {bombSession.Score} < {expectedBombMin}");
+
+        var rainbowSession = new BubbleShotSession();
+        rainbowSession.Grid.Clear(0);
+        rainbowSession.Grid.SetCell(new GridCoord(0, 2), new BubbleCell(BubbleColor.Ruby, BubbleKind.Normal));
+        rainbowSession.Grid.SetCell(new GridCoord(0, 3), new BubbleCell(BubbleColor.Ruby, BubbleKind.Normal));
+        rainbowSession.Grid.SetCell(new GridCoord(0, 0), new BubbleCell(BubbleColor.Cyan, BubbleKind.Normal));
+
+        rainbowSession.SpawnSpecialBubble(SpecialBubbleKind.Rainbow);
+        rainbowSession.SetAimAngle(0.0);
+        rainbowSession.TryFire();
+        AdvanceUntilSettled(rainbowSession);
+
+        int expectedRainbowMin = (rainbowSession.BubblesPopped * 100) + BubbleShotSession.RainbowScoreBonus;
+        Assert.True(rainbowSession.Score >= expectedRainbowMin, $"Rainbow score {rainbowSession.Score} < {expectedRainbowMin}");
+    }
+
+    [Fact]
+    public void SpecialBubble_PeriodicSpawn_GrantsAlternatingSpecialsEveryTenShots()
+    {
+        var session = new BubbleShotSession(new BubbleShotConfig { Mode = BubbleShotMode.Infinito, InfiniteDropShots = 12, Seed = 515 });
+        SpecialBubbleKind? at10 = null;
+        SpecialBubbleKind? at20 = null;
+
+        for (int shot = 1; shot <= 20; shot++)
+        {
+            session.Grid.Clear(0);
+            session.Grid.SetCell(new GridCoord(0, 0), new BubbleCell(BubbleColor.Cyan, BubbleKind.Normal));
+            session.SetAimAngle((shot % 2 == 0) ? 18.0 : -18.0);
+            session.DebugForceCurrentBubble(new BubbleCell(BubbleColor.Ruby, BubbleKind.Stone));
+            Assert.True(session.TryFire());
+            if (shot == 10)
+            {
+                at10 = session.NextBubble.SpecialKind;
+            }
+            else if (shot == 20)
+            {
+                at20 = session.NextBubble.SpecialKind;
+            }
+            AdvanceUntilSettled(session);
+        }
+
+        Assert.Equal(SpecialBubbleKind.Bomb, at10);
+        Assert.Equal(SpecialBubbleKind.Rainbow, at20);
+    }
 }

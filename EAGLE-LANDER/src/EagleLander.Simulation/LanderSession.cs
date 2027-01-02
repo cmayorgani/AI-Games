@@ -35,9 +35,11 @@ public sealed class LanderSession
     private readonly List<Vec2> _terrain;
     private readonly List<LandingPad> _pads;
     private readonly List<Vec2> _pathHistory = new();
+    private readonly List<TelemetrySample> _telemetryLog = new();
     private readonly List<string> _keyEvents = new();
     private readonly Random _alarmRng;
     private double _pathSampleTimer;
+    private double _telemetrySampleTimer;
     private double _autoAlarmCooldown = 8.0;
     private double _touchdownVyMps;
     private double _touchdownVxMps;
@@ -79,6 +81,7 @@ public sealed class LanderSession
     public IReadOnlyList<Vec2> Terrain => _terrain;
     public IReadOnlyList<LandingPad> Pads => _pads;
     public IReadOnlyList<Vec2> PathHistory => _pathHistory;
+    public IReadOnlyList<TelemetrySample> TelemetryLog => _telemetryLog;
     public IReadOnlyList<string> KeyEvents => _keyEvents;
 
     public double CurrentFuelMassKg => FuelMassCapacityKg * Math.Clamp(FuelPercent / FuelCapacityPercent, 0.0, 1.0);
@@ -140,6 +143,9 @@ public sealed class LanderSession
         {
             Phase = LanderPhase.Running;
             Paused = false;
+            _telemetryLog.Clear();
+            _telemetrySampleTimer = 0.0;
+            _telemetryLog.Add(new TelemetrySample(ElapsedSeconds, AltitudeMeters, VyMps, FuelPercent));
             _keyEvents.Add("Descenso iniciado.");
         }
     }
@@ -356,7 +362,7 @@ public sealed class LanderSession
             RegolithDustIntensity = 0.0;
         }
 
-        // Historial de trayectoria
+        // Historial de trayectoria y telemetría de descenso
         _pathSampleTimer += dt;
         if (_pathSampleTimer >= PathSampleInterval)
         {
@@ -365,6 +371,17 @@ public sealed class LanderSession
             if (_pathHistory.Count > 600)
             {
                 _pathHistory.RemoveAt(0);
+            }
+        }
+
+        _telemetrySampleTimer += dt;
+        if (_telemetrySampleTimer >= 0.25)
+        {
+            _telemetrySampleTimer = 0.0;
+            _telemetryLog.Add(new TelemetrySample(ElapsedSeconds, AltitudeMeters, VyMps, FuelPercent));
+            if (_telemetryLog.Count > 1200)
+            {
+                _telemetryLog.RemoveAt(0);
             }
         }
 
@@ -537,7 +554,8 @@ public sealed class LanderSession
             Score: _score,
             AlarmsTriggered: AlarmsTriggered,
             AlarmsCleared: AlarmsCleared,
-            KeyEvents: _keyEvents.ToArray());
+            KeyEvents: _keyEvents.ToArray(),
+            TelemetryLog: _telemetryLog.ToArray());
     }
 
     public static double ZoomForAltitude(double altitudeUnits, double initialAltitudeUnits)
@@ -588,6 +606,7 @@ public sealed class LanderSession
         _score = (int)Math.Round(baseScore * pad.Multiplier);
 
         _pathHistory.Add(new Vec2(X, Y));
+        _telemetryLog.Add(new TelemetrySample(ElapsedSeconds, 0.0, _touchdownVyMps, FuelPercent));
         ResultMessage = $"Aterrizaje seguro en {pad.Label}. VSPD {_touchdownVyMps:+0.0;-0.0;0.0} m/s · Precisión {_centerAccuracy * 100:0}%.";
         _keyEvents.Add($"Contacto confirmado en {pad.Label} · Puntuación: {_score}");
         _ = _lastInput;
@@ -605,6 +624,7 @@ public sealed class LanderSession
         _centerAccuracy = 0.0;
         _score = 0;
         _pathHistory.Add(new Vec2(X, Y));
+        _telemetryLog.Add(new TelemetrySample(ElapsedSeconds, AltitudeMeters, VyMps, FuelPercent));
         ResultMessage = reason;
         _keyEvents.Add($"Siniestro en T+{ElapsedSeconds:0.0}s: {reason}");
     }

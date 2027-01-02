@@ -14,6 +14,7 @@ public sealed partial class Main : Control
     private PanelContainer _topBar = null!;
     private Label _statusBanner = null!;
     private Button _camBtn = null!;
+    private Button _replayBtn = null!;
     private Button _zoomBtn = null!;
     private SubViewportContainer _vpContainer = null!;
     private SubViewport _viewport = null!;
@@ -25,6 +26,7 @@ public sealed partial class Main : Control
     private bool _paused;
     private bool _mouseYokeEnabled;
     private bool _summaryShown;
+    private CameraMode _preReplayCamMode = CameraMode.Chase;
     private double _accum;
     private bool _throttleHintSet;
 
@@ -69,6 +71,9 @@ public sealed partial class Main : Control
 
         _camBtn = MakeTopButton("Cám: Exterior", CycleCamera);
         topRow.AddChild(_camBtn);
+
+        _replayBtn = MakeTopButton("Replay 12s", ToggleReplay);
+        topRow.AddChild(_replayBtn);
 
         topRow.AddChild(MakeTopButton("A-", () => StepUiScale(-25)));
         _zoomBtn = MakeTopButton($"Zoom {_settings.UiScalePercent}%", CycleUiScale);
@@ -122,6 +127,7 @@ public sealed partial class Main : Control
             OnRestart = RestartFlight,
             OnReturnToMenu = () => { _paused = true; },
             OnNextCurriculum = StartNextCurriculum,
+            OnReplay = StartReplayFromSummary,
             OnPaletteChanged = idx =>
             {
                 _settings.PaletteIndex = idx;
@@ -207,10 +213,45 @@ public sealed partial class Main : Control
         _paused = false;
         _summaryShown = false;
         _throttleHintSet = false;
+        _replayBtn.Text = "Replay 12s";
         _world.ResetOrbit();
         _world.SyncWorld(_session, 0.016);
         _statusBanner.Text = _session.ObjectiveStatus;
         _audio.PlayAtcBeep();
+    }
+
+    private void ToggleReplay()
+    {
+        if (_session == null) return;
+        bool nowReplaying = _session.ToggleReplay();
+        if (nowReplaying)
+        {
+            _preReplayCamMode = _world.CamMode;
+            _world.CamMode = CameraMode.Tower;
+            _camBtn.Text = "Cám: Torre";
+            _replayBtn.Text = "Salir Replay";
+            _paused = false;
+            _overlays.HideAll();
+            _statusBanner.Text = "Replay 12s activo (vista desde Torre) — pulsa Salir Replay para continuar.";
+        }
+        else
+        {
+            _world.CamMode = _preReplayCamMode;
+            _camBtn.Text = _world.CamMode switch
+            {
+                CameraMode.Cockpit => "Cám: Cabina",
+                CameraMode.Tower => "Cám: Torre",
+                _ => "Cám: Exterior"
+            };
+            _replayBtn.Text = "Replay 12s";
+            _statusBanner.Text = _session.ObjectiveStatus;
+        }
+    }
+
+    private void StartReplayFromSummary()
+    {
+        if (_session == null) return;
+        if (!_session.IsReplaying) ToggleReplay();
     }
 
     private void RestartFlight()
@@ -321,7 +362,13 @@ public sealed partial class Main : Control
         if (_session == null) return;
 
         var palette = GameTheme.GetPalette(_settings.PaletteIndex);
-        if (!_paused && !_overlays.IsAnyBlockingOpen)
+        if (_session.IsReplaying && !_overlays.IsAnyBlockingOpen)
+        {
+            _session.AdvanceReplay(delta);
+            _audio.UpdateFlightState(null);
+            _hud.SetState(_session, _world, palette);
+        }
+        else if (!_paused && !_overlays.IsAnyBlockingOpen)
         {
             _accum += Math.Min(delta, 0.05);
             var input = PollControls();

@@ -38,7 +38,9 @@ public sealed class Flight
         double fuelMinutes = 45.0,
         double reactionDelaySeconds = 1.4,
         string? assignedRunwayId = null,
-        string? assignedProcedureId = null)
+        string? assignedProcedureId = null,
+        EmergencyKind emergencyKind = EmergencyKind.None,
+        double emergencyTimerSec = 0.0)
     {
         Callsign = callsign;
         Position = position;
@@ -56,6 +58,8 @@ public sealed class Flight
         ReactionDelaySeconds = reactionDelaySeconds;
         AssignedRunwayId = assignedRunwayId;
         AssignedProcedureId = assignedProcedureId;
+        EmergencyKind = emergencyKind;
+        EmergencyTimerSec = emergencyTimerSec;
         NavMode = state == FlightState.EnTierraListo ? NavigationMode.GroundHold : NavigationMode.Vectors;
         _pathHistory.Add(new HistoryDot(position, 0));
     }
@@ -91,7 +95,10 @@ public sealed class Flight
     public bool NeedsContact { get; set; }
     public bool NeedsHandoff { get; set; }
     public bool HandoffCompleted { get; set; }
-    public bool InEmergency => Transponder.Kind is SquawkKind.Emergency7700 or SquawkKind.Hijack7500 || State == FlightState.Emergencia;
+    public EmergencyKind EmergencyKind { get; private set; }
+    public double EmergencyTimerSec { get; private set; }
+    public bool IsMayday => EmergencyKind != EmergencyKind.None || Transponder.Kind == SquawkKind.Emergency7700;
+    public bool InEmergency => EmergencyKind != EmergencyKind.None || Transponder.Kind is SquawkKind.Emergency7700 or SquawkKind.Hijack7500 || State == FlightState.Emergencia;
     public bool IsActive => State is not (FlightState.Aterrizado or FlightState.FueraDelSector);
     public IReadOnlyList<HistoryDot> HistoryTrail => _historyTrail;
     public IReadOnlyList<HistoryDot> PathHistory => _pathHistory;
@@ -117,7 +124,9 @@ public sealed class Flight
             FuelMinutesRemaining,
             ReactionDelaySeconds,
             AssignedRunwayId,
-            AssignedProcedureId)
+            AssignedProcedureId,
+            EmergencyKind,
+            EmergencyTimerSec)
         {
             TargetHeadingDegrees = TargetHeadingDegrees,
             TargetAltitudeFeet = TargetAltitudeFeet,
@@ -371,6 +380,26 @@ public sealed class Flight
         LastRadioNote = note;
     }
 
+    public void DeclareMayday(EmergencyKind kind, string? note = null)
+    {
+        if (kind == EmergencyKind.None)
+        {
+            return;
+        }
+
+        EmergencyKind = kind;
+        EmergencyTimerSec = 0.0;
+        Transponder.TrySetCode("7700");
+        State = FlightState.Emergencia;
+        LastRadioNote = note ?? kind switch
+        {
+            EmergencyKind.EngineFailure => "MAYDAY — Falla de motor",
+            EmergencyKind.LowFuel => "MAYDAY — Combustible crítico",
+            EmergencyKind.Medical => "MAYDAY — Emergencia médica",
+            _ => "MAYDAY"
+        };
+    }
+
     public void TriggerGoAround(double missedHeadingMag, double missedAltitudeFeet, string reason)
     {
         ArmedApproach = null;
@@ -418,6 +447,10 @@ public sealed class Flight
 
         Transponder.Tick(stepSeconds);
         SweepFlash = Math.Max(0, SweepFlash - stepSeconds * 0.45);
+        if (EmergencyKind != EmergencyKind.None)
+        {
+            EmergencyTimerSec += stepSeconds;
+        }
 
         // Procesar latencia realista de piloto / readback
         if (PendingCommand != null)
@@ -440,7 +473,7 @@ public sealed class Flight
             }
             else if (FuelMinutesRemaining <= 4.0 && Transponder.Kind != SquawkKind.Emergency7700)
             {
-                TriggerEmergency("7700", "MAYDAY FUEL");
+                DeclareMayday(EmergencyKind.LowFuel, "MAYDAY FUEL");
             }
         }
 

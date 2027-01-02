@@ -754,4 +754,100 @@ public sealed class DuneSimulationTests
 
         Assert.Equal(singleProgress * 1.5, dualProgress, 4);
     }
+
+    [Fact]
+    public void ControlGroups_AssignRecallAndPruneDeadUnits()
+    {
+        var session = CreateCleanSession();
+        var u1 = session.SpawnUnit(TeamId.Player, UnitType.CombatTank, new SimVec2(18, 48));
+        var u2 = session.SpawnUnit(TeamId.Player, UnitType.Quad, new SimVec2(19, 48));
+        var enemy = session.SpawnUnit(TeamId.Enemy, UnitType.Trike, new SimVec2(50, 20));
+
+        // Assigning ignores enemy IDs and keeps alive player units
+        session.AssignControlGroup(1, new[] { u1.Id, u2.Id, enemy.Id });
+        Assert.Equal(2, session.GetControlGroupIds(1).Count);
+
+        session.ClearSelection();
+        var recalled = session.SelectControlGroup(1);
+        Assert.Equal(2, recalled.Count);
+        Assert.True(u1.IsSelected && u2.IsSelected);
+        Assert.False(enemy.IsSelected);
+
+        // Kill one unit and verify pruning on next recall
+        u1.Hp = 0;
+        session.Update(0.05);
+        session.ClearSelection();
+
+        var afterPrune = session.SelectControlGroup(1);
+        Assert.Single(afterPrune);
+        Assert.Equal(u2.Id, afterPrune[0].Id);
+        Assert.True(u2.IsSelected);
+        Assert.Single(session.GetControlGroupIds(1));
+    }
+
+    [Fact]
+    public void FactoryRallyPoint_DirectsNewlyTrainedUnit()
+    {
+        var session = CreateCleanSession();
+        var px = session.CurrentMap.PlayerSpawnX;
+        var py = session.CurrentMap.PlayerSpawnY;
+        var barracks = ForcePlace(session, TeamId.Player, BuildingType.Barracks, px - 3, py);
+        var rallyDest = new SimVec2(px + 9.5, py + 7.5);
+
+        var setRes = session.SetBuildingRallyPoint(barracks.Id, rallyDest);
+        Assert.True(setRes.Success);
+        Assert.Equal(rallyDest, barracks.RallyPoint);
+
+        int beforeUnits = session.Units.Count(u => u.Team == TeamId.Player && u.Type == UnitType.LightInfantry);
+        Assert.True(session.QueueUnit(TeamId.Player, UnitType.LightInfantry).Success);
+
+        TickSeconds(session, 15.0);
+
+        var spawned = session.Units.Where(u => u.Team == TeamId.Player && u.Type == UnitType.LightInfantry).ToList();
+        Assert.Equal(beforeUnits + 1, spawned.Count);
+        var newest = spawned.OrderByDescending(u => u.Id).First();
+        Assert.True(newest.Order == UnitOrder.Move || newest.Position.DistanceTo(rallyDest) < 1.2,
+            $"Newly trained unit should move toward rally point {rallyDest}, pos={newest.Position}, order={newest.Order}");
+    }
+
+    [Fact]
+    public void ThreeHouseSkirmish_SpawnsThreeDistinctHousesAndThirdAiOperates()
+    {
+        var session = new DuneSession(
+            HouseId.Atreides,
+            HouseId.Harkonnen,
+            "arrakeen_basin",
+            Difficulty.Emperador,
+            GameMode.Skirmish,
+            seedOverride: 101,
+            threeHouseSkirmish: true)
+        {
+            EnableAi = true,
+            EnableSandworms = false
+        };
+
+        Assert.True(session.ThreeHouseSkirmish);
+        Assert.NotNull(session.Enemy2Faction);
+        Assert.Equal(HouseId.Atreides, session.PlayerFaction.House);
+        Assert.Equal(HouseId.Harkonnen, session.EnemyFaction.House);
+        Assert.Equal(HouseId.Ordos, session.Enemy2Faction!.House);
+
+        int e2BuildingsBefore = session.Buildings.Count(b => b.Team == TeamId.Enemy2);
+        int e2UnitsBefore = session.Units.Count(u => u.Team == TeamId.Enemy2);
+        Assert.True(e2BuildingsBefore >= 3, "Third House should start with CY, WindTrap, and Refinery.");
+        Assert.True(e2UnitsBefore >= 3, "Third House should start with Harvester and scout escort.");
+
+        // Victory must NOT trigger when only Enemy1 is wiped out while Enemy2 still lives
+        foreach (var b in session.Buildings.Where(b => b.Team == TeamId.Enemy)) b.Hp = 0;
+        foreach (var u in session.Units.Where(u => u.Team == TeamId.Enemy)) u.Hp = 0;
+        session.Update(0.05);
+        Assert.Equal(GameOutcome.Playing, session.Outcome);
+
+        // Let Enemy2 AI expand/train
+        TickSeconds(session, 24.0);
+        int e2BuildingsNow = session.Buildings.Count(b => b.Team == TeamId.Enemy2);
+        int e2UnitsNow = session.Units.Count(u => u.Team == TeamId.Enemy2);
+        Assert.True(e2BuildingsNow > e2BuildingsBefore || e2UnitsNow > e2UnitsBefore,
+            $"Third AI should expand/train. Buildings {e2BuildingsBefore}->{e2BuildingsNow}, Units {e2UnitsBefore}->{e2UnitsNow}");
+    }
 }

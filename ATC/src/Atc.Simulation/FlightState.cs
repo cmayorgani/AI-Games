@@ -37,3 +37,11 @@ public enum FlightRole
     UasIntruder,
     UnknownPsr
 }
+
+public enum EmergencyKind
+{
+    None,
+    EngineFailure,
+    LowFuel,
+    Medical
+}

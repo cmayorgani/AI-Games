@@ -7,14 +7,23 @@ public sealed class F1Session
     public const double SlipstreamMaxDistanceM = 35.0;
     public const double SlipstreamMaxAngleRad = 22.0 * Math.PI / 180.0;
     public const double GhostSampleIntervalSec = 0.05;
+    public const double BestLapGhostIntervalSec = 0.10;
+    public const double SafetyCarSpeedFactor = 0.60;
+    public const double VscSpeedFactor = 0.72;
+    public const double TrackLimitCooldownDurationSec = 2.0;
+    public const int TrackLimitWarningsBeforePenalty = 3;
+    public const double TrackLimitPenaltySec = 5.0;
 
     private readonly Random _rng;
     private readonly List<RadioMessage> _radioLog = new();
     private readonly double[] _bestSectorTimes = new double[3];
     private readonly List<GhostFrame> _currentGhostFrames = new();
     private List<GhostFrame> _bestGhostLap = new();
+    private readonly List<GhostSample> _currentGhostSamples = new();
+    private List<GhostSample> _bestLapGhost = new();
     private readonly List<QualifyingResult> _qualifyingResults = new();
     private double _ghostSampleAccum;
+    private double _bestLapGhostAccum;
     private double _weatherTimer;
     private double _flagTimer;
     private double _wingRadioCooldown;
@@ -39,12 +48,23 @@ public sealed class F1Session
     public IReadOnlyList<RadioMessage> RadioLog => _radioLog;
     public IReadOnlyList<GhostFrame> BestGhostLap => _bestGhostLap;
     public IReadOnlyList<GhostFrame> CurrentGhostRecording => _currentGhostFrames;
+    public IReadOnlyList<GhostSample> BestLapGhost => _bestLapGhost;
+    public IReadOnlyList<GhostSample> CurrentGhostSamples => _currentGhostSamples;
     public IReadOnlyList<QualifyingResult> QualifyingResults => _qualifyingResults;
+    public QualifyingWeekendResult? LastWeekendQualifying { get; private set; }
 
     public WeatherState Weather { get; private set; }
     public WeatherCondition WeatherCondition => WeatherHelper.ToWeatherCondition(Weather);
     public double Wetness { get; private set; }
     public RaceFlag Flag { get; private set; } = RaceFlag.Green;
+    public RaceNeutralization Neutralization { get; private set; } = RaceNeutralization.None;
+    public double NeutralizationRemainingSec { get; private set; }
+    public double NeutralizationSpeedFactor => Neutralization switch
+    {
+        RaceNeutralization.SafetyCar => SafetyCarSpeedFactor,
+        RaceNeutralization.Vsc => VscSpeedFactor,
+        _ => 1.0
+    };
 
     public bool Paused { get; private set; }
     public double ElapsedRaceTime { get; private set; }
@@ -286,6 +306,21 @@ public sealed class F1Session
     {
         Flag = flag;
         _flagTimer = durationSec;
+        if (flag == RaceFlag.SafetyCar)
+        {
+            Neutralization = RaceNeutralization.SafetyCar;
+            NeutralizationRemainingSec = Math.Max(0.0, durationSec);
+        }
+        else if (flag == RaceFlag.Vsc)
+        {
+            Neutralization = RaceNeutralization.Vsc;
+            NeutralizationRemainingSec = Math.Max(0.0, durationSec);
+        }
+        else if (flag is RaceFlag.Green or RaceFlag.Checkered)
+        {
+            Neutralization = RaceNeutralization.None;
+            NeutralizationRemainingSec = 0.0;
+        }
         string msg = flag switch
         {
             RaceFlag.Yellow => "Bandera amarilla en pista. Prohibido adelantar y reduce ritmo.",
@@ -296,6 +331,64 @@ public sealed class F1Session
             _ => "Bandera verde. ¡Carrera lanzada!"
         };
         AddRadio("DIRECCIÓN", msg, flag is RaceFlag.Yellow or RaceFlag.Vsc or RaceFlag.SafetyCar ? "WARN" : "INFO");
+    }
+
+    public void DeploySafetyCar(double seconds = 18.0)
+    {
+        double clamped = Math.Max(0.1, seconds);
+        SetFlag(RaceFlag.SafetyCar, clamped);
+    }
+
+    public void DeployVsc(double seconds = 12.0)
+    {
+        double clamped = Math.Max(0.1, seconds);
+        SetFlag(RaceFlag.Vsc, clamped);
+    }
+
+    public void ClearNeutralization()
+    {
+        Neutralization = RaceNeutralization.None;
+        NeutralizationRemainingSec = 0.0;
+        if (Flag is RaceFlag.SafetyCar or RaceFlag.Vsc)
+        {
+            _flagTimer = 0.0;
+            Flag = RaceFlag.Green;
+            AddRadio("DIRECCIÓN", "Pista despejada. Bandera verde.", "INFO");
+        }
+    }
+
+    /// <summary>
+    /// Registra una salida de límites de pista respetando enfriamiento (>= 2.0 s).
+    /// 1..3 advertencias; en la 4.ª se suma +5.0 s de penalización y se incrementa PenaltiesCount.
+    /// </summary>
+    public bool RegisterTrackLimitViolation(CarState car)
+    {
+        ArgumentNullException.ThrowIfNull(car);
+        if (car.TrackLimitCooldownSec > 0.0)
+        {
+            return false;
+        }
+
+        car.TrackLimitCooldownSec = TrackLimitCooldownDurationSec;
+        if (car.TrackLimitWarnings < TrackLimitWarningsBeforePenalty)
+        {
+            car.TrackLimitWarnings++;
+            if (car.IsPlayer)
+            {
+                AddRadio("DIRECCIÓN", $"Límites de pista ({car.TrackLimitWarnings}/{TrackLimitWarningsBeforePenalty}). Cuidado en la siguiente.", "WARN");
+            }
+        }
+        else
+        {
+            car.TrackLimitWarnings = 0;
+            car.TimePenaltySeconds += TrackLimitPenaltySec;
+            car.PenaltiesCount++;
+            if (car.IsPlayer)
+            {
+                AddRadio("DIRECCIÓN", $"¡PENALIZACIÓN +{TrackLimitPenaltySec:0}s por límites de pista! (Total: +{car.TimePenaltySeconds:0}s)", "WARN");
+            }
+        }
+        return true;
     }
 
     public void SetPlayer2Input(DriverInput input) => _pendingPlayer2Input = input;
@@ -338,6 +431,48 @@ public sealed class F1Session
     public void LoadBestGhostLap(IReadOnlyList<GhostFrame> frames)
     {
         _bestGhostLap = frames.OrderBy(f => f.LapTimeSec).ToList();
+        _bestLapGhost = _bestGhostLap
+            .Select(f => new GhostSample((float)f.LapTimeSec, (float)f.Position.X, (float)f.Position.Y, (float)f.HeadingRad))
+            .ToList();
+    }
+
+    public GhostSample? SampleBestLapGhost(double lapTimeSec)
+    {
+        if (_bestLapGhost.Count == 0)
+        {
+            return null;
+        }
+        float t = (float)lapTimeSec;
+        if (t <= _bestLapGhost[0].LapTime)
+        {
+            return _bestLapGhost[0];
+        }
+        int last = _bestLapGhost.Count - 1;
+        if (t >= _bestLapGhost[last].LapTime)
+        {
+            return _bestLapGhost[last];
+        }
+
+        int lo = 0;
+        int hi = last;
+        while (lo + 1 < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (_bestLapGhost[mid].LapTime <= t) lo = mid;
+            else hi = mid;
+        }
+
+        var a = _bestLapGhost[lo];
+        var b = _bestLapGhost[hi];
+        float span = b.LapTime - a.LapTime;
+        float frac = span > 1e-6f ? Math.Clamp((t - a.LapTime) / span, 0f, 1f) : 0f;
+        double dAngle = NormalizeAngle(b.Heading - a.Heading);
+
+        return new GhostSample(
+            LapTime: t,
+            X: a.X + (b.X - a.X) * frac,
+            Y: a.Y + (b.Y - a.Y) * frac,
+            Heading: (float)(a.Heading + dAngle * frac));
     }
 
     public GhostFrame? SampleGhostFrame(double lapTimeSec)
@@ -461,6 +596,36 @@ public sealed class F1Session
     }
 
     /// <summary>
+    /// Ejecuta el formato completo de clasificación Q1/Q2/Q3 y guarda el resultado.
+    /// </summary>
+    public QualifyingWeekendResult RunWeekendQualifying(int? seedOverride = null)
+    {
+        var drivers = Cars.Select(c => c.Profile).ToList();
+        var result = QualifyingSimulator.Run(
+            Circuit,
+            drivers,
+            Weather,
+            seedOverride ?? Seed,
+            playerDriverCode: PlayerCar.Code);
+        LastWeekendQualifying = result;
+        _qualifyingResults.Clear();
+        _qualifyingResults.AddRange(result.StartingGrid);
+        AddRadio("DIRECCIÓN", $"Q1/Q2/Q3 completada. Pole: {result.PoleDriverCode} ({FormatLapTime(result.PoleLapTimeSec)}). Sales P{result.StartingGrid.FirstOrDefault(r => r.IsPlayer)?.GridPosition ?? PlayerCar.StartingPosition}.", "INFO");
+        return result;
+    }
+
+    /// <summary>
+    /// Aplica una parrilla de salida ya calculada (por ejemplo desde QualifyingSimulator).
+    /// </summary>
+    public void ApplyQualifyingGrid(IReadOnlyList<QualifyingResult> grid)
+    {
+        ArgumentNullException.ThrowIfNull(grid);
+        _qualifyingResults.Clear();
+        _qualifyingResults.AddRange(grid);
+        ApplyQualifyingGridAndStartRace(playerLapTimeOverride: null);
+    }
+
+    /// <summary>
     /// Aplica los resultados de Clasificación a 1 vuelta como parrilla inicial y lanza la secuencia de salida.
     /// </summary>
     public void ApplyQualifyingGridAndStartRace(double? playerLapTimeOverride = null)
@@ -579,10 +744,42 @@ public sealed class F1Session
 
             double wingBefore = car.FrontWingHealth;
             CarPhysics.Step(car, input, Circuit, Spline, Wetness, Flag, LightsOut && !car.Finished, dt);
-            if (car.IsPlayer && car.FrontWingHealth < wingBefore - 0.015 && _wingRadioCooldown <= 0.0)
+            double wingDelta = wingBefore - car.FrontWingHealth;
+            if (car.IsPlayer && wingDelta > 0.015 && _wingRadioCooldown <= 0.0)
             {
                 _wingRadioCooldown = 3.5;
                 AddRadio("INGENIERO", $"Daño en alerón delantero ({car.FrontWingHealth * 100:0}%). Se reparará en tu próximo BOX.", "WARN");
+            }
+
+            // Posible despliegue automático de VSC / Safety Car tras impacto fuerte contra barrera
+            if (LightsOut && !RaceFinished &&
+                Mode is RaceMode.GranPremio or RaceMode.Campeonato &&
+                Neutralization == RaceNeutralization.None &&
+                ElapsedRaceTime > 6.0 &&
+                wingDelta >= 0.12 && car.ImpactFlash >= 0.99 &&
+                _rng.NextDouble() < 0.35)
+            {
+                if (_rng.NextDouble() < 0.5)
+                {
+                    DeploySafetyCar(16.0);
+                }
+                else
+                {
+                    DeployVsc(11.0);
+                }
+            }
+
+            // Gestión de advertencias de límites de pista (cooldown >= 2.0 s; sin penalizar bajo SC/VSC)
+            if (car.TrackLimitCooldownSec > 0.0)
+            {
+                car.TrackLimitCooldownSec = Math.Max(0.0, car.TrackLimitCooldownSec - dt);
+            }
+            if (LightsOut && !car.Finished && !car.InPitLane &&
+                Neutralization == RaceNeutralization.None &&
+                car.SpeedKmh > 30.0 &&
+                SurfaceModel.IsOffTrack(car.Surface))
+            {
+                RegisterTrackLimitViolation(car);
             }
 
             UpdateCarProgressAndSectors(car, dt);
@@ -594,7 +791,7 @@ public sealed class F1Session
             ResolveCarCollisions();
         }
 
-        if (LightsOut && !RaceFinished && Mode == RaceMode.Contrarreloj && PlayerCar.TotalProgress >= 0.0)
+        if (LightsOut && !RaceFinished && PlayerCar.TotalProgress >= 0.0)
         {
             RecordGhostSample(dt);
         }
@@ -717,7 +914,14 @@ public sealed class F1Session
         if (RaceFinished)
         {
             Flag = RaceFlag.Checkered;
+            Neutralization = RaceNeutralization.None;
+            NeutralizationRemainingSec = 0.0;
             return;
+        }
+
+        if (NeutralizationRemainingSec > 0.0)
+        {
+            NeutralizationRemainingSec = Math.Max(0.0, NeutralizationRemainingSec - dt);
         }
 
         if (_flagTimer > 0.0)
@@ -726,6 +930,8 @@ public sealed class F1Session
             if (_flagTimer <= 0.0 && Flag is RaceFlag.Yellow or RaceFlag.Vsc or RaceFlag.SafetyCar or RaceFlag.Blue)
             {
                 Flag = RaceFlag.Green;
+                Neutralization = RaceNeutralization.None;
+                NeutralizationRemainingSec = 0.0;
                 AddRadio("DIRECCIÓN", "Pista despejada. Bandera verde.", "INFO");
             }
         }
@@ -883,6 +1089,17 @@ public sealed class F1Session
                 SpeedKmh: PlayerCar.SpeedKmh,
                 DrsActive: PlayerCar.DrsActive));
         }
+
+        _bestLapGhostAccum += dt;
+        if (_currentGhostSamples.Count == 0 || _bestLapGhostAccum >= BestLapGhostIntervalSec)
+        {
+            _bestLapGhostAccum = 0.0;
+            _currentGhostSamples.Add(new GhostSample(
+                LapTime: (float)PlayerCar.CurrentLapTime,
+                X: (float)PlayerCar.Position.X,
+                Y: (float)PlayerCar.Position.Y,
+                Heading: (float)PlayerCar.HeadingRad));
+        }
     }
 
     private bool IsInsideAnyDrsZone(double normalizedT)
@@ -1007,6 +1224,10 @@ public sealed class F1Session
             ? Math.Sqrt(Math.Max(1.0, grip * 13.5 / maxCurv)) * skill
             : 110.0;
         double safeSpeedKmh = Math.Clamp(safeSpeedMs * 3.6 * 0.84, 66.0, 295.0);
+        if (Neutralization != RaceNeutralization.None)
+        {
+            safeSpeedKmh *= NeutralizationSpeedFactor;
+        }
 
         // Regulación suave de pelotón (pack pacing) para mantener duelos visibles sin que todos desaparezcan
         if (Mode != RaceMode.Clasificacion)
@@ -1086,10 +1307,12 @@ public sealed class F1Session
                 car.CurrentLapTime = 0.0;
                 car.CurrentSectorStartTime = car.TotalRaceTime;
                 car.Sector = 1;
-                if (car.IsPlayer && Mode == RaceMode.Contrarreloj)
+                if (car.IsPlayer)
                 {
                     _currentGhostFrames.Clear();
+                    _currentGhostSamples.Clear();
                     _ghostSampleAccum = 0.0;
+                    _bestLapGhostAccum = 0.0;
                 }
             }
             else
@@ -1104,11 +1327,16 @@ public sealed class F1Session
                 if (isNewPersonalBest)
                 {
                     car.BestLapTime = lapTime;
-                    if (car.IsPlayer && Mode == RaceMode.Contrarreloj)
+                    if (car.IsPlayer)
                     {
                         _currentGhostFrames.Add(new GhostFrame(lapTime, car.Position, car.HeadingRad, car.SpeedKmh, car.DrsActive));
                         _bestGhostLap = new List<GhostFrame>(_currentGhostFrames);
-                        AddRadio("INGENIERO", $"¡Nuevo récord fantasma guardado! {FormatLapTime(lapTime)} ({_bestGhostLap.Count} muestras).", "INFO");
+                        _currentGhostSamples.Add(new GhostSample((float)lapTime, (float)car.Position.X, (float)car.Position.Y, (float)car.HeadingRad));
+                        _bestLapGhost = new List<GhostSample>(_currentGhostSamples);
+                        if (Mode == RaceMode.Contrarreloj)
+                        {
+                            AddRadio("INGENIERO", $"¡Nuevo récord fantasma guardado! {FormatLapTime(lapTime)} ({_bestGhostLap.Count} muestras).", "INFO");
+                        }
                     }
                     if (FastestLapTime <= 0.0 || lapTime < FastestLapTime)
                     {
@@ -1122,10 +1350,12 @@ public sealed class F1Session
                     }
                 }
 
-                if (car.IsPlayer && Mode == RaceMode.Contrarreloj)
+                if (car.IsPlayer)
                 {
                     _currentGhostFrames.Clear();
+                    _currentGhostSamples.Clear();
                     _ghostSampleAccum = 0.0;
+                    _bestLapGhostAccum = 0.0;
                 }
 
                 if (car.IsPlayer && IsQualifyingSession && lapTime > 12.0)
@@ -1260,7 +1490,7 @@ public sealed class F1Session
     {
         var ordered = Cars
             .OrderByDescending(c => c.Finished ? 1 : 0)
-            .ThenByDescending(c => c.Finished ? -c.TotalRaceTime : c.TotalProgress)
+            .ThenByDescending(c => c.Finished ? -(c.TotalRaceTime + c.TimePenaltySeconds) : c.TotalProgress)
             .ToArray();
 
         var leader = ordered[0];
@@ -1277,8 +1507,8 @@ public sealed class F1Session
             }
             else if (leader.Finished && c.Finished)
             {
-                c.GapToLeaderSec = Math.Max(0.0, c.TotalRaceTime - leader.TotalRaceTime);
-                c.IntervalSec = Math.Max(0.0, c.TotalRaceTime - ordered[i - 1].TotalRaceTime);
+                c.GapToLeaderSec = Math.Max(0.0, (c.TotalRaceTime + c.TimePenaltySeconds) - (leader.TotalRaceTime + leader.TimePenaltySeconds));
+                c.IntervalSec = Math.Max(0.0, (c.TotalRaceTime + c.TimePenaltySeconds) - (ordered[i - 1].TotalRaceTime + ordered[i - 1].TimePenaltySeconds));
             }
             else
             {

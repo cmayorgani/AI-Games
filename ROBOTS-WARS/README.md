@@ -61,3 +61,7 @@ dotnet build RobotsWars.csproj -c Release
 - [Arquitectura técnica](docs/ARQUITECTURA.md)
 - [Checklist de verificación v1.0.0](docs/CHECKLIST.md)
 - [Créditos y atribuciones](CREDITS.md)
+
+## Licencia
+
+Este proyecto se distribuye bajo la licencia **GNU General Public License v3.0 (GPL-3.0)**. Consulta el archivo [`LICENSE`](LICENSE) y la licencia en la raíz del repositorio.

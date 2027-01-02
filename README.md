@@ -56,7 +56,7 @@ Desde la raíz del repositorio puedes iniciar **AI-Games Hub** o cualquiera de l
 
 ## Binarios y GitHub Releases
 
-Los binarios compilados (`*.exe`, `*.x86_64`, `*.pck`, `*.dll`, `*.deb`, `*.zip`, salidas en `build/`, `bin/`, `obj/`, `.godot/`) están excluidos del control de versiones mediante [`.gitignore`](.gitignore). Los instaladores para Linux (`.deb`) y Windows 11 (`.exe` vía Inno Setup 6) se construyen automáticamente mediante [`.github/workflows/release-ai-games.yml`](.github/workflows/release-ai-games.yml) y se publican en **GitHub Releases**.
+Los binarios compilados (`*.exe`, `*.x86_64`, `*.pck`, `*.dll`, `*.deb`, `*.zip`, salidas en `build/`, `bin/`, `obj/`, `.godot/`) están excluidos del control de versiones mediante [`.gitignore`](.gitignore). Las pruebas unitarias de las 23 soluciones `.sln` se ejecutan automáticamente en cada push/PR mediante [`.github/workflows/ci-tests.yml`](.github/workflows/ci-tests.yml), y los instaladores para Linux (`.deb`) y Windows 11 (`.exe` vía Inno Setup 6) se construyen mediante [`.github/workflows/release-ai-games.yml`](.github/workflows/release-ai-games.yml). Consulta el estado y la hoja de ruta completa en [`docs/PROPUESTA_MEJORAS_TODOS_LOS_JUEGOS.md`](docs/PROPUESTA_MEJORAS_TODOS_LOS_JUEGOS.md).
 
 ## Autoría y Herramientas
 

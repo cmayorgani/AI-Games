@@ -89,4 +89,57 @@ public sealed class HubTests
     {
         Assert.Equal(expectedColumns, HubFilter.ComputeGridColumns(availableWidth));
     }
+
+    [Fact]
+    public void Filter_OnlyFavoritesFiltersBySlugCaseInsensitively()
+    {
+        var favorites = new[] { "ATC", "tetris" };
+        var result = HubFilter.Filter(HubCatalog.Games, GameCategory.Todos, null, onlyFavorites: true, favorites);
+        Assert.Equal(2, result.Count);
+        Assert.Contains(result, g => g.Slug == "atc");
+        Assert.Contains(result, g => g.Slug == "tetris");
+
+        var filteredCat = HubFilter.Filter(HubCatalog.Games, GameCategory.Puzzle, "t-spin", onlyFavorites: true, favorites);
+        Assert.Single(filteredCat);
+        Assert.Equal("tetris", filteredCat[0].Slug);
+    }
+
+    [Fact]
+    public void Filter_OnlyFavoritesWithEmptyOrNullSetReturnsEmpty()
+    {
+        Assert.Empty(HubFilter.Filter(HubCatalog.Games, GameCategory.Todos, null, onlyFavorites: true, null));
+        Assert.Empty(HubFilter.Filter(HubCatalog.Games, GameCategory.Todos, null, onlyFavorites: true, Array.Empty<string>()));
+    }
+
+    [Fact]
+    public void Filter_ThreeParameterOverloadMatchesFiveParameterDefault()
+    {
+        var threeArg = HubFilter.Filter(HubCatalog.Games, GameCategory.Simulacion, "radar");
+        var fiveArg = HubFilter.Filter(HubCatalog.Games, GameCategory.Simulacion, "radar", onlyFavorites: false, favoriteSlugs: null);
+        Assert.Equal(fiveArg.Select(g => g.Slug), threeArg.Select(g => g.Slug));
+    }
+
+    [Fact]
+    public void PushRecent_MovesToFrontDeduplicatesAndCaps()
+    {
+        var start = new[] { "atc", "f1", "tetris", "pong" };
+        var moved = HubFilter.PushRecent(start, "TETRIS", max: 4);
+        Assert.Equal(new[] { "TETRIS", "atc", "f1", "pong" }, moved);
+
+        var capped = HubFilter.PushRecent(moved, "sokoban", max: 4);
+        Assert.Equal(new[] { "sokoban", "TETRIS", "atc", "f1" }, capped);
+
+        var fromNull = HubFilter.PushRecent(null, "pinball", max: 4);
+        Assert.Equal(new[] { "pinball" }, fromNull);
+    }
+
+    [Fact]
+    public void ResolveRecents_PreservesOrderSkipsUnknownAndDuplicates()
+    {
+        var resolved = HubFilter.ResolveRecents(
+            HubCatalog.Games,
+            new[] { "tetris", "no-such-game", "ATC", "tetris", "  ", "pong" });
+        Assert.Equal(new[] { "tetris", "atc", "pong" }, resolved.Select(g => g.Slug));
+        Assert.Empty(HubFilter.ResolveRecents(HubCatalog.Games, null));
+    }
 }

@@ -40,6 +40,7 @@ public sealed class SubmarineSession
     private PlayerSubState _player;
     private double _waterfallSampleTimer;
     private double _hullCreakTimer;
+    private int _damageHitCount;
 
     private int _enemyKills;
     private int _neutralsSunk;
@@ -177,6 +178,7 @@ public sealed class SubmarineSession
         ContactKind.FragataAsw => new AcousticSignature(5, Math.Clamp(150.0 + contact.SpeedKnots * 10.5, 140.0, 320.0), "Fragata ASW"),
         ContactKind.DestructorAsw => new AcousticSignature(5, Math.Clamp(170.0 + contact.SpeedKnots * 11.5, 160.0, 360.0), "Destructor ASW"),
         ContactKind.SubmarinoEnemigo => new AcousticSignature(7, Math.Clamp(45.0 + contact.SpeedKnots * 5.5, 40.0, 120.0), "Submarino"),
+        ContactKind.HelicopterAsw => new AcousticSignature(4, 280.0, "Helicóptero ASW"),
         ContactKind.Mina => new AcousticSignature(0, 0.0, "Mina"),
         ContactKind.Tempano => new AcousticSignature(0, 0.0, "Témpano"),
         _ => new AcousticSignature(4, Math.Max(40.0, contact.SpeedKnots * 8.0), "Desconocido")
@@ -203,6 +205,21 @@ public sealed class SubmarineSession
         bool next = !_player.BilgePumpsActive;
         _player = _player with { BilgePumpsActive = next };
         AddLog("DAÑOS", next ? "Bombas de achique en marcha (+10 dB ruido)." : "Bombas de achique detenidas.", false);
+    }
+
+    public SubCommandResult StartDamageControl()
+    {
+        bool needsRepair = _player.BowIntegrity < 100.0
+            || _player.ControlIntegrity < 100.0
+            || _player.EngineIntegrity < 100.0
+            || _player.FloodingPercent > 0.0;
+        if (!needsRepair)
+        {
+            return new SubCommandResult(true, "Todos los compartimentos están al 100%.");
+        }
+        _player = _player with { DamageControlActive = true };
+        AddLog("DAÑOS", "Equipo de control de daños desplegado: reparando compartimentos (+6 dB ruido).", false);
+        return new SubCommandResult(true, "Control de daños activo (REPARAR).");
     }
 
     public SubCommandResult EmitActivePing()
@@ -416,7 +433,13 @@ public sealed class SubmarineSession
             (listenerDepth < _theater.ThermoclineTopMeters && sourceDepth > _theater.ThermoclineBottomMeters) ||
             (sourceDepth < _theater.ThermoclineTopMeters && listenerDepth > _theater.ThermoclineBottomMeters);
         double thermoPenalty = crossesLayer ? _theater.ThermoclineAttenuationDb : 0.0;
-        return sourceNoiseDb - pathLoss - thermoPenalty - (_theater.AmbientNoiseDb * 0.35);
+        double sonarPenalty = 0.0;
+        if (listenerPos.Equals(_player.Position))
+        {
+            double avgIntegrity = (_player.BowIntegrity + _player.ControlIntegrity) * 0.5;
+            sonarPenalty = (100.0 - avgIntegrity) * 0.14;
+        }
+        return sourceNoiseDb - pathLoss - thermoPenalty - sonarPenalty - (_theater.AmbientNoiseDb * 0.35);
     }
 
     public void Update(double realSeconds)
@@ -512,6 +535,8 @@ public sealed class SubmarineSession
 
     private void UpdatePlayer(double dt)
     {
+        double engineFactor = 0.55 + (0.45 * (_player.EngineIntegrity / 100.0));
+        double controlFactor = 0.65 + (0.35 * (_player.ControlIntegrity / 100.0));
         double targetSpeed = _player.Telegraph switch
         {
             TelegraphSpeed.Alto => 0.0,
@@ -520,7 +545,7 @@ public sealed class SubmarineSession
             TelegraphSpeed.Estandar => _subSpec.MaxSpeedKnots * 0.78,
             TelegraphSpeed.Flanco => _subSpec.MaxSpeedKnots,
             _ => 0.0
-        };
+        } * engineFactor;
         if (_player.SilentRunning)
         {
             targetSpeed = Math.Min(targetSpeed, _subSpec.SilentMaxKnots);
@@ -532,14 +557,14 @@ public sealed class SubmarineSession
 
         // Giro rumbo
         double hdgDelta = Vec2.AngleDeltaDegrees(_player.HeadingDeg, _player.TargetHeadingDeg);
-        double maxTurn = _subSpec.TurnRateDegPerSec * dt * (0.4 + Math.Min(0.8, speed / 8.0));
+        double maxTurn = _subSpec.TurnRateDegPerSec * controlFactor * dt * (0.4 + Math.Min(0.8, speed / 8.0));
         double heading = Math.Abs(hdgDelta) <= maxTurn
             ? _player.TargetHeadingDeg
             : Vec2.NormalizeDegrees(_player.HeadingDeg + (Math.Sign(hdgDelta) * maxTurn));
 
         // Profundidad
         double depthDiff = _player.TargetDepthMeters - _player.DepthMeters;
-        double diveRate = _subSpec.DiveRateMetersPerSec * (_crashDiving ? 1.85 : 1.0);
+        double diveRate = _subSpec.DiveRateMetersPerSec * controlFactor * (_crashDiving ? 1.85 : 1.0);
         double maxDive = diveRate * dt;
         double depth = Math.Abs(depthDiff) <= maxDive
             ? _player.TargetDepthMeters
@@ -559,6 +584,7 @@ public sealed class SubmarineSession
         if (cavitating) noise += 18.0;
         if (_player.SnorkelUp) noise += 12.0;
         if (_player.BilgePumpsActive) noise += 10.0;
+        if (_player.DamageControlActive) noise += 6.0;
         noise = Math.Max(70.0, noise);
 
         // Gestión de batería y O2
@@ -622,6 +648,26 @@ public sealed class SubmarineSession
             flooding = Math.Max(0.0, flooding - (dt * 2.8));
         }
 
+        double bow = _player.BowIntegrity;
+        double ctrl = _player.ControlIntegrity;
+        double eng = _player.EngineIntegrity;
+        bool repairing = _player.DamageControlActive;
+        if (repairing)
+        {
+            bow = Math.Min(100.0, bow + (dt * 4.5));
+            ctrl = Math.Min(100.0, ctrl + (dt * 4.5));
+            eng = Math.Min(100.0, eng + (dt * 4.5));
+            if (flooding > 0.0)
+            {
+                flooding = Math.Max(0.0, flooding - (dt * 1.2));
+            }
+            if (bow >= 100.0 && ctrl >= 100.0 && eng >= 100.0 && flooding <= 0.0)
+            {
+                repairing = false;
+                AddLog("DAÑOS", "Reparaciones completadas: todos los compartimentos operativos al 100%.", false);
+            }
+        }
+
         double pingCd = Math.Max(0.0, _player.ActivePingCooldown - dt);
         bool periUp = _player.PeriscopeUp && depth <= PeriscopeMaxDepthMeters + 2.0;
         bool snorkelUp = _player.SnorkelUp && depth <= PeriscopeMaxDepthMeters + 2.0;
@@ -635,6 +681,10 @@ public sealed class SubmarineSession
             IsCavitating = cavitating,
             HullIntegrity = Math.Clamp(hull, 0.0, 100.0),
             FloodingPercent = Math.Clamp(flooding, 0.0, 100.0),
+            BowIntegrity = bow,
+            ControlIntegrity = ctrl,
+            EngineIntegrity = eng,
+            DamageControlActive = repairing,
             BatteryPercent = battery,
             OxygenPercent = oxygen,
             OwnNoiseDb = noise,
@@ -709,11 +759,67 @@ public sealed class SubmarineSession
             bool isEnemy = c.Allegiance == ContactAllegiance.Enemigo;
             bool isEscort = c.Kind is ContactKind.FragataAsw or ContactKind.DestructorAsw;
             bool isEnemySub = c.Kind == ContactKind.SubmarinoEnemigo;
+            bool isHeli = c.Kind == ContactKind.HelicopterAsw;
 
             double distToPlayer = c.Position.DistanceTo(_player.Position);
 
             // Detección enemiga de nuestro submarino
-            if (isEnemy && (isEscort || isEnemySub))
+            if (isEnemy && isHeli)
+            {
+                // Helicóptero ASW orbita a media distancia y sumerge sonar periódico (LOFAR ping transient)
+                double bearingFromPlayer = _player.Position.BearingDegreesTo(c.Position);
+                double desiredOrbitRange = 1900.0;
+                double tangentHdg = Vec2.NormalizeDegrees(bearingFromPlayer + 90.0);
+                if (distToPlayer > desiredOrbitRange + 400.0)
+                {
+                    tangentHdg = c.Position.BearingDegreesTo(_player.Position);
+                }
+                else if (distToPlayer < desiredOrbitRange - 450.0)
+                {
+                    tangentHdg = bearingFromPlayer;
+                }
+                double turnDelta = Vec2.AngleDeltaDegrees(heading, tangentHdg);
+                double maxTurn = 18.0 * dt;
+                heading = Math.Abs(turnDelta) <= maxTurn ? tangentHdg : Vec2.NormalizeDegrees(heading + Math.Sign(turnDelta) * maxTurn);
+                speed = 24.0;
+
+                pingTimer += dt;
+                bool deepAndQuiet = _player.DepthMeters >= _theater.ThermoclineBottomMeters && !_player.IsCavitating && _player.OwnNoiseDb <= 108.0;
+                bool shallowAndNoisy = _player.DepthMeters < _theater.ThermoclineBottomMeters
+                    && (_player.OwnNoiseDb > 108.0 || _player.IsCavitating || _player.SnorkelUp || _player.PeriscopeUp);
+
+                if (pingTimer >= 14.0 && distToPlayer < 8000.0)
+                {
+                    pingTimer = 0.0;
+                    _waterfall.Add(new WaterfallTrace(_elapsedSeconds, _player.Position.BearingDegreesTo(c.Position), 1.0, c.Designator, IsTorpedoOrPing: true));
+                    AddLog("SONAR", $"Pulso dipping sonar detectado desde helicóptero ASW {c.Designator}.", true);
+
+                    if (shallowAndNoisy && !deepAndQuiet && distToPlayer < 3500.0)
+                    {
+                        c = c with { IsAlerted = true };
+                        if (wCd <= 0.0)
+                        {
+                            double bearingToPlayer = c.Position.BearingDegreesTo(_player.Position);
+                            _torpedoes.Add(new TorpedoEntity(
+                                _nextId++, FromPlayer: false, Guidance: TorpedoGuidance.FiloguiadoModerno,
+                                Position: c.Position, HeadingDeg: bearingToPlayer, TargetHeadingDeg: bearingToPlayer,
+                                DepthMeters: 12.0, TargetDepthMeters: _player.DepthMeters,
+                                SpeedKnots: 42.0, DistanceTraveledMeters: 0.0, MaxRangeMeters: 5200.0,
+                                WireConnected: false, HomingActive: true, LockedContactId: null, LockedDecoyId: null, Alive: true));
+                            wCd = 32.0;
+                            EmitAudio(SubAudioEvent.AlertAsw);
+                            AddLog("SONAR", $"¡TORPEDO AEROTRANSPORTADO LANZADO por {c.Designator}!", true);
+                        }
+                    }
+                    else if (deepAndQuiet)
+                    {
+                        c = c with { IsAlerted = false };
+                    }
+                }
+
+                c = c with { WeaponCooldown = wCd, ActiveSonarPingTimer = pingTimer };
+            }
+            else if (isEnemy && (isEscort || isEnemySub))
             {
                 double enemyRx = ComputePassiveSignalDb(c.Position, depth, _player.Position, _player.DepthMeters, _player.OwnNoiseDb);
                 bool heardPlayer = enemyRx > 32.0;
@@ -1004,9 +1110,23 @@ public sealed class SubmarineSession
     {
         double hull = Math.Max(0.0, _player.HullIntegrity - hullDmg);
         double flood = Math.Min(100.0, _player.FloodingPercent + floodAdd);
-        _player = _player with { HullIntegrity = hull, FloodingPercent = flood };
+        int primary = _damageHitCount++ % 3;
+        double bowDmg = primary == 0 ? hullDmg * 0.85 : hullDmg * 0.35;
+        double ctrlDmg = primary == 1 ? hullDmg * 0.85 : hullDmg * 0.35;
+        double engDmg = primary == 2 ? hullDmg * 0.85 : hullDmg * 0.35;
+        double bow = Math.Max(0.0, _player.BowIntegrity - bowDmg);
+        double ctrl = Math.Max(0.0, _player.ControlIntegrity - ctrlDmg);
+        double eng = Math.Max(0.0, _player.EngineIntegrity - engDmg);
+        _player = _player with
+        {
+            HullIntegrity = hull,
+            FloodingPercent = flood,
+            BowIntegrity = bow,
+            ControlIntegrity = ctrl,
+            EngineIntegrity = eng
+        };
         EmitAudio(SubAudioEvent.DamageHit);
-        AddLog("DAÑOS", $"{message} Casco: {hull:0}% · Inundación: {flood:0}%.", true);
+        AddLog("DAÑOS", $"{message} Casco: {hull:0}% · Proa:{bow:0}% Ctrl:{ctrl:0}% Máq:{eng:0}% · Inund: {flood:0}%.", true);
     }
 
     private void CheckMissionOutcome()
@@ -1107,11 +1227,13 @@ public sealed class SubmarineSession
                 AddContact("S-01", ContactKind.SubmarinoEnemigo, ContactAllegiance.Enemigo, "Submarino Borey", new Vec2(-1600, -2700), 120, 7, 130, 118);
                 AddContact("S-02", ContactKind.SubmarinoEnemigo, ContactAllegiance.Enemigo, "Submarino Akula", new Vec2(1800, -3100), 240, 8, 140, 120);
                 AddContact("E-01", ContactKind.FragataAsw, ContactAllegiance.Enemigo, "Fragata Escolta", new Vec2(200, -3400), 180, 12, 5, 141);
+                AddContact("HA-1", ContactKind.HelicopterAsw, ContactAllegiance.Enemigo, "Helo ASW SH-60", new Vec2(1700, -1400), 90, 24, 0, 136);
                 break;
             default:
                 AddContact("M-01", ContactKind.Mercante, ContactAllegiance.Enemigo, "Mercante Atlas", new Vec2(-1200, -2600), 85, 9, 6, 138);
                 AddContact("M-02", ContactKind.Petrolero, ContactAllegiance.Enemigo, "Petrolero Boreal", new Vec2(1300, -2900), 260, 8, 8, 140);
                 AddContact("E-01", ContactKind.FragataAsw, ContactAllegiance.Enemigo, "Fragata Escolta", new Vec2(400, -3400), 190, 12, 5, 142);
+                AddContact("HA-1", ContactKind.HelicopterAsw, ContactAllegiance.Enemigo, "Helo ASW Seahawk", new Vec2(1900, -1200), 180, 24, 0, 136);
                 if (_theater.HasMines)
                 {
                     AddContact("MN-1", ContactKind.Mina, ContactAllegiance.Peligro, "Mina Fondeada", new Vec2(-400, -1400), 0, 0, 35, 30);

@@ -153,7 +153,7 @@ public partial class Main : Control
         zoomInBtn.Pressed += () => StepUiScale(0.25f);
         topBar.AddChild(zoomInBtn);
 
-        _airportSelector = new OptionButton();
+        _airportSelector = new OptionButton { ClipText = true, CustomMinimumSize = new GodotVec2(120, 0) };
         foreach (var a in _airports)
         {
             _airportSelector.AddItem($"Nv.{a.Difficulty}·{a.EffectivePhysicalRunways}P·{a.Icao}");
@@ -171,7 +171,7 @@ public partial class Main : Control
         };
         topBar.AddChild(_airportSelector);
 
-        _flowSelector = new OptionButton();
+        _flowSelector = new OptionButton { ClipText = true, CustomMinimumSize = new GodotVec2(95, 0) };
         _flowSelector.AddItem("Ambos");
         _flowSelector.AddItem("Solo Entr.");
         _flowSelector.AddItem("Solo Sal.");
@@ -192,7 +192,7 @@ public partial class Main : Control
         };
         topBar.AddChild(_flowSelector);
 
-        _configSelector = new OptionButton();
+        _configSelector = new OptionButton { ClipText = true, CustomMinimumSize = new GodotVec2(110, 0) };
         _configSelector.ItemSelected += idx => _session?.SwitchRunwayConfiguration((int)idx);
         topBar.AddChild(_configSelector);
 
@@ -331,6 +331,15 @@ public partial class Main : Control
             _audio.PlaySelect();
         };
         _sidebar.TextCommandSubmitted += HandleTextCommand;
+        _sidebar.MaydayRequested += flight =>
+        {
+            if (_session != null && _session.DeclareMayday(flight, EmergencyKind.EngineFailure))
+            {
+                _audio.PlayMaydayAlert();
+                _radioLog.UpdateFromSession(_session, _selected?.Callsign);
+                UpdateHud();
+            }
+        };
         _sidebar.MaximizeToggled += maximized =>
         {
             if (maximized && _chartViewer.Visible)
@@ -688,8 +697,8 @@ public partial class Main : Control
         string depOpen = string.Join("/", _session.UnlockedDepartureRunways);
         _topStatus.Text =
             $"{_session.Airport.Icao} ({_session.DifficultyLabel})  |  ARR:{arrOpen} DEP:{depOpen}  |  " +
-            $"{_session.CurrentWind.DirectionDeg:000}/{_session.CurrentWind.SpeedKnots:0}kt  |  " +
-            $"OL.{_session.Wave}  |  {mins:00}:{secs:00} ({state})  |  " +
+            $"{_session.CurrentWind.DirectionDeg:000}/{_session.CurrentWind.SpeedKnots:0}kt (REC {_session.GetPreferredRunwayHint()})  |  " +
+            $"{_session.CurrentTrafficPeriod.ToString().ToUpperInvariant()}  |  OL.{_session.Wave}  |  {mins:00}:{secs:00} ({state})  |  " +
             $"A:{_session.LandingsCompleted} D:{_session.DeparturesCompleted}  |  {_session.Score}pts";
 
         int totalAlerts = _session.ActiveConflicts.Count + _session.ActiveMsawAlerts.Count + _session.ActiveExclusionAlerts.Count;
@@ -724,13 +733,18 @@ public partial class Main : Control
         _lastAlertCount = totalAlerts;
 
         var wxAdvisories = _session.GetIlsWeatherAdvisories();
-        if (totalAlerts == 0 && wxAdvisories.Count == 0)
+        bool hasWindNotice = !string.IsNullOrEmpty(_session.WindShiftNotice);
+        if (totalAlerts == 0 && wxAdvisories.Count == 0 && !hasWindNotice)
         {
             _alertBanner.Visible = false;
         }
         else
         {
             var parts = new List<string>();
+            if (hasWindNotice)
+            {
+                parts.Add(_session.WindShiftNotice!);
+            }
             foreach (var c in _session.ActiveConflicts.Take(2))
             {
                 parts.Add($"[{(c.Severity == ConflictSeverity.Critico ? "CA" : "PROX")}] {c.First.Callsign}↔{c.Second.Callsign} {c.Reason} {c.TimeToClosestSeconds:0}s");

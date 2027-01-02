@@ -322,6 +322,41 @@ public static class LevelCatalog
             }
         }
 
+        if (number % 5 == 0)
+        {
+            int bossHp = number switch
+            {
+                5 => 8,
+                10 => 10,
+                15 => 11,
+                _ => 12
+            };
+            (int prefCol, int prefRow) = number switch
+            {
+                5 => (6, 4),
+                10 => (6, 4),
+                15 => (7, 3),
+                _ => (6, 5)
+            };
+
+            int bossIdx = bricks.FindIndex(b => b.Col == prefCol && b.Row == prefRow && b.Kind == BrickKind.Armored);
+            if (bossIdx < 0)
+            {
+                bossIdx = bricks
+                    .Select((b, idx) => (b, idx))
+                    .Where(x => x.b.Kind == BrickKind.Armored)
+                    .OrderBy(x => Math.Abs(x.b.Col - prefCol) + Math.Abs(x.b.Row - prefRow))
+                    .Select(x => x.idx)
+                    .DefaultIfEmpty(-1)
+                    .First();
+            }
+
+            if (bossIdx >= 0)
+            {
+                bricks[bossIdx] = bricks[bossIdx] with { MaxHp = bossHp, IsBoss = true };
+            }
+        }
+
         return new LevelDef(number, name, description, GridCols, GridRows, bricks);
     }
 }

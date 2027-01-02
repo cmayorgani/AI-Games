@@ -118,6 +118,14 @@ public sealed record PongSnapshot(
     IReadOnlyList<PongBumperSnapshot> Bumpers,
     IReadOnlyList<PongEvent> Events);
 
+public sealed record TournamentOpponent(
+    int Stage,
+    string Name,
+    string Title,
+    AiDifficulty Difficulty,
+    PongModifier Modifier,
+    int TargetScore);
+
 public sealed record PongSummary(
     PongMode Mode,
     AiDifficulty Difficulty,

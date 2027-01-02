@@ -16,9 +16,12 @@ public partial class Main : Control
     private double _accumulator;
     private bool _summaryShown;
     private bool _inMainMenu = true;
+    private bool _tournamentEnabled;
+    private int _tournamentStageIndex;
 
     private Control _gameRoot = null!;
     private Label _statusLabel = null!;
+    private Button _tournamentBtn = null!;
     private Button _zoomBtn = null!;
     private Button _muteBtn = null!;
     private CourtCanvas _canvas = null!;
@@ -84,27 +87,31 @@ public partial class Main : Control
         };
         row.AddChild(_statusLabel);
 
-        var zoomDown = new Button { Text = "A-" };
+        _tournamentBtn = new Button { Text = "Torneo: OFF", TooltipText = "Alternar / avanzar rival del Torneo Arcade", FocusMode = FocusModeEnum.None };
+        _tournamentBtn.Pressed += CycleTournamentStage;
+        row.AddChild(_tournamentBtn);
+
+        var zoomDown = new Button { Text = "A-", FocusMode = FocusModeEnum.None };
         zoomDown.Pressed += () => StepZoom(-0.25f);
         row.AddChild(zoomDown);
 
-        _zoomBtn = new Button { Text = $"{Mathf.RoundToInt(_uiScale * 100f)}%" };
+        _zoomBtn = new Button { Text = $"{Mathf.RoundToInt(_uiScale * 100f)}%", FocusMode = FocusModeEnum.None };
         _zoomBtn.Pressed += () => ApplyZoom(1.0f);
         row.AddChild(_zoomBtn);
 
-        var zoomUp = new Button { Text = "A+" };
+        var zoomUp = new Button { Text = "A+", FocusMode = FocusModeEnum.None };
         zoomUp.Pressed += () => StepZoom(0.25f);
         row.AddChild(zoomUp);
 
-        _muteBtn = new Button { Text = _settings.Muted ? "Audio OFF" : "Audio ON" };
+        _muteBtn = new Button { Text = _settings.Muted ? "Audio OFF" : "Audio ON", FocusMode = FocusModeEnum.None };
         _muteBtn.Pressed += ToggleMute;
         row.AddChild(_muteBtn);
 
-        var helpBtn = new Button { Text = "?" };
+        var helpBtn = new Button { Text = "?", FocusMode = FocusModeEnum.None };
         helpBtn.Pressed += ToggleInstructions;
         row.AddChild(helpBtn);
 
-        var pauseBtn = new Button { Text = "Pausa" };
+        var pauseBtn = new Button { Text = "Pausa", FocusMode = FocusModeEnum.None };
         pauseBtn.Pressed += TogglePause;
         row.AddChild(pauseBtn);
 
@@ -284,11 +291,61 @@ public partial class Main : Control
         }
     }
 
+    private void CycleTournamentStage()
+    {
+        if (!_tournamentEnabled)
+        {
+            _tournamentEnabled = true;
+            _tournamentStageIndex = 0;
+        }
+        else if (_tournamentStageIndex + 1 < PongSession.TournamentOpponents.Count)
+        {
+            _tournamentStageIndex++;
+        }
+        else
+        {
+            _tournamentEnabled = false;
+            _tournamentStageIndex = 0;
+        }
+
+        if (_tournamentEnabled)
+        {
+            _matchCounter++;
+            _session = new PongSession(_currentConfig with { Seed = 2026 + (_matchCounter * 17) });
+            var opp = _session.SetTournamentStage(_tournamentStageIndex);
+            _currentConfig = _session.Config;
+            _accumulator = 0.0;
+            _summaryShown = false;
+            _inMainMenu = false;
+            _overlays.ClearAll();
+            _canvas.ResetEffects();
+            _canvas.SetActiveOpponentLabel($"TORNEO {opp.Stage + 1}/4 · {opp.Name.ToUpperInvariant()} ({opp.Title})");
+            _canvas.UpdateSnapshot(_session.GetSnapshot(), 0.0);
+        }
+        else
+        {
+            _canvas.SetActiveOpponentLabel(null);
+            StartMatch(_currentConfig);
+        }
+
+        UpdateStatusLabel();
+    }
+
     private void StartMatch(PongConfig config)
     {
         _matchCounter++;
         _currentConfig = config with { Seed = 2026 + (_matchCounter * 17) };
         _session = new PongSession(_currentConfig);
+        if (_tournamentEnabled)
+        {
+            var opp = _session.SetTournamentStage(_tournamentStageIndex);
+            _currentConfig = _session.Config;
+            _canvas.SetActiveOpponentLabel($"TORNEO {opp.Stage + 1}/4 · {opp.Name.ToUpperInvariant()} ({opp.Title})");
+        }
+        else
+        {
+            _canvas.SetActiveOpponentLabel(null);
+        }
         _accumulator = 0.0;
         _summaryShown = false;
         _inMainMenu = false;
@@ -406,6 +463,14 @@ public partial class Main : Control
 
     private void UpdateStatusLabel()
     {
+        if (_tournamentEnabled && _session?.ActiveOpponent is TournamentOpponent opp)
+        {
+            _tournamentBtn.Text = $"Torneo: {opp.Name} ({opp.Stage + 1}/4)";
+            _statusLabel.Text = $"Torneo {opp.Stage + 1}/4: {opp.Name} ({opp.Difficulty}) · Meta {opp.TargetScore} · {opp.Modifier}";
+            return;
+        }
+
+        _tournamentBtn.Text = "Torneo: OFF";
         string modeText = _currentConfig.Mode == PongMode.OnePlayerVsAi
             ? $"1P vs IA ({_currentConfig.Difficulty})"
             : "2P Local";

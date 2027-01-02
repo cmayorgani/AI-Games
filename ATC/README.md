@@ -66,3 +66,7 @@ GODOT_BIN=/ruta/a/godot-mono ./scripts/build.sh all
 
 - **Godot 4.5 (.NET)** · **C# / .NET 8** · **xUnit** · **GLSL 2D** · **Google Antigravity**
 - Consulta [CREDITS.md](CREDITS.md) para atribución completa y fuentes aeronáuticas.
+
+## Licencia
+
+Este proyecto se distribuye bajo la licencia **GNU General Public License v3.0 (GPL-3.0)**. Consulta el archivo [`LICENSE`](LICENSE) y la licencia en la raíz del repositorio.

@@ -425,4 +425,62 @@ public class RunHorseSimulationTests
         Assert.Equal(5, summary.TotalRaces);
         Assert.False(string.IsNullOrWhiteSpace(summary.ChampionLabel));
     }
+
+    [Theory]
+    [InlineData(TrackCondition.Seco)]
+    [InlineData(TrackCondition.Humedo)]
+    [InlineData(TrackCondition.Barro)]
+    public void TrackCondition_ModesCompleteDeterministicallyWithExpectedVariance(TrackCondition condition)
+    {
+        var track = new TrackConfig(TrackSurface.Cesped, condition, RaceDistance.Sprint1000);
+        if (condition == TrackCondition.Seco)
+        {
+            Assert.Equal(1.0, track.ConditionVarianceMultiplier(0, 0.42), precision: 9);
+        }
+        else
+        {
+            Assert.NotEqual(1.0, track.ConditionVarianceMultiplier(0, 0.25));
+        }
+
+        var session = new RunHorseSession(max => max / 2);
+        session.ConfigureTournament(
+            RaceMode.GrandPrixTactico,
+            TournamentFormat.SingleRace,
+            track,
+            laneCount: 4);
+        session.StartNextRace();
+        RunToFinish(session);
+
+        Assert.Equal(RacePhase.Finished, session.Phase);
+        Assert.Equal(4, session.LastRaceResults.Count);
+        Assert.All(session.LastRaceResults, r => Assert.True(r.FinishTimeMs > 0));
+    }
+
+    [Fact]
+    public void SetTrackCondition_SwitchesConditionAndScalesSpeedAndDrain()
+    {
+        var session = new RunHorseSession(max => max / 2);
+        session.ConfigureTournament(
+            RaceMode.GrandPrixTactico,
+            TournamentFormat.SingleRace,
+            TrackConfig.Default,
+            laneCount: 4);
+
+        Assert.Equal(TrackCondition.Seco, session.Track.Condition);
+        double drySpeed = session.Track.EffectiveBaseSpeedMps;
+        double dryDrain = session.Track.StaminaDrainMultiplier;
+
+        session.SetTrackCondition(TrackCondition.Humedo);
+        Assert.Equal(TrackCondition.Humedo, session.Track.Condition);
+        double wetSpeed = session.Track.EffectiveBaseSpeedMps;
+        double wetDrain = session.Track.StaminaDrainMultiplier;
+
+        session.SetTrackCondition(TrackCondition.Barro);
+        Assert.Equal(TrackCondition.Barro, session.Track.Condition);
+        double mudSpeed = session.Track.EffectiveBaseSpeedMps;
+        double mudDrain = session.Track.StaminaDrainMultiplier;
+
+        Assert.True(drySpeed > wetSpeed && wetSpeed > mudSpeed);
+        Assert.True(dryDrain < wetDrain && wetDrain < mudDrain);
+    }
 }

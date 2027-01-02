@@ -36,6 +36,13 @@ public enum BubbleKind
     Stone
 }
 
+public enum SpecialBubbleKind
+{
+    None = 0,
+    Bomb = 1,
+    Rainbow = 2
+}
+
 public enum GamePhase
 {
     Playing,
@@ -67,6 +74,13 @@ public readonly record struct GridCoord(int Row, int Col);
 public readonly record struct BubbleCell(BubbleColor Color, BubbleKind Kind)
 {
     public bool IsDestructible => Kind != BubbleKind.Stone;
+
+    public SpecialBubbleKind SpecialKind => Kind switch
+    {
+        BubbleKind.Bomb => SpecialBubbleKind.Bomb,
+        BubbleKind.Rainbow => SpecialBubbleKind.Rainbow,
+        _ => SpecialBubbleKind.None
+    };
 }
 
 public readonly record struct ActiveProjectile(

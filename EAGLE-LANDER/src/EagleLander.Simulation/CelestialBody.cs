@@ -25,7 +25,8 @@ public sealed record CelestialBody(
     string TerrainFillHex,
     string TerrainRidgeHex,
     string PadAccentHex,
-    string HazeHex)
+    string HazeHex,
+    double TerrainRoughness = 1.0)
 {
     public static readonly CelestialBody Luna = new(
         Id: "luna",

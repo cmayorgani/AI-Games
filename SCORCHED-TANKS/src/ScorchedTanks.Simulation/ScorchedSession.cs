@@ -51,6 +51,7 @@ public sealed class ScorchedSession
     public bool TeleportTargetMode { get; set; }
 
     public List<TankState> Tanks { get; } = new();
+    public List<BunkerStructure> Bunkers { get; } = new();
     public List<ProjectileState> Projectiles { get; } = new();
     public List<NapalmParticle> NapalmParticles { get; } = new();
     public List<ExplosionEffect> Explosions { get; } = new();
@@ -153,6 +154,7 @@ public sealed class ScorchedSession
             tank.RoundDamage = 0;
             tank.RoundKills = 0;
             tank.RoundCreditsEarned = 0;
+            tank.AiMemory = null;
             tank.AngleDeg = i < Tanks.Count / 2.0f ? 42f : 138f;
             tank.Power = 56f;
             if (tank.GetAmmo(tank.SelectedWeapon) == 0)
@@ -160,6 +162,8 @@ public sealed class ScorchedSession
                 tank.SelectedWeapon = WeaponId.StandardShell;
             }
         }
+
+        SpawnBunkers();
 
         ActiveTankIndex = (roundNumber - 1) % Tanks.Count;
         if (!Tanks[ActiveTankIndex].Alive)
@@ -681,6 +685,18 @@ public sealed class ScorchedSession
                     ApplyDamage(shooter.Id, t, (int)Math.Round(def.MaxDamage));
                 }
             }
+
+            var hitBunker = FindBunkerHit(px, py);
+            if (hitBunker != null)
+            {
+                ApplyDamageToBunkers(shooter.Id, px, py, 16f, def.MaxDamage);
+                break;
+            }
+        }
+
+        if (shooter.IsAi)
+        {
+            RecordAiShotResult(shooter.Id, shooter.AngleDeg, shooter.Power, endX);
         }
 
         LaserBeams.Add(new LaserBeamEffect { X1 = startX, Y1 = startY, X2 = endX, Y2 = endY });
@@ -689,6 +705,125 @@ public sealed class ScorchedSession
 
         Phase = TurnPhase.Settling;
         _phaseTimer = 0.55f;
+    }
+
+    public void SpawnBunkers()
+    {
+        Bunkers.Clear();
+        int targetCount = 1 + _rng.Next(3); // 1–3 deterministic fortified bunkers/watchtowers
+        int nextId = 1;
+        const float minTankClearance = 60f;
+        const float minBunkerSpacing = 95f;
+
+        // Sample candidate flat-ish ridges across the battlefield
+        var candidates = new List<(int X, int Y, float Score)>();
+        for (int x = 110; x <= Width - 110; x += 28)
+        {
+            if (Tanks.Any(t => MathF.Abs(t.X - x) < minTankClearance)) continue;
+
+            int yL = FindSurfaceY(x - 14);
+            int yC = FindSurfaceY(x);
+            int yR = FindSurfaceY(x + 14);
+            int flatness = Math.Abs(yL - yC) + Math.Abs(yR - yC);
+            if (flatness > 18) continue;
+
+            // Favor elevated, flat-ish ridges
+            float score = (Height - yC) * 1.15f - flatness * 3.5f + (float)_rng.NextDouble() * 14f;
+            candidates.Add((x, yC, score));
+        }
+
+        foreach (var cand in candidates.OrderByDescending(c => c.Score))
+        {
+            if (Bunkers.Count >= targetCount) break;
+            if (Bunkers.Any(b => MathF.Abs(b.X - cand.X) < minBunkerSpacing)) continue;
+
+            bool isWatchtower = (nextId % 2 == 0);
+            float w = isWatchtower ? 22f : 34f;
+            float h = isWatchtower ? 34f : 20f;
+            int maxHp = isWatchtower ? 55 : 75;
+            int sy = FindSurfaceY(cand.X);
+            Bunkers.Add(new BunkerStructure(nextId++, cand.X, sy, w, h, maxHp, maxHp));
+        }
+    }
+
+    public int ApplyDamageToBunkers(int attackerId, float cx, float cy, float blastRadius, float maxDamage)
+    {
+        int destroyedCount = 0;
+        for (int i = 0; i < Bunkers.Count; i++)
+        {
+            var b = Bunkers[i];
+            if (b.IsDestroyed) continue;
+
+            float halfW = b.Width * 0.5f;
+            float closestX = Math.Clamp(cx, b.X - halfW, b.X + halfW);
+            float closestY = Math.Clamp(cy, b.Y - b.Height, b.Y);
+            float dist = MathF.Sqrt(DistSq(cx, cy, closestX, closestY));
+            if (dist > blastRadius) continue;
+
+            float ratio = 1f - Math.Clamp(dist / Math.Max(1f, blastRadius), 0f, 1f);
+            int dmg = Math.Max(1, (int)Math.Round(maxDamage * (0.28f + 0.72f * ratio)));
+            int newHp = Math.Max(0, b.Hp - dmg);
+            Bunkers[i] = b with { Hp = newHp };
+            AddFloatingText(b.X, b.Y - b.Height - 10f, $"-{dmg}", "#FDE68A");
+
+            if (newHp <= 0)
+            {
+                destroyedCount++;
+                CarveCrater(b.X, b.Y - b.Height * 0.2f, Math.Max(18f, b.Width * 0.68f), 5);
+                Explosions.Add(new ExplosionEffect
+                {
+                    X = b.X,
+                    Y = b.Y - b.Height * 0.4f,
+                    Radius = 28f,
+                    Weapon = WeaponId.HeavyMortar,
+                    Duration = 0.75f
+                });
+                Emit(GameEventKind.Explosion, b.X, b.Y - b.Height * 0.4f, 28f, "¡Búnker destruido! (+80 créditos)");
+
+                if (attackerId >= 0 && attackerId < Tanks.Count)
+                {
+                    var attacker = Tanks[attackerId];
+                    attacker.Credits += 80;
+                    attacker.RoundCreditsEarned += 80;
+                    attacker.Score += 100;
+                    AddFloatingText(b.X, b.Y - b.Height - 24f, "+80$", "#4ADE80");
+                }
+            }
+        }
+        return destroyedCount;
+    }
+
+    public BunkerStructure? FindBunkerHit(float x, float y)
+    {
+        foreach (var b in Bunkers)
+        {
+            if (b.IsDestroyed) continue;
+            float halfW = b.Width * 0.5f;
+            if (x >= b.X - halfW && x <= b.X + halfW && y >= b.Y - b.Height && y <= b.Y)
+            {
+                return b;
+            }
+        }
+        return null;
+    }
+
+    public void RecordAiShotResult(int shooterId, float angleDeg, float power, float impactX)
+    {
+        if (shooterId < 0 || shooterId >= Tanks.Count) return;
+        var shooter = Tanks[shooterId];
+        if (!shooter.IsAi) return;
+
+        var target = Tanks
+            .Where(t => t.Alive && t.Id != shooterId)
+            .OrderBy(t => MathF.Abs(t.X - impactX))
+            .FirstOrDefault();
+        if (target == null) return;
+
+        shooter.AiMemory = new AiShotMemory(
+            LastAngle: angleDeg,
+            LastPower: power,
+            LastMissX: impactX - target.X,
+            TargetTankId: target.Id);
     }
 
     public AiShotSolution ComputeAiShot()
@@ -868,6 +1003,13 @@ public sealed class ScorchedSession
                     break;
                 }
 
+                // Direct bunker hit check
+                if (p.Weapon != WeaponId.BunkerBuster && p.Weapon != WeaponId.RailRifle && FindBunkerHit(p.X, p.Y) != null)
+                {
+                    DetonateProjectile(p);
+                    break;
+                }
+
                 // Terrain interaction
                 if (p.Y >= 0 && IsSolid((int)Math.Round(p.X), (int)Math.Round(p.Y)))
                 {
@@ -1036,6 +1178,16 @@ public sealed class ScorchedSession
                 int dmg = (int)Math.Round(def.MaxDamage * (0.22f + 0.78f * ratio));
                 if (dmg > 0) ApplyDamage(p.OwnerTankId, t, dmg);
             }
+        }
+
+        // Damage destructible bunkers/watchtowers within blast radius
+        ApplyDamageToBunkers(p.OwnerTankId, p.X, p.Y, def.BlastRadius + 8f, def.MaxDamage);
+
+        // Record AI shot memory for iterative bracketing on next turn
+        if (!p.IsSubmunition && p.OwnerTankId >= 0 && p.OwnerTankId < Tanks.Count && Tanks[p.OwnerTankId].IsAi)
+        {
+            var shooter = Tanks[p.OwnerTankId];
+            RecordAiShotResult(shooter.Id, shooter.AngleDeg, shooter.Power, p.X);
         }
 
         if (p.Weapon == WeaponId.Napalm)

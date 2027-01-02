@@ -1,6 +1,16 @@
 # Propuesta Integral de Mejoras — AI-Games (22 Juegos + Hub)
 
-> Documento elaborado a partir de la auditoría directa del repositorio **AI-Games** (fecha: **2 de enero de 2027**). Todos los proyectos siguen el estándar **Godot 4.5 .NET**, **C# / .NET 8**, **xUnit**, **GNU GPL-3.0**, instaladores **Linux (`.deb`)** + **Windows (`.zip` / Inno Setup `.iss`)**, zoom global **`100%–200%`**, 3 paletas incluyendo **Alto Contraste**, audio procedural y ayuda **`F1`**.
+> Documento actualizado tras completar las **Fases 1–3** del catálogo **AI-Games** (fecha: **2 de enero de 2027**). Todos los **23 proyectos** cuentan con `LICENSE` **GNU GPL-3.0**, CI de pruebas `dotnet test` ([`.github/workflows/ci-tests.yml`](../.github/workflows/ci-tests.yml)), **Godot 4.5 .NET**, **C# / .NET 8**, **xUnit**, instaladores **Linux (`.deb`)** + **Windows (`.zip` / Inno Setup `.iss`)**, zoom global **`100%–200%`**, 3 paletas incluyendo **Alto Contraste**, audio procedural y ayuda **`F1`**.
+
+## 0. Estado completado en esta ronda (Fases 1–3)
+
+- **Transversales (`T-1`, `T-5`, `T-6`):** ✅ `LICENSE` GNU GPL-3.0 unificado en los 23 proyectos; ✅ CI `.github/workflows/ci-tests.yml` para las 23 soluciones `.sln`; ✅ Fix GLES3 `_render_batch` en `F1/TrackCanvas.cs`.
+- **AI-Games Hub (`H-1`, `H-2`, `H-4`, `H-5`):** ✅ `★ Favoritos`, franja `Recientes`, botón `Aplicar accesibilidad`, modal `i` de notas/detalles (`21/21` tests).
+- **Salto gráfico 2.5D completado en los 5 juegos restantes + mejoras:** ✅ `Bubble Shot` (*Bomb/Rainbow*, `31/31`), ✅ `BrickBreaker` (*Boss Brick* niveles `5/10/15/20`, `27/27`), ✅ `Pac-Man` (*Turbo `1.25×`*, *Scatter/Chase*, `38/38`), ✅ `Pong` (*Air Hockey* + Torneo 4 rivales, `27/27`), ✅ `Run Horse` (hipódromo/galope multifase + estado de pista, `20/20`).
+- **Profundidad en Simuladores, Carreras y Estrategia:** ✅ `F1` (`Q1/Q2/Q3`, *Safety Car/VSC*, límites de pista `+5 s`, coche fantasma, `67/67`), ✅ `ATC` (`MAYDAY`, viento cambiante, tráfico pico/valle, `81/81`), ✅ `Submarine` (`Kilo`/`Virginia`, daños/reparación, helicóptero ASW, `36/36`), ✅ `Eagle Lander` (Apollo 11–17 + gráfica telemetría, `21/21`), ✅ `Dune 2000` (`Ctrl+1..9`, rally points, escaramuza 3 Casas, `35/35`), ✅ `Flight Sim 3D` (IFR multipunto, tráfico IA, replay 12 s, `31/31`), ✅ `Scorched Tanks` (memoria de disparo IA + búnkeres destructibles, `25/25`).
+- **Siguiente horizonte (backlog futuro):** `T-2` (remapeo completo/gamepad global), `T-3` (logros globales), `T-4` (`AiGames.Common`), editores visuales (`RAIL-DISPATCH`, `DUNE-2000`, `BRICKBREAKER`), rampas/4ª mesa en `PINBALL`, agua/lava en `SCORCHED-TANKS`, M&A/modo histórico en `SKYLINE CEO`, hangar/LSO 3D en `CARRIER-OPS`.
+
+---
 
 ## 1. Resumen ejecutivo del catálogo
 

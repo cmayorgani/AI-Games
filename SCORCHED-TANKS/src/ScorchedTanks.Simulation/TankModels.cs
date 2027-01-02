@@ -178,6 +178,24 @@ public sealed record AiShotSolution(
     WeaponId Weapon,
     float ExpectedErrorPx);
 
+public sealed record AiShotMemory(
+    float LastAngle,
+    float LastPower,
+    float LastMissX,
+    int TargetTankId);
+
+public sealed record BunkerStructure(
+    int Id,
+    float X,
+    float Y,
+    float Width,
+    float Height,
+    int Hp,
+    int MaxHp)
+{
+    public bool IsDestroyed => Hp <= 0;
+}
+
 public sealed record SimulationEvent(
     GameEventKind Kind,
     float X,
@@ -255,6 +273,7 @@ public sealed class TankState
 
     public WeaponId SelectedWeapon { get; set; } = WeaponId.StandardShell;
     public Dictionary<WeaponId, int> Inventory { get; } = new();
+    public AiShotMemory? AiMemory { get; set; }
 
     public int ParachuteCount
     {

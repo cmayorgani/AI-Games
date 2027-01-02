@@ -336,6 +336,35 @@ public sealed record WaypointDef(
     double CaptureRadiusM,
     double TargetAltitudeM);
 
+public sealed record NavWaypoint(
+    string Name,
+    Vec3 Position,
+    double TargetAltitudeM,
+    bool IsAirport = false);
+
+public sealed class AiTrafficAircraft
+{
+    public int Id { get; init; }
+    public string Callsign { get; init; } = "";
+    public Vec3 Center { get; init; }
+    public double SemiMajorM { get; init; }
+    public double SemiMinorM { get; init; }
+    public double AltitudeM { get; init; }
+    public double OrbitAngleRad { get; set; }
+    public double SpeedMs { get; init; }
+    public double OrientationRad { get; init; }
+    public Vec3 Position { get; set; }
+    public double HeadingDeg { get; set; }
+}
+
+public sealed record ReplaySample(
+    double Time,
+    Vec3 Pos,
+    double PitchDeg,
+    double RollDeg,
+    double HeadingDeg,
+    bool GearDown);
+
 public sealed record LessonDef(
     int Index,
     string Id,

@@ -14,6 +14,13 @@ public enum TrafficFlowMode
     DeparturesOnly
 }
 
+public enum TrafficPeriod
+{
+    Valle,
+    Normal,
+    Pico
+}
+
 public sealed record ArrivalSequenceEntry(
     string Callsign,
     string RunwayId,
@@ -81,6 +88,9 @@ public sealed class AtcSession
     private double _replayRecordTimer;
     private bool _windShiftTriggered;
     private int _lastWindShiftWave;
+    private double _lastAnnouncedWindHeadingDeg;
+    private double _windDriftTimer;
+    private double _windNoticeTimer;
 
     private static readonly string[] Airlines = { "AUR", "NVA", "SKY", "IBE", "AMX", "AVA", "DAL", "UAL", "VLG", "CPA" };
 
@@ -97,6 +107,7 @@ public sealed class AtcSession
         Seed = seed;
         _rng = new Random(seed);
         CurrentWind = airport.DefaultWind;
+        _lastAnnouncedWindHeadingDeg = CurrentWind.DirectionDeg;
         ActiveConfigurationIndex = 0;
         Radio = new RadioChannel();
         MaxCriticalViolations = mode == SessionMode.Tutorial ? 10 : Math.Max(3, 6 - airport.Difficulty / 2);
@@ -129,6 +140,9 @@ public sealed class AtcSession
     public IReadOnlyList<string> UnlockedArrivalRunways => _unlockedArrivalRunways;
     public IReadOnlyList<string> UnlockedDepartureRunways => _unlockedDepartureRunways;
     public WindCondition CurrentWind { get; private set; }
+    public string? WindShiftNotice { get; private set; }
+    public TrafficPeriod CurrentTrafficPeriod => GetTrafficPeriod(ElapsedSeconds);
+    public double TrafficSpawnMultiplier => GetSpawnMultiplier(CurrentTrafficPeriod);
     public double ElapsedSeconds { get; private set; }
     public bool Paused { get; private set; }
     public double TimeScale { get; private set; } = 1.0;
@@ -432,7 +446,97 @@ public sealed class AtcSession
     public void SetWindForTest(WindCondition wind)
     {
         CurrentWind = wind;
+        _lastAnnouncedWindHeadingDeg = wind.DirectionDeg;
         StateChanged?.Invoke();
+    }
+
+    public static TrafficPeriod GetTrafficPeriod(double elapsedSeconds)
+    {
+        double phase = ((elapsedSeconds % 180.0) + 180.0) % 180.0;
+        if (phase < 60.0)
+        {
+            return TrafficPeriod.Normal;
+        }
+        if (phase < 120.0)
+        {
+            return TrafficPeriod.Pico;
+        }
+        return TrafficPeriod.Valle;
+    }
+
+    public static double GetSpawnMultiplier(TrafficPeriod period) => period switch
+    {
+        TrafficPeriod.Valle => 1.35,
+        TrafficPeriod.Pico => 0.72,
+        _ => 1.0
+    };
+
+    public string GetPreferredRunwayHint()
+    {
+        if (Airport.Runways.Count == 0)
+        {
+            return "---";
+        }
+
+        RunwayDefinition best = Airport.Runways[0];
+        double bestHeadwind = double.NegativeInfinity;
+        foreach (var rwy in Airport.Runways)
+        {
+            double angleDiffRad = (CurrentWind.DirectionDeg - rwy.HeadingMag) * Math.PI / 180.0;
+            double headwind = Math.Cos(angleDiffRad) * Math.Max(1.0, CurrentWind.SpeedKnots);
+            if (headwind > bestHeadwind)
+            {
+                bestHeadwind = headwind;
+                best = rwy;
+            }
+        }
+        return $"RWY {best.Id} ({best.HeadingMag:000}°)";
+    }
+
+    public void ShiftWind(double deltaHeadingDeg, double newSpeedKnots)
+    {
+        double newHeading = Vector2.NormalizeDegrees(CurrentWind.DirectionDeg + deltaHeadingDeg);
+        double clampedSpeed = Math.Clamp(newSpeedKnots, 0.0, 60.0);
+        CurrentWind = new WindCondition(newHeading, clampedSpeed);
+
+        double shiftFromAnnounced = Math.Abs(Vector2.ShortestAngleDelta(_lastAnnouncedWindHeadingDeg, newHeading));
+        if (shiftFromAnnounced >= 35.0)
+        {
+            _lastAnnouncedWindHeadingDeg = newHeading;
+            string hint = GetPreferredRunwayHint();
+            string notice = $"CAMBIO DE VIENTO {newHeading:000}/{clampedSpeed:0}kt (Δ{shiftFromAnnounced:0}°) · Pista recomendada: {hint}";
+            WindShiftNotice = notice;
+            _windNoticeTimer = 20.0;
+            LogEvent(notice);
+            Radio.AddImmediate(ElapsedSeconds, RadioSpeaker.System, "MET", notice, isPriority: true);
+        }
+
+        StateChanged?.Invoke();
+    }
+
+    public static int CalculateLandingScore(Flight flight) =>
+        flight.EmergencyKind != EmergencyKind.None ? 600 : flight.InEmergency ? 450 : 250;
+
+    public bool DeclareMayday(Flight flight, EmergencyKind kind)
+    {
+        if (!flight.IsActive || kind == EmergencyKind.None || flight.State == FlightState.EnTierraListo)
+        {
+            return false;
+        }
+
+        string label = kind switch
+        {
+            EmergencyKind.EngineFailure => "Falla de motor",
+            EmergencyKind.LowFuel => "Combustible crítico",
+            EmergencyKind.Medical => "Emergencia médica",
+            _ => "Emergencia"
+        };
+        flight.DeclareMayday(kind, $"MAYDAY — {label}");
+        string msg = $"MAYDAY MAYDAY {flight.Callsign} ({label}) — Prioridad inmediata a pista.";
+        LogEvent(msg);
+        Radio.AddImmediate(ElapsedSeconds, RadioSpeaker.Pilot, flight.Callsign, msg, isPriority: true);
+        StateChanged?.Invoke();
+        return true;
     }
 
     public CommandResult IssueCommand(Flight flight, FlightCommand command)
@@ -666,6 +770,24 @@ public sealed class AtcSession
         ElapsedSeconds += dt;
         Radio.Update(ElapsedSeconds);
 
+        // Deriva suave periódica de viento en sesiones largas
+        if (_windNoticeTimer > 0)
+        {
+            _windNoticeTimer = Math.Max(0, _windNoticeTimer - dt);
+            if (_windNoticeTimer <= 0)
+            {
+                WindShiftNotice = null;
+            }
+        }
+        _windDriftTimer += dt;
+        if (Mode != SessionMode.Tutorial && _windDriftTimer >= 90.0)
+        {
+            _windDriftTimer = 0.0;
+            double deltaHdg = (_rng.NextDouble() * 24.0) - 10.0;
+            double nextSpd = Math.Clamp(CurrentWind.SpeedKnots + (_rng.NextDouble() * 4.0 - 2.0), 4.0, 28.0);
+            ShiftWind(deltaHdg, nextSpd);
+        }
+
         // Generación de tráfico y eventos
         if (ElapsedSeconds >= _nextSpawnAtSeconds)
         {
@@ -695,8 +817,10 @@ public sealed class AtcSession
                 _windShiftTriggered = true;
                 _lastWindShiftWave = Wave;
                 int nextIdx = (ActiveConfigurationIndex + 1) % Airport.Configurations.Count;
-                CurrentWind = new WindCondition(Airport.Configurations[nextIdx].PreferredWindHeadingMag, 14);
-                string msg = $"Rolo de viento {CurrentWind.DirectionDeg:000}/{CurrentWind.SpeedKnots:0} kt: considere cambiar a {Airport.Configurations[nextIdx].Name}.";
+                double targetWindHdg = Airport.Configurations[nextIdx].PreferredWindHeadingMag;
+                double deltaToNext = Vector2.ShortestAngleDelta(CurrentWind.DirectionDeg, targetWindHdg);
+                ShiftWind(deltaToNext, 14);
+                string msg = $"Sugerencia operativa: considere cambiar a {Airport.Configurations[nextIdx].Name} ({GetPreferredRunwayHint()}).";
                 LogEvent(msg);
                 Radio.AddImmediate(ElapsedSeconds, RadioSpeaker.System, Airport.Icao, msg, isPriority: true);
             }
@@ -850,11 +974,12 @@ public sealed class AtcSession
             _runwayBusyUntil[app.RunwayId] = ElapsedSeconds + (flight.InEmergency ? 75.0 : 30.0);
             RegisterRunwayWake(app.RunwayId, flight);
             LandingsCompleted++;
-            int bonus = flight.InEmergency ? 450 : 250;
+            int bonus = CalculateLandingScore(flight);
             Score += bonus;
-            string msg = $"Aterrizaje completado {flight.Callsign} RWY {app.RunwayId} (+{bonus}).";
+            string extra = flight.EmergencyKind != EmergencyKind.None ? " [BONUS MAYDAY]" : "";
+            string msg = $"Aterrizaje completado {flight.Callsign} RWY {app.RunwayId} (+{bonus}){extra}.";
             LogEvent(msg);
-            Radio.AddImmediate(ElapsedSeconds, RadioSpeaker.System, Airport.Icao, msg);
+            Radio.AddImmediate(ElapsedSeconds, RadioSpeaker.System, Airport.Icao, msg, isPriority: flight.InEmergency);
         }
         else
         {
@@ -1068,10 +1193,9 @@ public sealed class AtcSession
             case 0 when candidates.Length > 0:
                 {
                     var target = candidates[_rng.Next(candidates.Length)];
-                    target.TriggerEmergency("7700", "MAYDAY — Falla técnica");
-                    LogEvent($"EMERGENCIA 7700: {target.Callsign}");
-                    Radio.AddImmediate(ElapsedSeconds, RadioSpeaker.Pilot, target.Callsign,
-                        "MAYDAY MAYDAY, squawk 7700, solicitamos prioridad inmediata a pista.", isPriority: true);
+                    var kinds = new[] { EmergencyKind.EngineFailure, EmergencyKind.LowFuel, EmergencyKind.Medical };
+                    var kind = kinds[_rng.Next(kinds.Length)];
+                    DeclareMayday(target, kind);
                     break;
                 }
             case 1 when candidates.Length > 0:
@@ -1158,7 +1282,7 @@ public sealed class AtcSession
         double baseInterval = Mode == SessionMode.Tutorial
             ? 45.0
             : Math.Max(14.0, 44.0 - Airport.Difficulty * 3.5 - Wave * 2.0);
-        _nextSpawnAtSeconds = ElapsedSeconds + baseInterval;
+        _nextSpawnAtSeconds = ElapsedSeconds + baseInterval * TrafficSpawnMultiplier;
     }
 
     private string NextCallsign()

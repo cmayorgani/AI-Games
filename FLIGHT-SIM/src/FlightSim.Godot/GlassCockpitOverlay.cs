@@ -140,6 +140,18 @@ public sealed partial class GlassCockpitOverlay : Control
             DrawTacticalBrackets(font, s, _world.ActiveCamera, size);
         }
 
+        // Replay status banner when scrubbing last 12 s
+        if (s.IsReplaying)
+        {
+            var badge = new Rect2(size.X * 0.5f - 118, 74, 236, 30);
+            DrawRect(badge, new Color(0, 0, 0, 0.78f), true);
+            DrawRect(badge, _palette.HudAmber, false, 1.8f);
+            float sec = s.ReplayIndex * (float)FlightSession.ReplaySampleIntervalSec;
+            float totalSec = Math.Max(0, s.ReplaySampleCount - 1) * (float)FlightSession.ReplaySampleIntervalSec;
+            DrawString(font, new GodotVec2(badge.Position.X + 8, badge.Position.Y + 20),
+                $"REPLAY 12s · {sec:0.0} / {totalSec:0.0} s (Torre)", HorizontalAlignment.Center, 220, 12, _palette.HudAmber);
+        }
+
         // Big alert banner (STALL / PULL UP / OVERSPEED / GEAR)
         if (!string.IsNullOrEmpty(s.ActiveGpwsCallout))
         {
@@ -358,13 +370,43 @@ public sealed partial class GlassCockpitOverlay : Control
             DrawString(font, p1 + new GodotVec2(4, 0), ap.Icao, HorizontalAlignment.Left, -1, 10, rCol);
         }
 
-        // Active waypoint line
-        if (s.CurrentWaypointIndex < s.FlightPlan.Count)
+        // Multi-waypoint IFR route line & diamonds (magenta)
+        var magenta = new Color("#E879F9");
+        var routeCol = new Color(0.91f, 0.47f, 0.98f, 0.72f);
+        if (s.FlightPlanWaypoints.Count > 1)
+        {
+            for (int i = 0; i < s.FlightPlanWaypoints.Count - 1; i++)
+            {
+                var pA = Project(s.FlightPlanWaypoints[i].Position.X, s.FlightPlanWaypoints[i].Position.Z);
+                var pB = Project(s.FlightPlanWaypoints[i + 1].Position.X, s.FlightPlanWaypoints[i + 1].Position.Z);
+                DrawLine(pA, pB, routeCol, 1.8f);
+            }
+            for (int i = 0; i < s.FlightPlanWaypoints.Count; i++)
+            {
+                var wp = s.FlightPlanWaypoints[i];
+                var wpPt = Project(wp.Position.X, wp.Position.Z);
+                bool active = i == s.ActiveWaypointIndex;
+                DrawDiamond(wpPt, active ? 5.5f : 3.5f, active ? magenta : routeCol);
+                if (active)
+                {
+                    DrawLine(center, wpPt, new Color(magenta.R, magenta.G, magenta.B, 0.65f), 1.4f);
+                    DrawString(font, wpPt + new GodotVec2(6, -3), wp.Name, HorizontalAlignment.Left, -1, 9, magenta);
+                }
+            }
+        }
+        else if (s.CurrentWaypointIndex < s.FlightPlan.Count)
         {
             var wp = s.FlightPlan[s.CurrentWaypointIndex];
             var wpPt = Project(wp.Position.X, wp.Position.Z);
             DrawLine(center, wpPt, new Color(0.9f, 0.4f, 0.9f, 0.55f), 1.4f);
-            DrawDiamond(wpPt, 4.5f, new Color("#E879F9"));
+            DrawDiamond(wpPt, 4.5f, magenta);
+        }
+
+        // Ambient AI air traffic (cyan diamonds)
+        foreach (var tr in s.AmbientTraffic)
+        {
+            var trPt = Project(tr.Position.X, tr.Position.Z);
+            DrawDiamond(trPt, 4.0f, _palette.HudCyan);
         }
 
         // Tactical radar contacts

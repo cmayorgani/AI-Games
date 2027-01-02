@@ -33,6 +33,7 @@ public partial class Main : Control
     private Button _cameraToggleBtn = null!;
     private Button _orientToggleBtn = null!;
     private Button _racingLineBtn = null!;
+    private Button _ghostBtn = null!;
     private TrackCanvas _trackCanvas = null!;
     private TimingTowerPanel _timingTower = null!;
     private TelemetryHudPanel _telemetryHud = null!;
@@ -136,6 +137,22 @@ public partial class Main : Control
         _racingLineBtn = new Button { Text = "Trazada: ON", ToggleMode = true, ButtonPressed = _settings.ShowRacingLine, FocusMode = FocusModeEnum.None };
         _racingLineBtn.Toggled += pressed => SetRacingLine(pressed);
         topBar.AddChild(_racingLineBtn);
+
+        _ghostBtn = new Button
+        {
+            Text = "Ghost: ON",
+            ToggleMode = true,
+            ButtonPressed = true,
+            TooltipText = "Mostrar u ocultar coche fantasma de mejor vuelta",
+            FocusMode = FocusModeEnum.None
+        };
+        _ghostBtn.Toggled += pressed =>
+        {
+            _trackCanvas.GhostEnabled = pressed;
+            _ghostBtn.Text = pressed ? "Ghost: ON" : "Ghost: OFF";
+            _trackCanvas.QueueRedraw();
+        };
+        topBar.AddChild(_ghostBtn);
 
         var pauseBtn = new Button { Text = "Pausa", FocusMode = FocusModeEnum.None };
         pauseBtn.Pressed += OpenPauseSettings;
@@ -527,7 +544,8 @@ public partial class Main : Control
         string driverCode,
         bool showRacingLine,
         bool local2P = false,
-        bool startWithQualy = false)
+        bool startWithQualy = false,
+        IReadOnlyList<QualifyingResult>? presetGrid = null)
     {
         _lastCircuit = circuit;
         _lastMode = mode;
@@ -547,7 +565,11 @@ public partial class Main : Control
         _p1SteerSmoother.Reset();
         _p2SteerSmoother.Reset();
         _session = new F1Session(circuit, mode, length, weather, startTire, driverCode, seed: 2026, local2P: local2P);
-        if (startWithQualy && mode is RaceMode.GranPremio or RaceMode.Campeonato)
+        if (presetGrid != null && presetGrid.Count > 0 && mode is RaceMode.GranPremio or RaceMode.Campeonato)
+        {
+            _session.ApplyQualifyingGrid(presetGrid);
+        }
+        else if (startWithQualy && mode is RaceMode.GranPremio or RaceMode.Campeonato)
         {
             _session.StartQualifying();
         }
@@ -592,6 +614,9 @@ public partial class Main : Control
             RaceFlag.Checkered => "CUADROS",
             _ => "VERDE"
         };
+        string tlTag = _session.PlayerCar.TimePenaltySeconds > 0.0
+            ? $" · TL {_session.PlayerCar.TrackLimitWarnings}/3 (+{_session.PlayerCar.TimePenaltySeconds:0}s)"
+            : (_session.PlayerCar.TrackLimitWarnings > 0 ? $" · TL {_session.PlayerCar.TrackLimitWarnings}/3" : "");
         string p2Tag = _session.Local2PEnabled && _session.Player2Car != null
             ? $" · P2:{_session.Player2Car.Code}(P{_session.Player2Car.PositionOrder})"
             : "";
@@ -604,7 +629,7 @@ public partial class Main : Control
         string wakeTag = _session.PlayerCar.SlipstreamActive ? " · REBUFO" : "";
         _topStatus.Text =
             $"{_session.Circuit.Name} · V{_session.PlayerCar.Lap}/{_session.TotalLaps} · " +
-            $"P{_session.PlayerCar.PositionOrder}/{_session.Cars.Count}{p2Tag} · {flag} · {F1Session.FormatWeather(_session.Weather)}" +
+            $"P{_session.PlayerCar.PositionOrder}/{_session.Cars.Count}{p2Tag} · {flag}{tlTag} · {F1Session.FormatWeather(_session.Weather)}" +
             $"{wingTag}{bodyTag}{wakeTag} · DRS(F)";
     }
 
@@ -711,10 +736,11 @@ public partial class Main : Control
             _settings.ShowRacingLine,
             scale => ApplyUiScale(scale),
             SetRacingLine,
-            StartSession,
+            (c, m, l, w, t, d, rl, p2, q) => StartSession(c, m, l, w, t, d, rl, p2, q),
             OpenChampionshipStandings,
             () => _overlays.ShowInstructions(),
-            () => _overlays.ShowCredits());
+            () => _overlays.ShowCredits(),
+            onStartWithGrid: (c, m, l, w, t, d, rl, p2, grid) => StartSession(c, m, l, w, t, d, rl, p2, false, grid));
     }
 
     private void OpenPauseSettings()

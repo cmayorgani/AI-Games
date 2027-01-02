@@ -398,4 +398,71 @@ public class FlightSimTests
         Assert.Equal(a.Position.Z, b.Position.Z, 9);
         Assert.Equal(a.AirspeedMs, b.AirspeedMs, 9);
     }
+
+    [Fact]
+    public void IfrFlightPlanWaypoints_ArchipelagoAutoAdvancesWithin1_2Nm()
+    {
+        var sim = MakeFreeFlight(AircraftId.TwinTurboprop, "archipielago_tropical");
+        Assert.True(sim.FlightPlanWaypoints.Count >= 5, $"Expected 3 airports + intermediate fixes, got {sim.FlightPlanWaypoints.Count}");
+        // Spawning at SKAP (< 1.2 nm from departure wp 0) automatically advances active fix to wp 1 (CORAL-W)
+        Assert.Equal(1, sim.ActiveWaypointIndex);
+
+        var fix1 = sim.FlightPlanWaypoints[1];
+        sim.Position = fix1.Position + new Vec3(500.0, 200.0, 0.0); // ~0.27 nm (< 1.2 nm)
+        sim.UpdateNavigation();
+        Assert.Equal(2, sim.ActiveWaypointIndex);
+
+        var wp2 = sim.FlightPlanWaypoints[2];
+        sim.Position = wp2.Position + new Vec3(0.0, 150.0, 1800.0); // ~0.97 nm (< 1.2 nm)
+        sim.UpdateNavigation();
+        Assert.Equal(3, sim.ActiveWaypointIndex);
+    }
+
+    [Fact]
+    public void AmbientAiTraffic_SpawnsAndMovesAlongHoldingPattern()
+    {
+        var sim = MakeFreeFlight(AircraftId.Cessna172, "bahia_calma");
+        Assert.InRange(sim.AmbientTraffic.Count, 2, 3);
+
+        var initialPositions = sim.AmbientTraffic.Select(t => t.Position).ToList();
+        for (int i = 0; i < 60 * 5; i++)
+        {
+            sim.Step(FlightSession.FixedDt, new ControlInput { SetThrottle = 0.2 });
+        }
+
+        for (int i = 0; i < sim.AmbientTraffic.Count; i++)
+        {
+            double moved = Vec3.HorizontalDistance(initialPositions[i], sim.AmbientTraffic[i].Position);
+            Assert.True(moved > 50.0, $"Ambient traffic {sim.AmbientTraffic[i].Callsign} only moved {moved:0.0} m in 5s.");
+        }
+    }
+
+    [Fact]
+    public void LandingReplayBuffer_RecordsWrapsAt120SamplesAndFreezesPhysics()
+    {
+        var sim = MakeFreeFlight(AircraftId.Cessna172, "bahia_calma");
+        for (int i = 0; i < 60 * 15; i++) // 15 seconds -> should wrap at 120 samples (12 s)
+        {
+            sim.Step(FlightSession.FixedDt, new ControlInput { SetThrottle = 0.7 });
+        }
+
+        Assert.Equal(FlightSession.MaxReplaySamples, sim.ReplaySampleCount);
+        var samples = sim.ReplaySamples;
+        Assert.Equal(120, samples.Count);
+        Assert.True(samples[^1].Time > samples[0].Time);
+        Assert.True(samples[^1].Time - samples[0].Time <= 12.2);
+
+        // Toggle replay freezes physics time/position
+        Assert.True(sim.ToggleReplay());
+        double frozenTime = sim.ElapsedTimeSec;
+        var frozenPos = sim.Position;
+        for (int i = 0; i < 30; i++)
+        {
+            sim.Step(FlightSession.FixedDt, new ControlInput { SetThrottle = 1.0, Pitch = 1.0 });
+        }
+        Assert.Equal(frozenTime, sim.ElapsedTimeSec, 9);
+        Assert.Equal(frozenPos, sim.Position);
+        Assert.True(sim.ReplayIndex > 0);
+        Assert.False(sim.ToggleReplay());
+    }
 }

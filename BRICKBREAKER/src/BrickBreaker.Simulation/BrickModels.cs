@@ -88,7 +88,8 @@ public sealed record BrickDef(
     int Row,
     BrickKind Kind,
     int MaxHp,
-    CapsuleKind? ForcedCapsule = null);
+    CapsuleKind? ForcedCapsule = null,
+    bool IsBoss = false);
 
 public sealed record LevelDef(
     int Number,
@@ -107,6 +108,7 @@ public sealed class BrickState
     public int MaxHp { get; init; }
     public int Hp { get; set; }
     public CapsuleKind? ForcedCapsule { get; init; }
+    public bool IsBoss { get; init; }
     public double X { get; init; }
     public double Y { get; init; }
     public double Width { get; init; }
@@ -175,7 +177,8 @@ public sealed record BrickSnapshot(
     double Y,
     double Width,
     double Height,
-    double HitFlash);
+    double HitFlash,
+    bool IsBoss = false);
 
 public sealed record BallSnapshot(
     int Id,
@@ -229,7 +232,9 @@ public sealed record BrickBreakerSnapshot(
     IReadOnlyList<BallSnapshot> Balls,
     IReadOnlyList<CapsuleSnapshot> Capsules,
     IReadOnlyList<LaserSnapshot> Lasers,
-    IReadOnlyList<ParticleSnapshot> Particles);
+    IReadOnlyList<ParticleSnapshot> Particles,
+    int BossHp = 0,
+    int BossMaxHp = 0);
 
 public sealed record BrickBreakerSummary(
     bool IsVictory,

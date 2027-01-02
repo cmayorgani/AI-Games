@@ -622,6 +622,13 @@ public partial class TacticalMapCanvas : Control
                 DrawCircle(cp + new GodotVec2(0, 2.5f), 2.2f, col);
                 break;
 
+            case ContactKind.HelicopterAsw:
+                // Contacto aéreo ASW con aspas de rotor en X
+                DrawLine(cp + new GodotVec2(-8f, -8f), cp + new GodotVec2(8f, 8f), col, 2.0f);
+                DrawLine(cp + new GodotVec2(-8f, 8f), cp + new GodotVec2(8f, -8f), col, 2.0f);
+                DrawArc(cp, 4.5f, 0f, Mathf.Tau, 12, col, 1.6f);
+                break;
+
             case ContactKind.DestructorAsw:
             case ContactKind.FragataAsw:
                 DrawColoredPolygon(new[]

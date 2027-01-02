@@ -384,4 +384,53 @@ public class PacManSessionTests
         Assert.Equal(Direction.Right, session.Player.Dir);
         Assert.Null(session.Player.BufferedDir);
     }
+
+    [Fact]
+    public void TurboMode_Applies125xSpeedMultiplierDuringPlaying()
+    {
+        var normal = new PacManSession(MazeCatalog.Classic, seed: 2027);
+        var turbo = new PacManSession(MazeCatalog.Classic, seed: 2027);
+        turbo.SetTurboMode(true);
+
+        normal.StartPlaying();
+        turbo.StartPlaying();
+        normal.SetDesiredDirection(Direction.Right);
+        turbo.SetDesiredDirection(Direction.Right);
+
+        for (int i = 0; i < 20; i++)
+        {
+            normal.Step(0.02);
+            turbo.Step(0.02);
+        }
+
+        Assert.False(normal.TurboMode);
+        Assert.True(turbo.TurboMode);
+        Assert.Equal(normal.ElapsedSeconds * PacManSession.TurboSpeedMultiplier, turbo.ElapsedSeconds, precision: 6);
+        Assert.True(turbo.Player.VisualX > normal.Player.VisualX,
+            $"Turbo Pac-Man should advance further: turbo={turbo.Player.VisualX:F3} vs normal={normal.Player.VisualX:F3}");
+    }
+
+    [Fact]
+    public void GhostPhaseInfo_ReportsScatterChaseAndFrightenedWithRemainingTime()
+    {
+        var session = new PacManSession(MazeCatalog.Classic, seed: 2027);
+        session.StartPlaying();
+
+        var (initialLabel, initialRemaining) = session.GetGhostPhaseInfo();
+        Assert.Equal("SCATTER", initialLabel);
+        Assert.InRange(initialRemaining, 6.9, 7.1);
+
+        session.ForceGlobalModeSwitch(GlobalGhostMode.Chase);
+        var (chaseLabel, _) = session.GetGhostPhaseInfo();
+        Assert.Equal("CHASE", chaseLabel);
+
+        session.ForceConsumeAt(new GridPos(1, 3));
+        var (frightLabel, frightRemaining) = session.GetGhostPhaseInfo();
+        Assert.Equal("FRIGHTENED", frightLabel);
+        Assert.True(frightRemaining > 0.0);
+
+        session.Step(0.05);
+        var (_, frightAfter) = session.GetGhostPhaseInfo();
+        Assert.True(frightAfter < frightRemaining);
+    }
 }

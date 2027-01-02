@@ -455,4 +455,102 @@ public sealed class BrickBreakerSimulationTests
         Assert.Equal(20, summary.LevelReached);
         Assert.Equal(1, summary.LevelsCleared);
     }
+
+    [Fact]
+    public void LevelCatalog_BossBricks_PresentOnLevels5_10_15_20()
+    {
+        int[] bossLevels = { 5, 10, 15, 20 };
+        foreach (int levelNum in bossLevels)
+        {
+            var level = LevelCatalog.GetLevel(levelNum);
+            var bosses = level.Bricks.Where(b => b.IsBoss).ToList();
+            Assert.Single(bosses);
+            Assert.InRange(bosses[0].MaxHp, 8, 12);
+        }
+
+        foreach (int normalLevelNum in new[] { 1, 2, 7, 14, 19 })
+        {
+            var level = LevelCatalog.GetLevel(normalLevelNum);
+            Assert.DoesNotContain(level.Bricks, b => b.IsBoss);
+        }
+    }
+
+    [Fact]
+    public void BossBrick_TakesMultipleHits_AndAwardsDestructionBonus()
+    {
+        var session = new BrickBreakerSession(startLevel: 10, seed: 505);
+        var boss = session.BricksInternal.First(b => b.IsBoss);
+        int initialHp = boss.MaxHp;
+        Assert.Equal(10, initialHp);
+
+        var snapBefore = session.GetSnapshot();
+        Assert.Equal(10, snapBefore.BossHp);
+        Assert.Equal(10, snapBefore.BossMaxHp);
+
+        session.DamageBrick(boss);
+        Assert.True(boss.Alive);
+        Assert.Equal(9, boss.Hp);
+        Assert.Equal(9, session.GetSnapshot().BossHp);
+
+        // Hit until 1 HP left
+        while (boss.Hp > 1)
+        {
+            session.DamageBrick(boss);
+        }
+        Assert.True(boss.Alive);
+        int scoreBeforeKill = session.Score;
+
+        session.DamageBrick(boss);
+        Assert.False(boss.Alive);
+        Assert.Equal(0, session.GetSnapshot().BossHp);
+
+        int expectedBonus = BrickBreakerSession.GetBossBonusScore(10);
+        Assert.True(session.Score - scoreBeforeKill >= expectedBonus,
+            $"Boss destruction delta {session.Score - scoreBeforeKill} should include bonus {expectedBonus}.");
+        Assert.Contains(session.ConsumeEvents(), e => e.Kind == GameEventKind.BrickDestroyed && e.Text.Contains("JEFE"));
+    }
+
+    [Fact]
+    public void BossBrick_ExplosionChipsInsteadOfInstantKill()
+    {
+        var session = new BrickBreakerSession(startLevel: 10, seed: 606);
+        var boss = session.BricksInternal.First(b => b.IsBoss);
+        var explosive = session.BricksInternal.FirstOrDefault(b =>
+            b.Kind == BrickKind.Explosive &&
+            Math.Abs(b.Col - boss.Col) <= 1 &&
+            Math.Abs(b.Row - boss.Row) <= 1);
+        Assert.NotNull(explosive);
+
+        int hpBefore = boss.Hp;
+        session.DamageBrick(explosive!);
+
+        Assert.True(boss.Alive);
+        Assert.Equal(hpBefore - BrickBreakerSession.BossExplosionDamage, boss.Hp);
+    }
+
+    [Fact]
+    public void LevelCompletion_CompletesAfterBreakingBossAndRemainingBricks()
+    {
+        var session = new BrickBreakerSession(startLevel: 5, seed: 707);
+        var boss = session.BricksInternal.First(b => b.IsBoss);
+
+        foreach (var b in session.BricksInternal.Where(b => b.IsDestructible && !b.IsBoss))
+        {
+            b.Alive = false;
+            b.Hp = 0;
+        }
+
+        // Boss still stands -> level must remain Playing
+        session.StepFixed(new BrickBreakerInput());
+        Assert.Equal(SessionPhase.Playing, session.Phase);
+        Assert.Equal(1, session.DestructibleRemaining);
+
+        while (boss.Alive)
+        {
+            session.DamageBrick(boss);
+        }
+
+        session.StepFixed(new BrickBreakerInput());
+        Assert.Equal(SessionPhase.LevelCleared, session.Phase);
+    }
 }

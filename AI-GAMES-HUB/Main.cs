@@ -15,6 +15,7 @@ public partial class Main : Control
     private HubSettings _settings = new();
     private HubPalette _palette = HubTheme.AzulEspacial;
     private GameCategory _activeCategory = GameCategory.Todos;
+    private bool _onlyFavorites;
     private string? _repoRoot;
     private bool _isWindows;
 
@@ -22,9 +23,13 @@ public partial class Main : Control
     private Label _titleLabel = null!;
     private Label _statusLabel = null!;
     private Button _zoomBtn = null!;
+    private Button _favFilterBtn = null!;
     private LineEdit _searchInput = null!;
+    private PanelContainer _recentsPanel = null!;
+    private HFlowContainer _recentsRow = null!;
     private ScrollContainer _scroll = null!;
     private GridContainer _grid = null!;
+    private Label _emptyLabel = null!;
     private readonly Dictionary<GameCategory, Button> _categoryButtons = new();
     private ColorRect? _modal;
 
@@ -41,8 +46,9 @@ public partial class Main : Control
 
         Theme = HubTheme.BuildTheme(_palette);
         BuildLayout();
-        UpdateCategoryButtonStyles();
+        UpdateFilterButtonStyles();
         ApplyUiScale(_settings.UiScale, save: false);
+        RebuildRecentsStrip();
         RebuildCards();
         Resized += UpdateGridColumns;
         _scroll.Resized += UpdateGridColumns;
@@ -81,7 +87,12 @@ public partial class Main : Control
         _titleLabel.AddThemeColorOverride("font_color", _palette.Accent);
         hFlow.AddChild(_titleLabel);
 
-        var palOpt = new OptionButton();
+        var palOpt = new OptionButton
+        {
+            ClipText = true,
+            FocusMode = FocusModeEnum.None,
+            CustomMinimumSize = new GodotVec2(180, 0)
+        };
         palOpt.AddItem("Azul Espacial", 0);
         palOpt.AddItem("Verde Táctico", 1);
         palOpt.AddItem("Alto Contraste", 2);
@@ -89,27 +100,36 @@ public partial class Main : Control
         palOpt.ItemSelected += idx => ApplyPalette((HubPaletteId)(int)idx);
         hFlow.AddChild(palOpt);
 
-        var zOut = new Button { Text = "A-" };
+        var zOut = new Button { Text = "A-", FocusMode = FocusModeEnum.None };
         zOut.Pressed += () => ApplyUiScale(_settings.UiScale - 0.25f, save: true);
         hFlow.AddChild(zOut);
 
-        _zoomBtn = new Button { Text = "Zoom 100%" };
+        _zoomBtn = new Button { Text = "Zoom 100%", FocusMode = FocusModeEnum.None };
         _zoomBtn.Pressed += () => ApplyUiScale(_settings.UiScale >= 2.0f ? 1.0f : _settings.UiScale + 0.25f, save: true);
         hFlow.AddChild(_zoomBtn);
 
-        var zIn = new Button { Text = "A+" };
+        var zIn = new Button { Text = "A+", FocusMode = FocusModeEnum.None };
         zIn.Pressed += () => ApplyUiScale(_settings.UiScale + 0.25f, save: true);
         hFlow.AddChild(zIn);
 
-        var helpBtn = new Button { Text = "Ayuda (F1)" };
+        var applyAccBtn = new Button
+        {
+            Text = "Aplicar accesibilidad",
+            FocusMode = FocusModeEnum.None,
+            TooltipText = "Propaga el zoom actual a los archivos de ajustes compatibles de los juegos."
+        };
+        applyAccBtn.Pressed += PropagateAccessibility;
+        hFlow.AddChild(applyAccBtn);
+
+        var helpBtn = new Button { Text = "Ayuda (F1)", FocusMode = FocusModeEnum.None };
         helpBtn.Pressed += ShowHelp;
         hFlow.AddChild(helpBtn);
 
-        var credBtn = new Button { Text = "Créditos" };
+        var credBtn = new Button { Text = "Créditos", FocusMode = FocusModeEnum.None };
         credBtn.Pressed += ShowCredits;
         hFlow.AddChild(credBtn);
 
-        // Barra de categorías + buscador
+        // Barra de categorías + favoritos + buscador
         var filterRow = new HFlowContainer();
         filterRow.AddThemeConstantOverride("h_separation", 8);
         filterRow.AddThemeConstantOverride("v_separation", 8);
@@ -119,26 +139,53 @@ public partial class Main : Control
         foreach (GameCategory cat in Enum.GetValues<GameCategory>())
         {
             var c = cat;
-            var btn = new Button { Text = HubCatalog.CategoryLabel(cat) };
+            var btn = new Button
+            {
+                Text = HubCatalog.CategoryLabel(cat),
+                FocusMode = FocusModeEnum.None
+            };
             btn.Pressed += () =>
             {
                 _activeCategory = c;
-                UpdateCategoryButtonStyles();
+                UpdateFilterButtonStyles();
                 RebuildCards();
             };
             _categoryButtons[c] = btn;
             filterRow.AddChild(btn);
         }
 
+        _favFilterBtn = new Button
+        {
+            Text = "★ Favoritos",
+            FocusMode = FocusModeEnum.None,
+            TooltipText = "Mostrar únicamente tus juegos favoritos."
+        };
+        _favFilterBtn.Pressed += () =>
+        {
+            _onlyFavorites = !_onlyFavorites;
+            UpdateFilterButtonStyles();
+            RebuildCards();
+        };
+        filterRow.AddChild(_favFilterBtn);
+
         _searchInput = new LineEdit
         {
             PlaceholderText = "Buscar juego...",
-            CustomMinimumSize = new GodotVec2(280, 0),
+            CustomMinimumSize = new GodotVec2(240, 0),
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             ClearButtonEnabled = true
         };
         _searchInput.TextChanged += _ => RebuildCards();
         filterRow.AddChild(_searchInput);
+
+        // Franja compacta de juegos recientes
+        _recentsPanel = new PanelContainer { Visible = false };
+        _recentsPanel.AddThemeStyleboxOverride("panel", HubTheme.MakeBox(_palette.Surface, _palette.Border, 1, 8, 8));
+        _recentsRow = new HFlowContainer();
+        _recentsRow.AddThemeConstantOverride("h_separation", 8);
+        _recentsRow.AddThemeConstantOverride("v_separation", 6);
+        _recentsPanel.AddChild(_recentsRow);
+        root.AddChild(_recentsPanel);
 
         _scroll = new ScrollContainer
         {
@@ -149,6 +196,13 @@ public partial class Main : Control
         };
         root.AddChild(_scroll);
 
+        var scrollContent = new VBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        scrollContent.AddThemeConstantOverride("separation", 12);
+        _scroll.AddChild(scrollContent);
+
         _grid = new GridContainer
         {
             Columns = 3,
@@ -156,7 +210,19 @@ public partial class Main : Control
         };
         _grid.AddThemeConstantOverride("h_separation", (int)GridHSeparation);
         _grid.AddThemeConstantOverride("v_separation", (int)GridVSeparation);
-        _scroll.AddChild(_grid);
+        scrollContent.AddChild(_grid);
+
+        _emptyLabel = new Label
+        {
+            Visible = false,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            AutowrapMode = TextServer.AutowrapMode.Word,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        _emptyLabel.AddThemeFontSizeOverride("font_size", 22);
+        _emptyLabel.AddThemeColorOverride("font_color", _palette.TextMuted);
+        scrollContent.AddChild(_emptyLabel);
+
         UpdateGridColumns();
 
         _statusLabel = new Label
@@ -168,33 +234,118 @@ public partial class Main : Control
         root.AddChild(_statusLabel);
     }
 
-    private void UpdateCategoryButtonStyles()
+    private void ApplyChipStyle(Button btn, bool active)
+    {
+        if (active)
+        {
+            btn.AddThemeStyleboxOverride("normal", HubTheme.MakeBox(_palette.Accent, _palette.Text, 2, 8, 10));
+            btn.AddThemeStyleboxOverride("hover", HubTheme.MakeBox(_palette.Accent.Lightened(0.10f), _palette.Text, 2, 8, 10));
+            btn.AddThemeStyleboxOverride("focus", HubTheme.MakeBox(_palette.Accent, _palette.Text, 2, 8, 10));
+            btn.AddThemeStyleboxOverride("pressed", HubTheme.MakeBox(_palette.Accent.Darkened(0.15f), _palette.Text, 2, 8, 10));
+            btn.AddThemeColorOverride("font_color", _palette.Bg);
+            btn.AddThemeColorOverride("font_hover_color", _palette.Bg);
+            btn.AddThemeColorOverride("font_focus_color", _palette.Bg);
+            btn.AddThemeColorOverride("font_pressed_color", _palette.Bg);
+        }
+        else
+        {
+            btn.RemoveThemeStyleboxOverride("normal");
+            btn.RemoveThemeStyleboxOverride("hover");
+            btn.RemoveThemeStyleboxOverride("focus");
+            btn.RemoveThemeStyleboxOverride("pressed");
+            btn.RemoveThemeColorOverride("font_color");
+            btn.RemoveThemeColorOverride("font_hover_color");
+            btn.RemoveThemeColorOverride("font_focus_color");
+            btn.RemoveThemeColorOverride("font_pressed_color");
+        }
+    }
+
+    private void UpdateFilterButtonStyles()
     {
         foreach (var (cat, btn) in _categoryButtons)
         {
-            if (cat == _activeCategory)
-            {
-                btn.AddThemeStyleboxOverride("normal", HubTheme.MakeBox(_palette.Accent, _palette.Text, 2, 8, 10));
-                btn.AddThemeStyleboxOverride("hover", HubTheme.MakeBox(_palette.Accent.Lightened(0.10f), _palette.Text, 2, 8, 10));
-                btn.AddThemeStyleboxOverride("focus", HubTheme.MakeBox(_palette.Accent, _palette.Text, 2, 8, 10));
-                btn.AddThemeStyleboxOverride("pressed", HubTheme.MakeBox(_palette.Accent.Darkened(0.15f), _palette.Text, 2, 8, 10));
-                btn.AddThemeColorOverride("font_color", _palette.Bg);
-                btn.AddThemeColorOverride("font_hover_color", _palette.Bg);
-                btn.AddThemeColorOverride("font_focus_color", _palette.Bg);
-                btn.AddThemeColorOverride("font_pressed_color", _palette.Bg);
-            }
-            else
-            {
-                btn.RemoveThemeStyleboxOverride("normal");
-                btn.RemoveThemeStyleboxOverride("hover");
-                btn.RemoveThemeStyleboxOverride("focus");
-                btn.RemoveThemeStyleboxOverride("pressed");
-                btn.RemoveThemeColorOverride("font_color");
-                btn.RemoveThemeColorOverride("font_hover_color");
-                btn.RemoveThemeColorOverride("font_focus_color");
-                btn.RemoveThemeColorOverride("font_pressed_color");
-            }
+            ApplyChipStyle(btn, cat == _activeCategory);
         }
+        if (_favFilterBtn != null)
+        {
+            ApplyChipStyle(_favFilterBtn, _onlyFavorites);
+        }
+    }
+
+    private static string ShortGameTitle(string fullTitle)
+    {
+        int sep = fullTitle.IndexOf(" — ", StringComparison.Ordinal);
+        return sep > 0 ? fullTitle[..sep] : fullTitle;
+    }
+
+    private void RebuildRecentsStrip()
+    {
+        if (_recentsPanel == null || _recentsRow == null) return;
+        foreach (Node ch in _recentsRow.GetChildren()) ch.QueueFree();
+
+        var recents = HubFilter.ResolveRecents(HubCatalog.Games, _settings.RecentSlugs);
+        _recentsPanel.Visible = recents.Count > 0;
+        if (recents.Count == 0) return;
+
+        _recentsPanel.AddThemeStyleboxOverride("panel", HubTheme.MakeBox(_palette.Surface, _palette.Border, 1, 8, 8));
+        var label = new Label
+        {
+            Text = "Recientes:",
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        label.AddThemeFontSizeOverride("font_size", 18);
+        label.AddThemeColorOverride("font_color", _palette.TextMuted);
+        _recentsRow.AddChild(label);
+
+        foreach (var game in recents)
+        {
+            string? exePath = HubFilter.ResolveExecutablePath(game, _repoRoot, _isWindows, File.Exists);
+            var pill = new Button
+            {
+                Text = $"▶ {ShortGameTitle(game.Title)}",
+                TooltipText = game.Title,
+                FocusMode = FocusModeEnum.None,
+                Disabled = exePath == null
+            };
+            pill.AddThemeFontSizeOverride("font_size", 17);
+            pill.AddThemeStyleboxOverride("normal", HubTheme.MakeBox(_palette.SurfaceAlt, _palette.Border, 1, 14, 7));
+            pill.AddThemeStyleboxOverride("hover", HubTheme.MakeBox(_palette.SurfaceAlt.Lightened(0.14f), _palette.Accent, 2, 14, 7));
+            pill.AddThemeStyleboxOverride("pressed", HubTheme.MakeBox(_palette.Accent.Darkened(0.28f), _palette.Accent, 2, 14, 7));
+            pill.AddThemeColorOverride("font_color", _palette.Text);
+            pill.AddThemeColorOverride("font_hover_color", _palette.Accent);
+            if (exePath != null)
+            {
+                var targetGame = game;
+                string launchPath = exePath;
+                pill.Pressed += () => LaunchGame(targetGame, launchPath);
+            }
+            _recentsRow.AddChild(pill);
+        }
+    }
+
+    private void LaunchGame(HubGameEntry game, string launchPath)
+    {
+        int pid = OS.CreateProcess(launchPath, Array.Empty<string>());
+        if (pid > 0)
+        {
+            _settings.RecordRecent(game.Slug);
+            _settings.Save();
+            RebuildRecentsStrip();
+            _statusLabel.Text = $"Iniciado {game.Title} (PID {pid}).";
+        }
+        else
+        {
+            _statusLabel.Text = $"No se pudo iniciar {game.Title}: {launchPath}";
+        }
+    }
+
+    private void PropagateAccessibility()
+    {
+        int updated = HubSettings.PropagateAccessibilityToGames(_settings.UiScale, _settings.ReducedMotion, _repoRoot);
+        int pct = Mathf.RoundToInt(_settings.UiScale * 100f);
+        _statusLabel.Text = updated > 0
+            ? $"Accesibilidad aplicada (Zoom {pct}%) en {updated} archivo(s) de configuración."
+            : $"Accesibilidad (Zoom {pct}%): no se encontraron archivos de ajustes compatibles.";
     }
 
     private void UpdateGridColumns()
@@ -209,7 +360,15 @@ public partial class Main : Control
     private void RebuildCards()
     {
         foreach (Node ch in _grid.GetChildren()) ch.QueueFree();
-        var items = HubFilter.Filter(HubCatalog.Games, _activeCategory, _searchInput.Text);
+        var items = HubFilter.Filter(HubCatalog.Games, _activeCategory, _searchInput.Text, _onlyFavorites, _settings.FavoriteSlugs);
+
+        _emptyLabel.Visible = items.Count == 0;
+        if (items.Count == 0)
+        {
+            _emptyLabel.Text = _onlyFavorites
+                ? "No hay juegos favoritos que coincidan con el filtro actual. Pulsa ☆ en una tarjeta para agregarlo."
+                : "No se encontraron juegos que coincidan con tu búsqueda.";
+        }
 
         foreach (var game in items)
         {
@@ -224,7 +383,7 @@ public partial class Main : Control
             card.AddChild(vbox);
 
             var top = new HBoxContainer();
-            top.AddThemeConstantOverride("separation", 12);
+            top.AddThemeConstantOverride("separation", 10);
             var tex = GD.Load<Texture2D>($"res://assets/games/{game.IconFileName}");
             if (tex != null)
             {
@@ -261,6 +420,46 @@ public partial class Main : Control
             titleBox.AddChild(catLbl);
 
             top.AddChild(titleBox);
+
+            var cardActions = new HBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkBegin };
+            cardActions.AddThemeConstantOverride("separation", 6);
+
+            bool isFav = _settings.IsFavorite(game.Slug);
+            var favBtn = new Button
+            {
+                Text = isFav ? "★" : "☆",
+                TooltipText = isFav ? "Quitar de favoritos" : "Agregar a favoritos",
+                FocusMode = FocusModeEnum.None,
+                CustomMinimumSize = new GodotVec2(40, 40)
+            };
+            favBtn.AddThemeFontSizeOverride("font_size", 22);
+            favBtn.AddThemeColorOverride("font_color", isFav ? _palette.Accent : _palette.TextMuted);
+            favBtn.AddThemeColorOverride("font_hover_color", _palette.Accent);
+            var favGame = game;
+            favBtn.Pressed += () =>
+            {
+                bool nowFav = _settings.ToggleFavorite(favGame.Slug);
+                _settings.Save();
+                RebuildCards();
+                _statusLabel.Text = nowFav
+                    ? $"{favGame.Title} agregado a Favoritos."
+                    : $"{favGame.Title} quitado de Favoritos.";
+            };
+            cardActions.AddChild(favBtn);
+
+            var infoBtn = new Button
+            {
+                Text = "i",
+                TooltipText = "Detalles y notas de versión",
+                FocusMode = FocusModeEnum.None,
+                CustomMinimumSize = new GodotVec2(40, 40)
+            };
+            infoBtn.AddThemeFontSizeOverride("font_size", 20);
+            var infoGame = game;
+            infoBtn.Pressed += () => ShowGameDetails(infoGame);
+            cardActions.AddChild(infoBtn);
+
+            top.AddChild(cardActions);
             vbox.AddChild(top);
 
             var desc = new Label
@@ -292,21 +491,16 @@ public partial class Main : Control
                 playBtn.AddThemeColorOverride("font_focus_color", _palette.Bg);
                 playBtn.AddThemeColorOverride("font_pressed_color", _palette.Bg);
 
+                var targetGame = game;
                 string launchPath = exePath;
-                string gTitle = game.Title;
-                playBtn.Pressed += () =>
-                {
-                    int pid = OS.CreateProcess(launchPath, Array.Empty<string>());
-                    _statusLabel.Text = pid > 0
-                        ? $"Iniciado {gTitle} (PID {pid})."
-                        : $"No se pudo iniciar {gTitle}: {launchPath}";
-                };
+                playBtn.Pressed += () => LaunchGame(targetGame, launchPath);
             }
             vbox.AddChild(playBtn);
             _grid.AddChild(card);
         }
 
-        _statusLabel.Text = $"Mostrando {items.Count} de {HubCatalog.Games.Count} juegos · Repositorio: {_repoRoot ?? "modo instalado"}";
+        string favSuffix = _onlyFavorites ? " · Solo favoritos" : "";
+        _statusLabel.Text = $"Mostrando {items.Count} de {HubCatalog.Games.Count} juegos{favSuffix} · Repositorio: {_repoRoot ?? "modo instalado"}";
         UpdateGridColumns();
     }
 
@@ -330,9 +524,11 @@ public partial class Main : Control
         Theme = HubTheme.BuildTheme(_palette);
         _bg.Color = _palette.Bg;
         _titleLabel.AddThemeColorOverride("font_color", _palette.Accent);
-        UpdateCategoryButtonStyles();
+        _emptyLabel.AddThemeColorOverride("font_color", _palette.TextMuted);
+        UpdateFilterButtonStyles();
         ApplyUiScale(_settings.UiScale, save: false);
         _settings.Save();
+        RebuildRecentsStrip();
         RebuildCards();
     }
 
@@ -407,11 +603,29 @@ public partial class Main : Control
         _modal = null;
     }
 
+    private void ShowGameDetails(HubGameEntry game)
+    {
+        string? exePath = HubFilter.ResolveExecutablePath(game, _repoRoot, _isWindows, File.Exists);
+        string statusText = exePath != null ? $"Disponible ({exePath})" : "No exportado";
+        ShowModalText(
+            game.Title,
+            $"{game.Description}\n\n" +
+            $"• Versión: v{game.Version}\n" +
+            $"• Categoría: {HubCatalog.CategoryLabel(game.Category)}\n" +
+            $"• Binario Linux: {game.LinuxBinaryName}\n" +
+            $"• Binario Windows: {game.WindowsBinaryName}\n" +
+            $"• Licencia: GNU GPL-3.0\n" +
+            $"• Archivo de ajustes: {game.SettingsFileName}\n" +
+            $"• Estado actual: {statusText}");
+    }
+
     private void ShowHelp() => ShowModalText(
         "AI-Games Hub — Ayuda",
-        "• Filtra por categoría (Simulación, Arcade, Carreras, Puzzle) o usa el buscador.\n" +
+        "• Filtra por categoría (Simulación, Arcade, Carreras, Puzzle), usa ★ Favoritos o el buscador.\n" +
+        "• Usa ☆ / ★ en cada tarjeta para fijar favoritos e i para ver detalles y notas de versión.\n" +
+        "• La franja Recientes permite relanzar rápidamente los últimos juegos iniciados.\n" +
         "• Pulsa ▶ Jugar para abrir el ejecutable nativo correspondiente.\n" +
-        "• Zoom global (baja visión): A- / Zoom % / A+ o Ctrl++ / Ctrl+- / Ctrl+0 (100%–200%). Las tarjetas se acomodan automáticamente en columnas según el zoom.\n" +
+        "• Zoom global (baja visión): A- / Zoom % / A+ o Ctrl++ / Ctrl+- / Ctrl+0 (100%–200%). Aplicar accesibilidad propaga el zoom a los archivos de ajustes compatibles.\n" +
         "• F1: Ayuda · Esc: Cerrar ventana.");
 
     private void ShowCredits() => ShowModalText(

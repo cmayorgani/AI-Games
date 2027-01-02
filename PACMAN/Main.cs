@@ -18,6 +18,8 @@ public partial class Main : Control
 
     private Control _gameRoot = null!;
     private Label _topStatus = null!;
+    private Label _phasePill = null!;
+    private Button _turboBtn = null!;
     private Button _zoomCycleBtn = null!;
     private Button _aiOverlayBtn = null!;
     private MazeCanvas _mazeCanvas = null!;
@@ -77,6 +79,23 @@ public partial class Main : Control
         };
         _topStatus.AddThemeFontSizeOverride("font_size", 13);
         topBar.AddChild(_topStatus);
+
+        _phasePill = new Label
+        {
+            Text = "SCATTER 7.0s",
+            AutowrapMode = TextServer.AutowrapMode.Off
+        };
+        _phasePill.AddThemeFontSizeOverride("font_size", 12);
+        topBar.AddChild(_phasePill);
+
+        _turboBtn = new Button { Text = "Turbo: OFF", TooltipText = "Alternar velocidad 1.25×", FocusMode = FocusModeEnum.None };
+        _turboBtn.Pressed += () =>
+        {
+            _session.SetTurboMode(!_session.TurboMode);
+            _audio.PlaySelect();
+            UpdateTopBar();
+        };
+        topBar.AddChild(_turboBtn);
 
         var zoomOutBtn = new Button { Text = "A-", TooltipText = "Reducir zoom (Ctrl+-)", FocusMode = FocusModeEnum.None };
         zoomOutBtn.Pressed += () => StepUiScale(-0.25f);
@@ -308,9 +327,16 @@ public partial class Main : Control
 
     private void UpdateTopBar()
     {
-        string modeLabel = _session.IsFrightenedActive
-            ? $"FRIGHT {_session.FrightenedTimeRemaining:F1}s"
-            : _session.GlobalMode == GlobalGhostMode.Chase ? "CHASE" : "SCATTER";
+        var (phaseName, remaining) = _session.GetGhostPhaseInfo();
+        string phaseText = double.IsFinite(remaining) ? $"{phaseName} {remaining:F1}s" : phaseName;
+        _phasePill.Text = $"[{phaseText}]";
+        _phasePill.AddThemeColorOverride("font_color", phaseName switch
+        {
+            "FRIGHTENED" => _palette.Accent,
+            "CHASE" => _palette.Critical,
+            _ => _palette.Primary
+        });
+        _turboBtn.Text = _session.TurboMode ? "Turbo: ON 1.25×" : "Turbo: OFF";
 
         var blinky = _session.GetGhost(GhostId.Blinky);
         string elroyTag = blinky.IsCruiseElroy ? $" · ELROY{blinky.CruiseElroyStage}" : "";
@@ -320,8 +346,7 @@ public partial class Main : Control
             $"Nv.{_session.Level}  |  " +
             $"Pts: {_session.Score:N0}  |  " +
             $"Récord: {_session.HighScore:N0}  |  " +
-            $"Vidas: {_session.Lives}  |  " +
-            $"Modo: {modeLabel}{elroyTag}  |  " +
+            $"Vidas: {_session.Lives}{elroyTag}  |  " +
             $"Bolas: {_session.Maze.RemainingPellets}/{_session.Maze.Definition.TotalPellets}";
 
         _aiOverlayBtn.Text = _settings.ShowAiTargets ? "IA Overlay: ON (T)" : "IA Overlay: OFF (T)";

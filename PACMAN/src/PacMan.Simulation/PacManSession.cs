@@ -13,6 +13,7 @@ public sealed class PacManSession
     public const double TunnelGhostSpeedMultiplier = 0.50;
     public const double FrightenedGhostSpeedMultiplier = 0.55;
     public const double EatenGhostSpeedMultiplier = 1.85;
+    public const double TurboSpeedMultiplier = 1.25;
     public const double FrightenedFlashThresholdSeconds = 2.0;
     public const double ReadyDelaySeconds = 2.2;
     public const double DeathDelaySeconds = 1.3;
@@ -74,6 +75,7 @@ public sealed class PacManSession
     public int FrightenedComboCount { get; private set; }
     public double FrightenedTimeRemaining => Math.Max(0.0, _frightenedTimer);
     public bool IsFrightenedActive => _frightenedTimer > 0.0;
+    public bool TurboMode { get; private set; }
     public double ElapsedSeconds { get; private set; }
     public BonusFruit? ActiveFruit { get; private set; }
     public IReadOnlyList<ScorePopup> Popups => _popups;
@@ -111,6 +113,34 @@ public sealed class PacManSession
         var copy = _audioQueue.ToArray();
         _audioQueue.Clear();
         return copy;
+    }
+
+    public void SetTurboMode(bool enabled)
+    {
+        TurboMode = enabled;
+    }
+
+    public (string Label, double RemainingSeconds) GetGhostPhaseInfo()
+    {
+        if (IsFrightenedActive)
+        {
+            return ("FRIGHTENED", FrightenedTimeRemaining);
+        }
+
+        string label = GlobalMode == GlobalGhostMode.Chase ? "CHASE" : "SCATTER";
+        if (_waveIndex >= WaveSchedule.Length - 1)
+        {
+            return (label, double.PositiveInfinity);
+        }
+
+        double waveDuration = WaveSchedule[_waveIndex].Duration;
+        if (Level >= 2 && WaveSchedule[_waveIndex].Mode == GlobalGhostMode.Scatter)
+        {
+            waveDuration = Math.Max(3.0, waveDuration - (Level - 1) * 0.7);
+        }
+
+        double remaining = Math.Max(0.0, waveDuration - _waveTimer);
+        return (label, remaining);
     }
 
     public void SetHighScore(int highScore)
@@ -259,16 +289,17 @@ public sealed class PacManSession
         }
 
         // Phase == Playing
-        ElapsedSeconds += clampedDt;
-        UpdateWaveSchedule(clampedDt);
-        UpdateFrightenedTimer(clampedDt);
-        UpdateBonusFruit(clampedDt);
+        double playDt = TurboMode ? clampedDt * TurboSpeedMultiplier : clampedDt;
+        ElapsedSeconds += playDt;
+        UpdateWaveSchedule(playDt);
+        UpdateFrightenedTimer(playDt);
+        UpdateBonusFruit(playDt);
         UpdateCruiseElroy();
 
-        MovePlayer(clampedDt);
+        MovePlayer(playDt);
         CheckPelletConsumption();
         CheckFruitConsumption();
-        MoveGhosts(clampedDt);
+        MoveGhosts(playDt);
         UpdateGhostTargets();
         CheckGhostCollisions();
 

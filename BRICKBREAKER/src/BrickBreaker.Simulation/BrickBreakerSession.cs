@@ -47,6 +47,13 @@ public sealed class BrickBreakerSession
     public const int InitialLives = 3;
     public const int MaxLives = 9;
     public const double NormalCapsuleDropChance = 0.16;
+    public const int BossBonusBase = 1000;
+    public const int BossBonusPerTier = 250;
+    public const int BossFireballDamage = 3;
+    public const int BossExplosionDamage = 2;
+
+    public static int GetBossBonusScore(int levelNumber) =>
+        BossBonusBase + ((Math.Max(1, levelNumber) / 5) * BossBonusPerTier);
 
     private readonly List<BrickState> _bricks = new();
     private readonly List<BallState> _balls = new();
@@ -143,6 +150,7 @@ public sealed class BrickBreakerSession
                 MaxHp = b.MaxHp,
                 Hp = b.MaxHp,
                 ForcedCapsule = b.ForcedCapsule,
+                IsBoss = b.IsBoss,
                 X = BrickAreaLeft + b.Col * (BrickWidth + BrickGapX),
                 Y = BrickAreaTop + b.Row * (BrickHeight + BrickGapY),
                 Width = BrickWidth,
@@ -321,7 +329,7 @@ public sealed class BrickBreakerSession
                 continue;
             }
             bricks.Add(new BrickSnapshot(
-                b.Id, b.Col, b.Row, b.Kind, b.Hp, b.MaxHp, b.X, b.Y, b.Width, b.Height, b.HitFlash));
+                b.Id, b.Col, b.Row, b.Kind, b.Hp, b.MaxHp, b.X, b.Y, b.Width, b.Height, b.HitFlash, b.IsBoss));
         }
 
         var balls = new List<BallSnapshot>(_balls.Count);
@@ -356,6 +364,10 @@ public sealed class BrickBreakerSession
                 p.Position, Math.Clamp(p.Life / p.MaxLife, 0.0, 1.0), p.Size, p.RowColorIndex, p.IsFire));
         }
 
+        var boss = _bricks.FirstOrDefault(b => b.IsBoss);
+        int bossHp = boss is { Alive: true } ? boss.Hp : 0;
+        int bossMaxHp = boss?.MaxHp ?? 0;
+
         return new BrickBreakerSnapshot(
             ArenaWidth,
             ArenaHeight,
@@ -385,7 +397,9 @@ public sealed class BrickBreakerSession
             balls,
             capsules,
             lasers,
-            particles);
+            particles,
+            bossHp,
+            bossMaxHp);
     }
 
     public BrickBreakerSummary GetSummary()
@@ -477,7 +491,9 @@ public sealed class BrickBreakerSession
             return;
         }
 
-        int damage = fireball ? brick.Hp : 1;
+        int damage = fireball
+            ? (brick.IsBoss ? Math.Min(brick.Hp, BossFireballDamage) : brick.Hp)
+            : 1;
         brick.Hp = Math.Max(0, brick.Hp - damage);
         brick.HitFlash = 0.18;
 
@@ -485,9 +501,13 @@ public sealed class BrickBreakerSession
         {
             ComboCount++;
             _maxCombo = Math.Max(_maxCombo, ComboCount);
-            AddScore(25 * ComboMultiplier);
-            SpawnParticles(brick.Center, brick.Row, 4, false);
-            Emit(GameEventKind.BrickHit, brick.Row, 0.6, brick.Center);
+            AddScore((brick.IsBoss ? 60 : 25) * ComboMultiplier);
+            SpawnParticles(brick.Center, brick.Row, brick.IsBoss ? 7 : 4, brick.IsBoss);
+            if (brick.IsBoss)
+            {
+                _screenShake = Math.Max(_screenShake, 3.5);
+            }
+            Emit(GameEventKind.BrickHit, brick.Row, brick.IsBoss ? 0.9 : 0.6, brick.Center);
             return;
         }
 
@@ -514,6 +534,17 @@ public sealed class BrickBreakerSession
             _ => 50 + (LevelCatalog.GridRows - brick.Row) * 5
         };
         AddScore(basePoints * ComboMultiplier);
+
+        if (brick.IsBoss)
+        {
+            int bossBonus = GetBossBonusScore(LevelNumber);
+            AddScore(bossBonus);
+            _screenShake = Math.Max(_screenShake, 14.0);
+            SpawnParticles(brick.Center, brick.Row, 24, isFire: true);
+            Emit(GameEventKind.BrickDestroyed, brick.Row, 1.0, brick.Center, $"JEFE DESTRUIDO +{bossBonus}");
+            MaybeSpawnCapsule(brick);
+            return;
+        }
 
         if (ComboCount > 0 && ComboCount % 5 == 0)
         {
@@ -559,6 +590,23 @@ public sealed class BrickBreakerSession
                     Math.Abs(neighbor.Row - current.Row) <= 1)
                 {
                     visited.Add(neighbor.Id);
+                    if (neighbor.IsBoss)
+                    {
+                        neighbor.Hp = Math.Max(0, neighbor.Hp - BossExplosionDamage);
+                        neighbor.HitFlash = 0.22;
+                        if (neighbor.Hp > 0)
+                        {
+                            AddScore(60 * ComboMultiplier);
+                            SpawnParticles(neighbor.Center, neighbor.Row, 8, isFire: true);
+                            Emit(GameEventKind.BrickHit, neighbor.Row, 0.9, neighbor.Center);
+                        }
+                        else
+                        {
+                            DestroyBrick(neighbor, fromExplosionOrLaser: true);
+                        }
+                        continue;
+                    }
+
                     neighbor.Hp = 0;
                     neighbor.Alive = false;
                     _bricksDestroyed++;

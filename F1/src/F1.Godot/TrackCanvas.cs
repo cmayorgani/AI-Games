@@ -147,6 +147,7 @@ public partial class TrackCanvas : Control
     private Color _raceBannerColor = Colors.White;
 
     public bool ShowRacingLine { get; set; } = true;
+    public bool GhostEnabled { get; set; } = true;
     public CameraViewMode CameraMode { get; set; } = CameraViewMode.TopDown2DRacing;
     public bool RotateWithCar { get; set; }
     public bool ReducedMotion { get; set; }
@@ -1243,7 +1244,7 @@ public partial class TrackCanvas : Control
             hillPts.Add(new GodotVec2(x, y));
         }
         hillPts.Add(new GodotVec2(w, horizonY));
-        DrawColoredPolygon(hillPts.ToArray(), sky.HillA);
+        SafeDrawColoredPolygon(hillPts.ToArray(), sky.HillA);
 
         // Edificios / gradas en circuitos urbanos o nocturnos
         if (sky.HasBuildings)
@@ -1356,7 +1357,7 @@ public partial class TrackCanvas : Control
             new GodotVec2(cx + w * 0.25f, by - h * 0.56f),
             new GodotVec2(cx + w * 0.31f, by - h * 0.24f)
         };
-        DrawColoredPolygon(sidepodPts, primary);
+        SafeDrawColoredPolygon(sidepodPts, primary);
 
         // Franjas de acento en pontones
         DrawRect(new Rect2(cx - w * 0.28f, by - h * 0.45f, w * 0.13f, h * 0.14f), accent, true);
@@ -1370,7 +1371,7 @@ public partial class TrackCanvas : Control
             new GodotVec2(cx + w * 0.05f, by - h * 0.78f),
             new GodotVec2(cx + w * 0.12f, by - h * 0.48f)
         };
-        DrawColoredPolygon(engineCover, primary);
+        SafeDrawColoredPolygon(engineCover, primary);
         DrawLine(new GodotVec2(cx, by - h * 0.48f), new GodotVec2(cx, by - h * 0.78f), secondary, Math.Max(1.5f, w * 0.03f), true);
 
         // Casco del piloto y halo
@@ -1520,15 +1521,15 @@ public partial class TrackCanvas : Control
                     : new Color("#B9A276").Darkened(0.10f));
             Color barrierCol = _palette.Id == F1PaletteId.HighContrast ? _palette.Warning : new Color("#E2E8F0");
             float barrierW = trackPxW + Math.Max(28f, 19.2f * ppm);
-            DrawPolyline(centerPts, barrierCol, barrierW + Math.Max(4f, 1.8f * ppm), true);
-            DrawPolyline(centerPts, gravelCol, trackPxW + Math.Max(24f, 16.5f * ppm), true);
+            SafeDrawPolyline(centerPts, barrierCol, barrierW + Math.Max(4f, 1.8f * ppm), true);
+            SafeDrawPolyline(centerPts, gravelCol, trackPxW + Math.Max(24f, 16.5f * ppm), true);
             DrawDecorDots(_gravelPebbles, camWorld, visRadSq, ppm,
                 gravelCol.Darkened(0.18f), gravelCol.Lightened(0.14f));
-            DrawPolyline(centerPts, _palette.Border, trackPxW + Math.Max(8f, 2.4f * ppm), true);
+            SafeDrawPolyline(centerPts, _palette.Border, trackPxW + Math.Max(8f, 2.4f * ppm), true);
         }
         else
         {
-            DrawPolyline(centerPts, _palette.AsphaltEdge, trackPxW + (isCloseArcade ? 28f : 8f), true);
+            SafeDrawPolyline(centerPts, _palette.AsphaltEdge, trackPxW + (isCloseArcade ? 28f : 8f), true);
         }
 
         DrawPitLaneRibbonLocal(spline, circuit, trackPxW, ppm, is2DRacingStyle);
@@ -1537,9 +1538,9 @@ public partial class TrackCanvas : Control
         if (is2DRacingStyle)
         {
             Color edgeWhite = _palette.Id == F1PaletteId.PitWallP31 ? _palette.TextPrimary : new Color("#F1F5F9");
-            DrawPolyline(centerPts, edgeWhite, trackPxW + Math.Max(4f, 0.9f * ppm), true);
+            SafeDrawPolyline(centerPts, edgeWhite, trackPxW + Math.Max(4f, 0.9f * ppm), true);
         }
-        DrawPolyline(centerPts, _palette.Asphalt, trackPxW, true);
+        SafeDrawPolyline(centerPts, _palette.Asphalt, trackPxW, true);
 
         if (is2DRacingStyle)
         {
@@ -1579,13 +1580,23 @@ public partial class TrackCanvas : Control
             DrawParticlesLocal(camWorld, visRadSq, ppm, sparksOnly: false);
         }
 
-        // Coche fantasma translúcido en modo Contrarreloj
-        if (session.Mode == RaceMode.Contrarreloj && session.BestGhostLap.Count > 1 && session.PlayerCar.TotalProgress >= 0.0)
+        // Coche fantasma translúcido de la mejor vuelta (cualquier modo si está activado)
+        if (GhostEnabled && session.PlayerCar.TotalProgress >= 0.0 &&
+            (session.BestLapGhost.Count > 1 || session.BestGhostLap.Count > 1))
         {
-            var ghost = session.SampleGhostFrame(session.PlayerCar.CurrentLapTime);
-            if (ghost.HasValue)
+            var sample = session.SampleBestLapGhost(session.PlayerCar.CurrentLapTime);
+            if (sample.HasValue)
             {
-                DrawGhostCar2DLocal(ghost.Value, ppm, isCloseArcade);
+                var ghostFrame = new GhostFrame(sample.Value.LapTime, new Vec2(sample.Value.X, sample.Value.Y), sample.Value.Heading, 0.0, false);
+                DrawGhostCar2DLocal(ghostFrame, ppm, isCloseArcade);
+            }
+            else
+            {
+                var ghost = session.SampleGhostFrame(session.PlayerCar.CurrentLapTime);
+                if (ghost.HasValue)
+                {
+                    DrawGhostCar2DLocal(ghost.Value, ppm, isCloseArcade);
+                }
             }
         }
 
@@ -1699,7 +1710,7 @@ public partial class TrackCanvas : Control
             var fr = c + fwd * (boxLen * 0.5f) + right * (boxWid * 0.5f);
             var bl = c - fwd * (boxLen * 0.35f) - right * (boxWid * 0.5f);
             var br = c - fwd * (boxLen * 0.35f) + right * (boxWid * 0.5f);
-            DrawPolyline(new[] { bl, fl, fr, br }, paint, stroke, true);
+            SafeDrawPolyline(new[] { bl, fl, fr, br }, paint, stroke, true);
         }
     }
 
@@ -1759,12 +1770,12 @@ public partial class TrackCanvas : Control
             var p2 = c + tang * hw + norm * hd;
             var p3 = c - tang * hw + norm * hd;
 
-            DrawColoredPolygon(new[] { p0 + shadow, p1 + shadow, p2 + shadow, p3 + shadow }, new Color(0, 0, 0, 0.42f));
-            DrawColoredPolygon(new[] { p0, p1, p2, p3 }, new Color("#1E242D"));
+            SafeDrawColoredPolygon(new[] { p0 + shadow, p1 + shadow, p2 + shadow, p3 + shadow }, new Color(0, 0, 0, 0.42f));
+            SafeDrawColoredPolygon(new[] { p0, p1, p2, p3 }, new Color("#1E242D"));
             // Toldo/franja frontal con el color de la escudería
             DrawLine(p0, p1, primary, Math.Max(3.0f, 1.4f * ppm), true);
             DrawLine(p0 - norm * (0.2f * ppm), p1 - norm * (0.2f * ppm), secondary, Math.Max(1.4f, 0.45f * ppm), true);
-            DrawPolyline(new[] { p0, p1, p2, p3, p0 }, _palette.Border, Math.Max(1.0f, 0.2f * ppm), true);
+            SafeDrawPolyline(new[] { p0, p1, p2, p3, p0 }, _palette.Border, Math.Max(1.0f, 0.2f * ppm), true);
 
             // Cajón blanco pintado en el carril de boxes frente al garaje
             var bc = WorldToLocal(g.BoxCenter);
@@ -1774,7 +1785,7 @@ public partial class TrackCanvas : Control
             var b1 = bc + tang * bw - norm * bd;
             var b2 = bc + tang * bw + norm * bd;
             var b3 = bc - tang * bw + norm * bd;
-            DrawPolyline(new[] { b0, b1, b2, b3, b0 }, new Color(1, 1, 1, 0.72f), Math.Max(1.0f, 0.18f * ppm), true);
+            SafeDrawPolyline(new[] { b0, b1, b2, b3, b0 }, new Color(1, 1, 1, 0.72f), Math.Max(1.0f, 0.18f * ppm), true);
         }
     }
 
@@ -1799,10 +1810,10 @@ public partial class TrackCanvas : Control
 
             // Sombra
             var shadow = new GodotVec2(4f, 4f);
-            DrawColoredPolygon(new[] { p0 + shadow, p1 + shadow, p2 + shadow, p3 + shadow }, new Color(0, 0, 0, 0.45f));
+            SafeDrawColoredPolygon(new[] { p0 + shadow, p1 + shadow, p2 + shadow, p3 + shadow }, new Color(0, 0, 0, 0.45f));
 
             // Base de gradas
-            DrawColoredPolygon(new[] { p0, p1, p2, p3 }, _palette.Id == F1PaletteId.HighContrast ? new Color("#1F1F1F") : new Color("#334155"));
+            SafeDrawColoredPolygon(new[] { p0, p1, p2, p3 }, _palette.Id == F1PaletteId.HighContrast ? new Color("#1F1F1F") : new Color("#334155"));
 
             // Filas escalonadas con puntos de público
             int rows = 4;
@@ -1830,7 +1841,7 @@ public partial class TrackCanvas : Control
 
             // Borde del techo/pabellón
             DrawLine(p0, p1, _palette.PrimaryAccent, Math.Max(2.0f, 0.7f * ppm), true);
-            DrawPolyline(new[] { p0, p1, p2, p3, p0 }, _palette.Border, Math.Max(1.2f, 0.25f * ppm), true);
+            SafeDrawPolyline(new[] { p0, p1, p2, p3, p0 }, _palette.Border, Math.Max(1.2f, 0.25f * ppm), true);
         }
     }
 
@@ -1912,12 +1923,20 @@ public partial class TrackCanvas : Control
             center - fwd * (len * 0.10f) - right * (wid * 0.50f),
             center + fwd * (len * 0.22f) - right * (wid * 0.26f)
         };
-        DrawColoredPolygon(body, new Color(0.22f, 0.74f, 0.97f, 0.36f));
-        DrawPolyline(new[] { body[0], body[1], body[2], body[3], body[4], body[5], body[6], body[0] },
-            new Color(0.85f, 0.96f, 1.0f, 0.78f), 1.6f, true);
+        bool hc = _palette.Id == F1PaletteId.HighContrast;
+        float pulse = ReducedMotion ? 1.0f : (0.85f + 0.15f * MathF.Sin(_dashAngle * 2.0f));
+        Color fillCol = hc
+            ? new Color(0.0f, 1.0f, 1.0f, 0.28f)
+            : new Color(0.22f, 0.74f, 0.97f, 0.30f * pulse);
+        Color wireCol = hc
+            ? new Color(1.0f, 1.0f, 1.0f, 0.95f)
+            : new Color(0.85f, 0.96f, 1.0f, 0.78f * pulse);
+        SafeDrawColoredPolygon(body, fillCol);
+        SafeDrawPolyline(new[] { body[0], body[1], body[2], body[3], body[4], body[5], body[6], body[0] },
+            wireCol, hc ? 2.2f : 1.6f, true);
         DrawLine(center + fwd * (len * 0.52f) - right * (wid * 0.64f),
             center + fwd * (len * 0.52f) + right * (wid * 0.64f),
-            new Color(0.85f, 0.96f, 1.0f, 0.70f), Math.Max(1.6f, len * 0.08f), true);
+            wireCol, Math.Max(1.6f, len * 0.08f), true);
     }
 
     private void DrawPitLaneRibbonLocal(TrackSpline spline, CircuitDefinition circuit, float trackPxW, float ppm, bool is2DRacingStyle)
@@ -1939,13 +1958,13 @@ public partial class TrackCanvas : Control
 
         var arr = pts.ToArray();
         float pitW = Math.Max(6f, trackPxW * 0.48f);
-        DrawPolyline(arr, _palette.Border, pitW + 3f, true);
-        DrawPolyline(arr, _palette.PitRibbon, pitW, true);
+        SafeDrawPolyline(arr, _palette.Border, pitW + 3f, true);
+        SafeDrawPolyline(arr, _palette.PitRibbon, pitW, true);
 
         if (is2DRacingStyle && arr.Length > 6)
         {
             // Línea amarilla de límite de velocidad de boxes
-            DrawPolyline(arr, new Color(_palette.Warning, 0.45f), Math.Max(1.2f, 0.25f * ppm), true);
+            SafeDrawPolyline(arr, new Color(_palette.Warning, 0.45f), Math.Max(1.2f, 0.25f * ppm), true);
         }
     }
 
@@ -1992,8 +2011,8 @@ public partial class TrackCanvas : Control
             if (pts.Count >= 2)
             {
                 var arr = pts.ToArray();
-                DrawPolyline(arr, new Color(_palette.DrsGreen, 0.34f), Math.Max(5f, trackPxW * 0.22f), true);
-                DrawPolyline(arr, _palette.DrsGreen, Math.Max(2.6f, 3.4f), true);
+                SafeDrawPolyline(arr, new Color(_palette.DrsGreen, 0.34f), Math.Max(5f, trackPxW * 0.22f), true);
+                SafeDrawPolyline(arr, _palette.DrsGreen, Math.Max(2.6f, 3.4f), true);
             }
         }
     }
@@ -2034,8 +2053,8 @@ public partial class TrackCanvas : Control
             var basePt = pLeft + sqVec * i;
             var c1 = i % 2 == 0 ? Colors.White : new Color("#111827");
             var c2 = i % 2 == 0 ? new Color("#111827") : Colors.White;
-            DrawColoredPolygon(new[] { basePt - tangPx, basePt + sqVec - tangPx, basePt + sqVec, basePt }, c1);
-            DrawColoredPolygon(new[] { basePt, basePt + sqVec, basePt + sqVec + tangPx, basePt + tangPx }, c2);
+            SafeDrawColoredPolygon(new[] { basePt - tangPx, basePt + sqVec - tangPx, basePt + sqVec, basePt }, c1);
+            SafeDrawColoredPolygon(new[] { basePt, basePt + sqVec, basePt + sqVec + tangPx, basePt + tangPx }, c2);
         }
         // Sombra sutil de arco de meta
         if (ppm >= 2.0f)
@@ -2081,7 +2100,7 @@ public partial class TrackCanvas : Control
         var p1 = center + wFwd * hl + wRight * hw;
         var p2 = center - wFwd * hl + wRight * hw;
         var p3 = center - wFwd * hl - wRight * hw;
-        DrawColoredPolygon(new[] { p0, p1, p2, p3 }, new Color("#0D0F14"));
+        SafeDrawColoredPolygon(new[] { p0, p1, p2, p3 }, new Color("#0D0F14"));
         if (showStripe)
         {
             DrawLine(center - wFwd * (hl * 0.72f), center + wFwd * (hl * 0.72f), compoundCol, Math.Max(1.0f, wheelWid * 0.28f), true);
@@ -2129,7 +2148,7 @@ public partial class TrackCanvas : Control
 
         // Sombra proyectada fija en mundo
         var shadowOffset = new GodotVec2(Math.Max(2.2f, 0.42f * ppm), Math.Max(2.6f, 0.50f * ppm));
-        DrawColoredPolygon(new[]
+        SafeDrawColoredPolygon(new[]
         {
             center + shadowOffset + fwd * (len * 0.56f),
             center + shadowOffset + right * (wid * 0.62f),
@@ -2171,8 +2190,8 @@ public partial class TrackCanvas : Control
             center + fwd * (len * 0.06f) - right * (wid * 0.48f),
             center + fwd * (len * 0.24f) - right * (wid * 0.24f)
         };
-        DrawColoredPolygon(body, primary);
-        DrawPolyline(new[] { body[0], body[1], body[2], body[3], body[4], body[5], body[6], body[7], body[8], body[0] },
+        SafeDrawColoredPolygon(body, primary);
+        SafeDrawPolyline(new[] { body[0], body[1], body[2], body[3], body[4], body[5], body[6], body[7], body[8], body[0] },
             chassisOutline, Math.Max(1.1f, isHighlight ? 1.5f : 1.1f), true);
 
         // Tomas de aire y franjas laterales en pontones
@@ -2272,13 +2291,54 @@ public partial class TrackCanvas : Control
     // =========================================================================
     private void DrawTrap(float x0L, float y0, float x0R, float x1L, float y1, float x1R, Color color)
     {
-        DrawColoredPolygon(new[]
+        SafeDrawColoredPolygon(new[]
         {
             new GodotVec2(x0L, y0),
             new GodotVec2(x0R, y0),
             new GodotVec2(x1R, y1 + 0.6f),
             new GodotVec2(x1L, y1 + 0.6f)
         }, color);
+    }
+
+    private void SafeDrawColoredPolygon(GodotVec2[] pts, Color color)
+    {
+        if (pts == null || pts.Length < 3) return;
+        float minX = float.MaxValue, minY = float.MaxValue;
+        float maxX = float.MinValue, maxY = float.MinValue;
+        double area2 = 0.0;
+        for (int i = 0; i < pts.Length; i++)
+        {
+            var p = pts[i];
+            if (!float.IsFinite(p.X) || !float.IsFinite(p.Y)) return;
+            if (p.X < minX) minX = p.X;
+            if (p.X > maxX) maxX = p.X;
+            if (p.Y < minY) minY = p.Y;
+            if (p.Y > maxY) maxY = p.Y;
+            var q = pts[(i + 1) % pts.Length];
+            area2 += (double)p.X * q.Y - (double)q.X * p.Y;
+        }
+        if ((maxX - minX) <= 1e-3f || (maxY - minY) <= 1e-3f) return;
+        if (Math.Abs(area2) * 0.5 <= 1e-3) return;
+        DrawColoredPolygon(pts, color);
+    }
+
+    private void SafeDrawPolyline(GodotVec2[] pts, Color color, float width, bool antialiased)
+    {
+        if (pts == null || pts.Length < 2) return;
+        if (!float.IsFinite(width) || width <= 0.05f) return;
+        var clean = new List<GodotVec2>(pts.Length);
+        const float minDistSq = 0.01f * 0.01f;
+        for (int i = 0; i < pts.Length; i++)
+        {
+            var p = pts[i];
+            if (!float.IsFinite(p.X) || !float.IsFinite(p.Y)) return;
+            if (clean.Count == 0 || clean[clean.Count - 1].DistanceSquaredTo(p) >= minDistSq)
+            {
+                clean.Add(p);
+            }
+        }
+        if (clean.Count < 2) return;
+        DrawPolyline(clean.ToArray(), color, width, antialiased);
     }
 
     private static bool IsTInRange(double t, double start, double end) =>
@@ -2338,18 +2398,25 @@ public partial class TrackCanvas : Control
 
     private void DrawFlagBadge(RaceFlag flag)
     {
+        string remSuffix = "";
+        if (_session != null && _session.Neutralization != RaceNeutralization.None && _session.NeutralizationRemainingSec > 0.0)
+        {
+            remSuffix = $" · {_session.NeutralizationRemainingSec:0.0}s";
+        }
         (string text, Color bg, Color fg) = flag switch
         {
             RaceFlag.Yellow => ("BANDERA AMARILLA", new Color("#FACC15"), new Color("#111827")),
-            RaceFlag.Vsc => ("VIRTUAL SAFETY CAR", new Color("#F59E0B"), new Color("#111827")),
-            RaceFlag.SafetyCar => ("SAFETY CAR EN PISTA", new Color("#FACC15"), new Color("#111827")),
+            RaceFlag.Vsc => ($"VSC · 0.72×{remSuffix}", new Color("#FACC15"), new Color("#111827")),
+            RaceFlag.SafetyCar => ($"SAFETY CAR · 0.60×{remSuffix}", new Color("#FACC15"), new Color("#111827")),
             RaceFlag.Blue => ("BANDERA AZUL", new Color("#2563EB"), Colors.White),
             RaceFlag.Checkered => ("BANDERA A CUADROS", Colors.White, new Color("#111827")),
             _ => ("VERDE", _palette.DrsGreen, new Color("#111827"))
         };
 
-        var rect = new Rect2(16f, 16f, 210f, 30f);
+        float badgeW = flag is RaceFlag.SafetyCar or RaceFlag.Vsc ? 248f : 210f;
+        var rect = new Rect2(16f, 16f, badgeW, 30f);
         DrawRect(rect, bg, true);
+        DrawRect(rect, new Color("#111827"), false, 1.8f);
         DrawString(_font, rect.Position + new GodotVec2(12, 20), text, HorizontalAlignment.Left, -1, 13, fg);
     }
 
@@ -2391,6 +2458,26 @@ public partial class TrackCanvas : Control
             string sText = st > 0.0 ? $"S{s + 1} {st:0.0}" : $"S{s + 1} --";
             DrawString(_font, new GodotVec2(sx + 4f, sy + 12f), sText, HorizontalAlignment.Left, -1, 10, sc);
         }
+
+        // Píldora de límites de pista (TL x/3 / +5s) y estado Ghost
+        float pillY = posBox.End.Y + 6f;
+        var tlText = car.TimePenaltySeconds > 0.0
+            ? $"TL {car.TrackLimitWarnings}/3 · +{car.TimePenaltySeconds:0}s"
+            : $"TL {car.TrackLimitWarnings}/3";
+        Color tlCol = car.TimePenaltySeconds > 0.0
+            ? _palette.Critical
+            : (car.TrackLimitWarnings >= 2 ? _palette.Warning : _palette.TextMuted);
+        var tlRect = new Rect2(12f, pillY, 128f, 22f);
+        DrawRect(tlRect, bg, true);
+        DrawRect(tlRect, tlCol, false, 1.4f);
+        DrawString(_font, tlRect.Position + new GodotVec2(8f, 15f), $"! {tlText}", HorizontalAlignment.Left, -1, 11, tlCol);
+
+        var ghostRect = new Rect2(146f, pillY, 80f, 22f);
+        bool hasGhost = session.BestLapGhost.Count > 1 || session.BestGhostLap.Count > 1;
+        Color ghostCol = !GhostEnabled ? _palette.TextMuted : (hasGhost ? _palette.SecondaryAccent : _palette.TextMuted);
+        DrawRect(ghostRect, bg, true);
+        DrawRect(ghostRect, ghostCol, false, 1.2f);
+        DrawString(_font, ghostRect.Position + new GodotVec2(6f, 15f), GhostEnabled ? "GHOST ON" : "GHOST OFF", HorizontalAlignment.Left, -1, 10, ghostCol);
 
         // Panel inferior izquierdo: Velocímetro, marcha, barras de neumático y daño
         var spdBox = new Rect2(12f, Size.Y - 102f, 214f, 90f);
@@ -2480,7 +2567,7 @@ public partial class TrackCanvas : Control
         var pts = new GodotVec2[samples.Count + 1];
         for (int i = 0; i < samples.Count; i++) pts[i] = ToMap(samples[i].Position);
         pts[samples.Count] = pts[0];
-        DrawPolyline(pts, _palette.Id == F1PaletteId.HighContrast ? Colors.White : _palette.TextMuted, 3.0f, true);
+        SafeDrawPolyline(pts, _palette.Id == F1PaletteId.HighContrast ? Colors.White : _palette.TextMuted, 3.0f, true);
 
         // Marca de línea de meta en minimapa
         var sf = session.Spline.SampleAt(0.0);

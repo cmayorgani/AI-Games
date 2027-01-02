@@ -26,6 +26,8 @@ public sealed class DuneSession
     private readonly List<SimVec2> _bloomPoints = new();
 
     private DuneAi? _enemyAi;
+    private DuneAi? _enemy2Ai;
+    private readonly Dictionary<int, List<int>> _controlGroups = new();
     private int _nextId = 1;
     private int _obstacleGridVersion;
     private double _fogTimer;
@@ -47,6 +49,7 @@ public sealed class DuneSession
     public bool IsPaused { get; set; }
     public bool EnableAi { get; set; } = true;
     public bool EnableSandworms { get; set; } = true;
+    public bool ThreeHouseSkirmish { get; private set; }
     public double StarportPriceFactor => _starportPriceFactor;
     public string LastStatusMessage { get; private set; } = "Listo para conquistar Arrakis.";
 
@@ -63,15 +66,17 @@ public sealed class DuneSession
         Difficulty difficulty = Difficulty.Comandante,
         GameMode mode = GameMode.Skirmish,
         CampaignMissionDef? mission = null,
-        int? seedOverride = null)
+        int? seedOverride = null,
+        bool threeHouseSkirmish = false)
     {
         Mode = mode;
         CurrentMission = mission;
         Difficulty = mission?.Difficulty ?? difficulty;
+        ThreeHouseSkirmish = threeHouseSkirmish && mission == null;
         CurrentMap = MapCatalog.MapsById.TryGetValue(mission?.MapId ?? mapId, out var map)
             ? map
             : MapCatalog.Maps[0];
-        _rng = new Random(seedOverride ?? (CurrentMap.Seed + (int)playerHouse * 97 + (int)enemyHouse * 31));
+        _rng = new Random(seedOverride ?? (CurrentMap.Seed + (int)playerHouse * 97 + (int)enemyHouse * 31 + (ThreeHouseSkirmish ? 13 : 0)));
         Tiles = MapCatalog.GenerateMap(CurrentMap, out _wormPatrolPoints, out _bloomPoints);
 
         InitializeMatch(playerHouse, enemyHouse, mission);
@@ -80,6 +85,8 @@ public sealed class DuneSession
     public FactionState GetFaction(TeamId team) => _factions[team];
     public FactionState PlayerFaction => _factions[TeamId.Player];
     public FactionState EnemyFaction => _factions[TeamId.Enemy];
+    public FactionState? Enemy2Faction => _factions.TryGetValue(TeamId.Enemy2, out var f) ? f : null;
+    public bool HasFaction(TeamId team) => _factions.ContainsKey(team);
 
     public IReadOnlyList<GameEvent> DrainEvents()
     {
@@ -218,9 +225,121 @@ public sealed class DuneSession
 
         bool extraGrace = mission != null && !mission.StartWithBaseBuilt;
         _enemyAi = new DuneAi(TeamId.Enemy, Difficulty, extraGrace);
-        RecalculatePowerAndSilos(TeamId.Player);
-        RecalculatePowerAndSilos(TeamId.Enemy);
+
+        if (ThreeHouseSkirmish)
+        {
+            var thirdHouse = Enum.GetValues<HouseId>()
+                .FirstOrDefault(h => h != playerHouse && h != enemyHouse);
+            if (thirdHouse == playerHouse || thirdHouse == enemyHouse)
+            {
+                thirdHouse = HouseId.Ordos;
+            }
+
+            _factions[TeamId.Enemy2] = new FactionState
+            {
+                Team = TeamId.Enemy2,
+                House = thirdHouse,
+                IsAi = true,
+                Solaris = enemySolaris
+            };
+
+            var (e2x, e2y) = ChooseThirdHouseSpawn(px, py, ex, ey);
+            PrepareThirdHousePlateau(e2x, e2y);
+            PlaceConcreteImmediate(TeamId.Enemy2, e2x, e2y, 3, 2);
+            SpawnBuildingInternal(TeamId.Enemy2, BuildingType.ConstructionYard, e2x, e2y, onFullConcrete: true);
+            PlaceConcreteImmediate(TeamId.Enemy2, e2x + 4, e2y, 2, 2);
+            SpawnBuildingInternal(TeamId.Enemy2, BuildingType.WindTrap, e2x + 4, e2y, onFullConcrete: true);
+            PlaceConcreteImmediate(TeamId.Enemy2, e2x, e2y + 3, 3, 2);
+            var e2Ref = SpawnBuildingInternal(TeamId.Enemy2, BuildingType.Refinery, e2x, e2y + 3, onFullConcrete: true);
+            SpawnHarvesterForRefinery(e2Ref);
+
+            var e2Scout = HouseCatalog.HousesById[thirdHouse].LightScoutUnit;
+            SpawnUnit(TeamId.Enemy2, e2Scout, new SimVec2(e2x + 5.5, e2y + 5.5));
+            SpawnUnit(TeamId.Enemy2, UnitType.LightInfantry, new SimVec2(e2x + 4.3, e2y + 5.5));
+            if (Difficulty != Difficulty.Iniciado)
+            {
+                SpawnUnit(TeamId.Enemy2, UnitType.Trooper, new SimVec2(e2x + 3.2, e2y + 5.5));
+            }
+            if (Difficulty == Difficulty.Emperador)
+            {
+                SpawnUnit(TeamId.Enemy2, UnitType.Quad, new SimVec2(e2x + 6.5, e2y + 5.5));
+            }
+
+            _enemy2Ai = new DuneAi(TeamId.Enemy2, Difficulty, extraGrace);
+        }
+
+        foreach (var team in _factions.Keys.ToList())
+        {
+            RecalculatePowerAndSilos(team);
+        }
         UpdateFogOfWar();
+    }
+
+    private (int X, int Y) ChooseThirdHouseSpawn(int px, int py, int ex, int ey)
+    {
+        var pVec = new SimVec2(px + 2.5, py + 2.5);
+        var eVec = new SimVec2(ex + 1.5, ey + 2.5);
+        var candidates = new (int X, int Y)[]
+        {
+            (Math.Clamp(px, 6, Width - 12), Math.Clamp(ey, 6, Height - 12)),
+            (Math.Clamp(ex - 4, 6, Width - 12), Math.Clamp(py - 2, 6, Height - 12)),
+            (Math.Clamp(Width / 2 - 3, 8, Width - 12), 7),
+            (Math.Clamp(Width / 2 - 3, 8, Width - 12), Math.Clamp(Height - 13, 8, Height - 12)),
+            (8, 8),
+            (Math.Clamp(Width - 14, 8, Width - 12), Math.Clamp(Height - 13, 8, Height - 12))
+        };
+
+        (int X, int Y) best = candidates[0];
+        double bestScore = -1.0;
+        foreach (var c in candidates)
+        {
+            var cVec = new SimVec2(c.X + 2.5, c.Y + 2.5);
+            double minDist = Math.Min(cVec.DistanceTo(pVec), cVec.DistanceTo(eVec));
+            if (minDist > bestScore)
+            {
+                bestScore = minDist;
+                best = c;
+            }
+        }
+        return best;
+    }
+
+    private void PrepareThirdHousePlateau(int x0, int y0)
+    {
+        for (int dy = -2; dy <= 7; dy++)
+        {
+            for (int dx = -2; dx <= 8; dx++)
+            {
+                int x = x0 + dx;
+                int y = y0 + dy;
+                if (!InBounds(x, y)) continue;
+                var cell = Tiles[x, y];
+                if (cell.BuildingId != 0) continue;
+                cell.Terrain = TerrainType.Rock;
+                cell.SpiceAmount = 0;
+            }
+        }
+
+        // Nearby spice patch so the third House harvester starts gathering quickly
+        int sx = Math.Clamp(x0 + 10, 3, Width - 4);
+        int sy = Math.Clamp(y0 + 7, 3, Height - 4);
+        for (int dy = -2; dy <= 2; dy++)
+        {
+            for (int dx = -2; dx <= 2; dx++)
+            {
+                int x = sx + dx;
+                int y = sy + dy;
+                if (!InBounds(x, y)) continue;
+                var cell = Tiles[x, y];
+                if (cell.BuildingId != 0 || cell.Terrain == TerrainType.Cliff) continue;
+                double d = Math.Sqrt(dx * dx + dy * dy);
+                if (d <= 2.3)
+                {
+                    cell.Terrain = d <= 1.2 ? TerrainType.SpiceRich : TerrainType.SpiceLight;
+                    cell.SpiceAmount = Math.Max(cell.SpiceAmount, d <= 1.2 ? 260 : 140);
+                }
+            }
+        }
     }
 
     public void Update(double rawDt)
@@ -239,8 +358,10 @@ public sealed class DuneSession
         ElapsedSeconds += dt;
 
         // Tick status & cooldown timers
-        UpdateFactionTimers(TeamId.Player, dt);
-        UpdateFactionTimers(TeamId.Enemy, dt);
+        foreach (var team in _factions.Keys)
+        {
+            UpdateFactionTimers(team, dt);
+        }
 
         // Starport market fluctuation
         _starportPriceTimer -= dt;
@@ -258,8 +379,10 @@ public sealed class DuneSession
             TriggerNextSpiceBloom();
         }
 
-        UpdateProduction(TeamId.Player, dt);
-        UpdateProduction(TeamId.Enemy, dt);
+        foreach (var team in _factions.Keys)
+        {
+            UpdateProduction(team, dt);
+        }
         UpdateBuildings(dt);
         UpdateUnits(dt);
         UpdateProjectiles(dt);
@@ -273,9 +396,15 @@ public sealed class DuneSession
         {
             _enemyAi.Update(this, dt);
         }
+        if (EnableAi && _enemy2Ai != null)
+        {
+            _enemy2Ai.Update(this, dt);
+        }
 
-        RecalculatePowerAndSilos(TeamId.Player);
-        RecalculatePowerAndSilos(TeamId.Enemy);
+        foreach (var team in _factions.Keys)
+        {
+            RecalculatePowerAndSilos(team);
+        }
 
         _fogTimer -= dt;
         if (_fogTimer <= 0.0)
@@ -938,6 +1067,78 @@ public sealed class DuneSession
         foreach (var u in _units) u.IsSelected = false;
     }
 
+    public static bool IsProductionBuilding(BuildingType type) =>
+        type is BuildingType.Barracks or BuildingType.LightFactory or BuildingType.HeavyFactory or BuildingType.HighTechFactory;
+
+    public CommandResult SetBuildingRallyPoint(int buildingId, SimVec2 worldPos)
+    {
+        var b = GetBuilding(buildingId);
+        if (b == null || b.Team != TeamId.Player || !IsProductionBuilding(b.Type))
+        {
+            return Fail("Selecciona una estructura de producción aliada.");
+        }
+
+        var clamped = worldPos.Clamp(0.8, Width - 0.8, 0.8, Height - 0.8);
+        b.RallyPoint = clamped;
+        return Ok($"Punto de reunión fijado para {HouseCatalog.BuildingsByType[b.Type].ShortName}.");
+    }
+
+    public void AssignControlGroup(int slot, IEnumerable<int> unitIds)
+    {
+        if (slot < 1 || slot > 9) return;
+        var validIds = unitIds
+            .Distinct()
+            .Where(id =>
+            {
+                var u = GetUnit(id);
+                return u != null && u.Team == TeamId.Player && !u.IsCarried;
+            })
+            .ToList();
+        _controlGroups[slot] = validIds;
+    }
+
+    public IReadOnlyList<Unit> SelectControlGroup(int slot)
+    {
+        if (slot < 1 || slot > 9) return Array.Empty<Unit>();
+        if (!_controlGroups.TryGetValue(slot, out var ids) || ids.Count == 0)
+        {
+            return Array.Empty<Unit>();
+        }
+
+        ids.RemoveAll(id =>
+        {
+            var u = GetUnit(id);
+            return u == null || u.Team != TeamId.Player || u.IsCarried;
+        });
+
+        ClearSelection();
+        var selected = new List<Unit>(ids.Count);
+        foreach (int id in ids)
+        {
+            var u = GetUnit(id);
+            if (u != null)
+            {
+                u.IsSelected = true;
+                selected.Add(u);
+            }
+        }
+        return selected;
+    }
+
+    public IReadOnlyList<int> GetControlGroupIds(int slot)
+    {
+        if (slot < 1 || slot > 9 || !_controlGroups.TryGetValue(slot, out var ids))
+        {
+            return Array.Empty<int>();
+        }
+        ids.RemoveAll(id =>
+        {
+            var u = GetUnit(id);
+            return u == null || u.Team != TeamId.Player || u.IsCarried;
+        });
+        return ids.ToList();
+    }
+
     public Unit? PickUnitAt(SimVec2 worldPos, double radius = 0.72) =>
         _units
             .Where(u => u.IsAlive && !u.IsCarried && IsUnitVisibleToTeam(u, TeamId.Player))
@@ -1164,7 +1365,11 @@ public sealed class DuneSession
             var spawnPos = FindFreeSpawnNearBuilding(producer);
             var unit = SpawnUnit(faction.Team, item.UnitType, spawnPos);
             faction.UnitsTrained++;
-            if (item.UnitType == UnitType.Harvester)
+            if (producer.RallyPoint.HasValue)
+            {
+                IssueMoveOrder(new[] { unit.Id }, producer.RallyPoint.Value);
+            }
+            else if (item.UnitType == UnitType.Harvester)
             {
                 unit.HarvesterState = HarvesterState.SeekingSpice;
             }
@@ -2436,13 +2641,15 @@ public sealed class DuneSession
     {
         bool playerHasBuildings = _buildings.Any(b => b.Team == TeamId.Player && b.IsAlive && b.Type != BuildingType.ConcreteSlab);
         bool playerHasMcv = _units.Any(u => u.Team == TeamId.Player && u.IsAlive && u.Type == UnitType.Mcv);
-        bool enemyHasBuildings = _buildings.Any(b => b.Team == TeamId.Enemy && b.IsAlive && b.Type != BuildingType.ConcreteSlab);
-        bool enemyHasMcv = _units.Any(u => u.Team == TeamId.Enemy && u.IsAlive && u.Type == UnitType.Mcv);
+        bool enemyHasBuildings = _buildings.Any(b => b.Team != TeamId.Player && b.IsAlive && b.Type != BuildingType.ConcreteSlab);
+        bool enemyHasMcv = _units.Any(u => u.Team != TeamId.Player && u.IsAlive && u.Type == UnitType.Mcv);
 
         if (!enemyHasBuildings && !enemyHasMcv)
         {
             Outcome = GameOutcome.Victory;
-            OutcomeReason = "Todas las instalaciones de la Casa enemiga han sido destruidas.";
+            OutcomeReason = ThreeHouseSkirmish
+                ? "Todas las Grandes Casas rivales han sido derrotadas."
+                : "Todas las instalaciones de la Casa enemiga han sido destruidas.";
             return;
         }
 

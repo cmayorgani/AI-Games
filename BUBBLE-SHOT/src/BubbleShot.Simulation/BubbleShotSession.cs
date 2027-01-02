@@ -16,6 +16,9 @@ public sealed class BubbleShotSession
     public const double FallingGravity = 980.0;
     public const double SpecialChargePopPerBubble = 4.5;
     public const double SpecialChargeBankBonus = 18.0;
+    public const int PeriodicSpecialInterval = 10;
+    public const int BombScoreBonus = 150;
+    public const int RainbowScoreBonus = 200;
     public const int AttackRowThreshold = 7;
 
     private static readonly BubbleColor[] AllColors = Enum.GetValues<BubbleColor>();
@@ -302,6 +305,14 @@ public sealed class BubbleShotSession
         _projectileDistAccumulator = 0.0;
         CurrentBubble = NextBubble;
         NextBubble = DrawNextBubble();
+        if (ShotsFired > 0 && ShotsFired % PeriodicSpecialInterval == 0 && NextBubble.Kind == BubbleKind.Normal)
+        {
+            SpecialBubbleKind periodic = ((ShotsFired / PeriodicSpecialInterval) % 2 == 1)
+                ? SpecialBubbleKind.Bomb
+                : SpecialBubbleKind.Rainbow;
+            LoadNextSpecial(periodic);
+            _audioEvents.Add(BubbleShotAudioEvent.SpecialReady);
+        }
         _audioEvents.Add(BubbleShotAudioEvent.Shoot);
         _cachedAimDirty = true;
         return true;
@@ -492,10 +503,27 @@ public sealed class BubbleShotSession
             ShotsFired: ShotsFired);
     }
 
+    public void SpawnSpecialBubble(SpecialBubbleKind special)
+    {
+        CurrentBubble = new BubbleCell(CurrentBubble.Color, ToBubbleKind(special));
+    }
+
+    public void LoadNextSpecial(SpecialBubbleKind special)
+    {
+        NextBubble = new BubbleCell(NextBubble.Color, ToBubbleKind(special));
+    }
+
     public void DebugForceCurrentBubble(BubbleCell cell)
     {
         CurrentBubble = cell;
     }
+
+    private static BubbleKind ToBubbleKind(SpecialBubbleKind special) => special switch
+    {
+        SpecialBubbleKind.Bomb => BubbleKind.Bomb,
+        SpecialBubbleKind.Rainbow => BubbleKind.Rainbow,
+        _ => BubbleKind.Normal
+    };
 
     public void DebugForceNextBubble(BubbleCell cell)
     {
@@ -656,6 +684,14 @@ public sealed class BubbleShotSession
 
             double streakMultiplier = 1.0 + (0.25 * Math.Min(Streak - 1, 8));
             int popScore = (int)Math.Round(100.0 * removedCount * streakMultiplier);
+            if (bubble.Kind == BubbleKind.Bomb)
+            {
+                popScore += BombScoreBonus;
+            }
+            else if (bubble.Kind == BubbleKind.Rainbow)
+            {
+                popScore += RainbowScoreBonus;
+            }
             AddScore(popScore);
 
             if (wallBounces >= 1)

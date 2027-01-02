@@ -129,8 +129,8 @@ public static class TerrainGenerator
                 double smooth = fraction * fraction * (3.0 - 2.0 * fraction);
                 y = anchors[anchorIdx] + (anchors[anchorIdx + 1] - anchors[anchorIdx]) * smooth;
 
-                // Pequeña rugosidad determinista lejos de pads
-                double ripple = Math.Sin(x * 0.031 + seed * 0.37) * 14.0 + Math.Cos(x * 0.073 - seed * 0.19) * 7.0;
+                // Pequeña rugosidad determinista lejos de pads (escalada por TerrainRoughness)
+                double ripple = (Math.Sin(x * 0.031 + seed * 0.37) * 14.0 + Math.Cos(x * 0.073 - seed * 0.19) * 7.0) * body.TerrainRoughness;
                 double nearestDist = selectedCenters.Min(c => Math.Abs(x - c) - (padHalfWidths[c] + 24.0));
                 double blend = Math.Clamp(nearestDist / 140.0, 0.0, 1.0);
                 y += ripple * blend;

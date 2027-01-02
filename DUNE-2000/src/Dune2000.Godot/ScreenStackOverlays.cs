@@ -12,7 +12,8 @@ public sealed record MatchLaunchConfig(
     HouseId EnemyHouse,
     string MapId,
     Difficulty Difficulty,
-    int MissionIndex);
+    int MissionIndex,
+    bool ThreeHouseSkirmish = false);
 
 public sealed partial class ScreenStackOverlays : Control
 {
@@ -46,6 +47,7 @@ public sealed partial class ScreenStackOverlays : Control
     private OptionButton _mapOption = null!;
     private Label _mapDescLabel = null!;
     private OptionButton _difficultyOption = null!;
+    private CheckBox _threeHouseCheck = null!;
     private Label _campaignInfoLabel = null!;
     private Button _continueCampaignBtn = null!;
     private OptionButton _paletteOption = null!;
@@ -325,6 +327,13 @@ public sealed partial class ScreenStackOverlays : Control
         _difficultyOption.AddItem("Emperador (Prep. 1m50 · Desafío experto)", 2);
         diffRow.AddChild(_difficultyOption);
         vb.AddChild(diffRow);
+
+        _threeHouseCheck = new CheckBox
+        {
+            Text = "Escaramuza 3 Casas (Atreides vs Harkonnen vs Ordos)",
+            FocusMode = FocusModeEnum.None
+        };
+        vb.AddChild(_threeHouseCheck);
 
         _campaignInfoLabel = MakeWrapLabel("");
         _campaignInfoLabel.AddThemeFontSizeOverride("font_size", GameTheme.SmallFontSize);
@@ -644,7 +653,14 @@ public sealed partial class ScreenStackOverlays : Control
             playerHouse = _campaign.House;
         }
 
-        OnStartMatch?.Invoke(new MatchLaunchConfig(mode, playerHouse, enemyHouse, mapId, difficulty, missionIdx));
+        OnStartMatch?.Invoke(new MatchLaunchConfig(
+            mode,
+            playerHouse,
+            enemyHouse,
+            mapId,
+            difficulty,
+            missionIdx,
+            ThreeHouseSkirmish: mode == GameMode.Skirmish && _threeHouseCheck.ButtonPressed));
     }
 
     private void UpdateHouseDescription()
@@ -665,6 +681,7 @@ public sealed partial class ScreenStackOverlays : Control
         _enemyOption.Disabled = isCampaign;
         _mapOption.Disabled = isCampaign;
         _difficultyOption.Disabled = isCampaign;
+        _threeHouseCheck.Disabled = isCampaign;
     }
 
     private void RefreshCampaignInfo()

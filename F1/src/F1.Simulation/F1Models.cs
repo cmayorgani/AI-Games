@@ -55,6 +55,13 @@ public enum RaceFlag
     Checkered = 5
 }
 
+public enum RaceNeutralization
+{
+    None = 0,
+    Vsc = 1,
+    SafetyCar = 2
+}
+
 public enum RaceMode
 {
     GranPremio = 0,
@@ -69,6 +76,12 @@ public readonly record struct GhostFrame(
     double HeadingRad,
     double SpeedKmh,
     bool DrsActive);
+
+public readonly record struct GhostSample(
+    float LapTime,
+    float X,
+    float Y,
+    float Heading);
 
 public sealed record QualifyingResult(
     int GridPosition,
@@ -385,6 +398,10 @@ public sealed class CarState
     public double BodyDamage { get; set; }
     /// <summary>Destello de impacto 1→0 para chispas en el render.</summary>
     public double ImpactFlash { get; set; }
+    public int TrackLimitWarnings { get; set; }
+    public double TimePenaltySeconds { get; set; }
+    public int PenaltiesCount { get; set; }
+    public double TrackLimitCooldownSec { get; set; }
     public double AiMistakeTimer { get; set; }
     public double AiMistakeSteer { get; set; }
 

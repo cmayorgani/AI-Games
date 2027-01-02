@@ -11,7 +11,9 @@ public enum SubClassId
     TypeViiC,
     Gato,
     Type212A,
-    LosAngeles688i
+    LosAngeles688i,
+    Kilo,
+    Virginia
 }
 
 public enum TheaterId
@@ -54,7 +56,8 @@ public enum ContactKind
     DestructorAsw,
     SubmarinoEnemigo,
     Mina,
-    Tempano
+    Tempano,
+    HelicopterAsw
 }
 
 public enum ContactAllegiance
@@ -219,7 +222,11 @@ public sealed record PlayerSubState(
     int DecoysRemaining,
     IReadOnlyList<TorpedoTubeState> Tubes,
     double ActivePingCooldown,
-    double PeriscopeBearingDeg = 0.0);
+    double PeriscopeBearingDeg = 0.0,
+    double BowIntegrity = 100.0,
+    double ControlIntegrity = 100.0,
+    double EngineIntegrity = 100.0,
+    bool DamageControlActive = false);
 
 public sealed record AcousticSignature(
     int BladeCount,

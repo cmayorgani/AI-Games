@@ -94,7 +94,7 @@ public partial class Main : Control
         zoomInBtn.Pressed += () => StepUiScale(0.25f);
         topBar.AddChild(zoomInBtn);
 
-        _bodySelector = new OptionButton();
+        _bodySelector = new OptionButton { ClipText = true, CustomMinimumSize = new GodotVec2(130, 0) };
         foreach (var body in CelestialBody.All)
         {
             _bodySelector.AddItem($"Nv.{body.Difficulty} · {body.Name}");
@@ -113,7 +113,7 @@ public partial class Main : Control
         };
         topBar.AddChild(_bodySelector);
 
-        _modeSelector = new OptionButton();
+        _modeSelector = new OptionButton { ClipText = true, CustomMinimumSize = new GodotVec2(90, 0) };
         _modeSelector.AddItem("Clásico");
         _modeSelector.AddItem("Apollo");
         _modeSelector.ItemSelected += idx =>
@@ -126,19 +126,19 @@ public partial class Main : Control
         };
         topBar.AddChild(_modeSelector);
 
-        _startBtn = new Button { Text = "Iniciar" };
+        _startBtn = new Button { Text = "Iniciar", FocusMode = FocusModeEnum.None };
         _startBtn.Pressed += OnStartOrRestart;
         topBar.AddChild(_startBtn);
 
-        _pauseBtn = new Button { Text = "Pausa" };
+        _pauseBtn = new Button { Text = "Pausa", FocusMode = FocusModeEnum.None };
         _pauseBtn.Pressed += TogglePause;
         topBar.AddChild(_pauseBtn);
 
-        var helpBtn = new Button { Text = "Instrucciones (?)", TooltipText = "Abrir o cerrar instrucciones (F1)" };
+        var helpBtn = new Button { Text = "Instrucciones (?)", FocusMode = FocusModeEnum.None, TooltipText = "Abrir o cerrar instrucciones (F1)" };
         helpBtn.Pressed += () => _overlays.ShowInstructions();
         topBar.AddChild(helpBtn);
 
-        var settingsBtn = new Button { Text = "Ajustes", TooltipText = "Pausa y configuración (Esc)" };
+        var settingsBtn = new Button { Text = "Ajustes", FocusMode = FocusModeEnum.None, TooltipText = "Pausa y configuración (Esc)" };
         settingsBtn.Pressed += OpenPauseSettings;
         topBar.AddChild(settingsBtn);
 

@@ -47,3 +47,7 @@ dotnet build Pinball.csproj -c Release
 - Repositorio: https://github.com/cmayorgani/AI-Games
 - Licencia: **MIT** — `Copyright (c) 2026 Carlos Mayorga Hernández — AI-Games Series (MIT)`
 - Herramientas: Godot 4.5 .NET · C# .NET 8 · xUnit · Google Antigravity / Google Gemini
+
+## Licencia
+
+Este proyecto se distribuye bajo la licencia **GNU General Public License v3.0 (GPL-3.0)**. Consulta el archivo [`LICENSE`](LICENSE) y la licencia en la raíz del repositorio.

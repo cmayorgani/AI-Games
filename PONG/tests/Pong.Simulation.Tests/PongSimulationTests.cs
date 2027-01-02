@@ -532,4 +532,48 @@ public class PongSimulationTests
         Assert.Equal(1, snap.Balls.Count);
         Assert.Equal(0.0, snap.ServeTimer, precision: 6);
     }
+
+    [Fact]
+    public void TournamentOpponents_HasFourProgressiveRivalsInOrder()
+    {
+        var rivals = PongSession.TournamentOpponents;
+        Assert.Equal(4, rivals.Count);
+        Assert.Equal("Cadete", rivals[0].Name);
+        Assert.Equal("Rápido", rivals[1].Name);
+        Assert.Equal("Efecto", rivals[2].Name);
+        Assert.Equal("Maestro", rivals[3].Name);
+
+        for (int i = 0; i < rivals.Count; i++)
+        {
+            Assert.Equal(i, rivals[i].Stage);
+            Assert.Equal((AiDifficulty)i, rivals[i].Difficulty);
+            Assert.False(string.IsNullOrWhiteSpace(rivals[i].Title));
+        }
+    }
+
+    [Fact]
+    public void SetTournamentStage_ClampsIndexAndAppliesOpponentConfigAndBumpers()
+    {
+        var session = new PongSession(new PongConfig(Mode: PongMode.TwoPlayersLocal, Seed: 2027));
+
+        var first = session.SetTournamentStage(-5);
+        Assert.Equal(0, session.TournamentStage);
+        Assert.Equal("Cadete", first.Name);
+        Assert.Equal(PongMode.OnePlayerVsAi, session.Config.Mode);
+        Assert.Equal(AiDifficulty.Facil, session.Config.Difficulty);
+        Assert.Empty(session.GetSnapshot().Bumpers);
+
+        var second = session.SetTournamentStage(1);
+        Assert.Equal(1, session.TournamentStage);
+        Assert.Equal("Rápido", second.Name);
+        Assert.Equal(PongModifier.BumpersCentrales, session.Config.Modifier);
+        Assert.Equal(2, session.GetSnapshot().Bumpers.Count);
+
+        var last = session.SetTournamentStage(99);
+        Assert.Equal(3, session.TournamentStage);
+        Assert.Equal("Maestro", last.Name);
+        Assert.Equal(AiDifficulty.Maestro, session.Config.Difficulty);
+        Assert.Equal(11, session.GetSnapshot().TargetScore);
+        Assert.Empty(session.GetSnapshot().Bumpers);
+    }
 }

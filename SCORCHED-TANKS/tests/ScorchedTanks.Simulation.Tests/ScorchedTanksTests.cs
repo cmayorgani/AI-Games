@@ -51,6 +51,7 @@ public class ScorchedTanksTests
         session.Tanks[1].ShieldHp = 0;
         session.Tanks[1].Alive = true;
 
+        session.Bunkers.Clear();
         return session;
     }
 
@@ -533,5 +534,74 @@ public class ScorchedTanksTests
         Assert.NotNull(s.FinalSummary);
         Assert.Equal(0, s.FinalSummary!.WinnerTankId);
         Assert.Equal(2, s.FinalSummary.Standings[0].RoundWins);
+    }
+
+    [Fact]
+    public void AiShotMemory_BracketsCloserOnSecondShotAgainstSameTarget()
+    {
+        var s = CreateFlatArena(groundY: 380, mode: GameMode.VsAi, seed: 303);
+        s.Wind = 0f;
+        var ai = s.Tanks[1];
+        var target = s.Tanks[0]; // at X = 220
+
+        // Simulate a short previous shot from AI (at X=740) toward player (at X=220): landed at X=340 -> missX = +120
+        s.RecordAiShotResult(ai.Id, angleDeg: 135f, power: 58f, impactX: 340f);
+        Assert.NotNull(ai.AiMemory);
+        Assert.Equal(target.Id, ai.AiMemory!.TargetTankId);
+        Assert.Equal(120f, ai.AiMemory.LastMissX, 0.5f);
+
+        var bracketed = BallisticAi.ComputeShot(s, ai, AiDifficulty.Balistico, new Random(17));
+        // Confirm the bracketed shot lands much closer than the previous 120px miss
+        var sCheck = CreateFlatArena(groundY: 380, mode: GameMode.VsAi, seed: 303);
+        sCheck.Bunkers.Clear();
+        sCheck.Wind = 0f;
+        // Advance turn from tank 0 to tank 1 via Teleport utility
+        sCheck.Tanks[0].AddAmmo(WeaponId.Teleport, 1);
+        sCheck.TeleportActiveTank(sCheck.Tanks[0].X);
+        StepUntilPhase(sCheck, () => sCheck.Phase == TurnPhase.Aiming, 250);
+        Assert.Equal(1, sCheck.ActiveTankIndex);
+        sCheck.Wind = 0f;
+        sCheck.SetAim(bracketed.AngleDeg, bracketed.Power);
+        sCheck.SelectWeapon(WeaponId.StandardShell);
+        sCheck.FireSelectedWeapon();
+        StepUntilPhase(sCheck, () => sCheck.Projectiles.Count == 0, 500);
+        float newMiss = MathF.Abs(sCheck.Explosions.Last().X - target.X);
+        Assert.True(newMiss < MathF.Abs(ai.AiMemory.LastMissX) * 0.45f,
+            $"Expected bracketed shot to improve over 120px miss, got {newMiss:0.0}px");
+    }
+
+    [Fact]
+    public void Bunkers_SpawnDeterministicallyWithoutOverlappingTanks()
+    {
+        var a = new ScorchedSession(new MatchConfig(BiomeId: "alpino", Seed: 555, PlayerCount: 3));
+        var b = new ScorchedSession(new MatchConfig(BiomeId: "alpino", Seed: 555, PlayerCount: 3));
+
+        Assert.InRange(a.Bunkers.Count, 1, 3);
+        Assert.Equal(a.Bunkers.Count, b.Bunkers.Count);
+        for (int i = 0; i < a.Bunkers.Count; i++)
+        {
+            Assert.Equal(a.Bunkers[i], b.Bunkers[i]);
+            foreach (var tank in a.Tanks)
+            {
+                Assert.True(MathF.Abs(a.Bunkers[i].X - tank.X) >= 50f,
+                    $"Bunker {a.Bunkers[i].Id} too close to tank {tank.Id}");
+            }
+        }
+    }
+
+    [Fact]
+    public void Bunker_TakesBlastDamageAndCollapsesWithBonus()
+    {
+        var s = CreateFlatArena(groundY: 380, mode: GameMode.Hotseat);
+        s.Bunkers.Clear();
+        s.Bunkers.Add(new BunkerStructure(1, 480f, 380f, 34f, 20f, 40, 40));
+        int creditsBefore = s.Tanks[0].Credits;
+
+        int destroyed = s.ApplyDamageToBunkers(0, 480f, 372f, 45f, 60f);
+        Assert.Equal(1, destroyed);
+        Assert.True(s.Bunkers[0].IsDestroyed);
+        Assert.Equal(0, s.Bunkers[0].Hp);
+        Assert.Equal(creditsBefore + 80, s.Tanks[0].Credits);
+        Assert.NotEmpty(s.Explosions);
     }
 }

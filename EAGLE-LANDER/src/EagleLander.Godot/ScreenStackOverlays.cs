@@ -88,7 +88,7 @@ public partial class ScreenStackOverlays : Control
         card.AddChild(CreateZoomRow(currentUiScale, onUiScaleChanged));
         card.AddChild(new HSeparator());
 
-        var bodySelect = new OptionButton();
+        var bodySelect = new OptionButton { ClipText = true };
         int initialBodyIdx = 0;
         for (int i = 0; i < bodies.Count; i++)
         {
@@ -101,26 +101,61 @@ public partial class ScreenStackOverlays : Control
         }
         bodySelect.Select(initialBodyIdx);
 
+        var apolloSelect = new OptionButton { ClipText = true };
+        apolloSelect.AddItem("— Libre (usar destino planetario arriba) —");
+        int initialApolloIdx = 0;
+        for (int i = 0; i < ApolloCatalog.Missions.Count; i++)
+        {
+            var m = ApolloCatalog.Missions[i];
+            apolloSelect.AddItem($"{m.Name} ({m.Year}) · {m.SiteName} · Nv.{m.Difficulty}");
+            if (m.Id == selectedBodyId)
+            {
+                initialApolloIdx = i + 1;
+            }
+        }
+        apolloSelect.Select(initialApolloIdx);
+
         var bodyDesc = new Label
         {
-            Text = bodies[initialBodyIdx].Description,
+            Text = initialApolloIdx > 0
+                ? ApolloCatalog.Missions[initialApolloIdx - 1].Description
+                : bodies[initialBodyIdx].Description,
             AutowrapMode = TextServer.AutowrapMode.Word
         };
         bodyDesc.AddThemeFontSizeOverride("font_size", 12);
         bodyDesc.Modulate = _palette.TextMuted;
+
+        var seedInput = new SpinBox { MinValue = 1, MaxValue = 999999, Value = initialApolloIdx > 0 ? ApolloCatalog.Missions[initialApolloIdx - 1].Seed : 2026 };
+
         bodySelect.ItemSelected += idx =>
         {
             if (idx >= 0 && idx < bodies.Count)
             {
+                apolloSelect.Select(0);
                 bodyDesc.Text = bodies[(int)idx].Description;
+            }
+        };
+        apolloSelect.ItemSelected += idx =>
+        {
+            if (idx > 0 && idx <= ApolloCatalog.Missions.Count)
+            {
+                var m = ApolloCatalog.Missions[(int)idx - 1];
+                bodyDesc.Text = $"{m.Name} ({m.Year}) — {m.Description}";
+                seedInput.Value = m.Seed;
+            }
+            else if (bodySelect.Selected >= 0 && bodySelect.Selected < bodies.Count)
+            {
+                bodyDesc.Text = bodies[bodySelect.Selected].Description;
             }
         };
 
         card.AddChild(new Label { Text = "Destino planetario (ordenado por dificultad):" });
         card.AddChild(bodySelect);
+        card.AddChild(new Label { Text = "Misión histórica Apollo 11–17:" });
+        card.AddChild(apolloSelect);
         card.AddChild(bodyDesc);
 
-        var modeSelect = new OptionButton();
+        var modeSelect = new OptionButton { ClipText = true };
         modeSelect.AddItem("Clásico Asistido (←/→ propulsores, ↑ motor)");
         modeSelect.AddItem("Simulación Apollo (Q/E rotación RCS, W/S empuje 0–100%)");
         modeSelect.Select(selectedMode == FlightControlMode.SimulacionApollo ? 1 : 0);
@@ -134,7 +169,6 @@ public partial class ScreenStackOverlays : Control
         };
         card.AddChild(infCheck);
 
-        var seedInput = new SpinBox { MinValue = 1, MaxValue = 999999, Value = 2026 };
         card.AddChild(new Label { Text = "Semilla determinista de terreno:" });
         card.AddChild(seedInput);
 
@@ -145,7 +179,9 @@ public partial class ScreenStackOverlays : Control
         };
         startBtn.Pressed += () =>
         {
-            var body = bodies[bodySelect.Selected];
+            var body = apolloSelect.Selected > 0
+                ? ApolloCatalog.Missions[apolloSelect.Selected - 1].Body
+                : bodies[bodySelect.Selected];
             var mode = modeSelect.Selected == 1
                 ? FlightControlMode.SimulacionApollo
                 : FlightControlMode.ClasicoAsistido;
@@ -339,6 +375,24 @@ public partial class ScreenStackOverlays : Control
         };
         card.AddChild(stats);
 
+        if (summary.TelemetryLog is { Count: >= 2 } log)
+        {
+            var chartTitle = new Label
+            {
+                Text = "Gráfica de Telemetría de Descenso (Altitud / Vel. Vertical)",
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            chartTitle.AddThemeFontSizeOverride("font_size", 12);
+            card.AddChild(chartTitle);
+
+            var chart = new TelemetryGraphControl(log, _palette)
+            {
+                CustomMinimumSize = new GodotVec2(0, 148),
+                SizeFlagsHorizontal = SizeFlags.ExpandFill
+            };
+            card.AddChild(chart);
+        }
+
         var retryBtn = new Button { Text = "Reintentar misma semilla (R)" };
         retryBtn.Pressed += () => { ClearAll(); onRetry(); };
         card.AddChild(retryBtn);
@@ -462,5 +516,76 @@ public partial class ScreenStackOverlays : Control
     {
         node.FocusBehaviorRecursive = interactive ? FocusBehaviorRecursiveEnum.Inherited : FocusBehaviorRecursiveEnum.Disabled;
         node.MouseBehaviorRecursive = interactive ? MouseBehaviorRecursiveEnum.Inherited : MouseBehaviorRecursiveEnum.Disabled;
+    }
+
+    private sealed partial class TelemetryGraphControl : Control
+    {
+        private readonly IReadOnlyList<TelemetrySample> _samples;
+        private readonly GamePalette _palette;
+
+        public TelemetryGraphControl(IReadOnlyList<TelemetrySample> samples, GamePalette palette)
+        {
+            _samples = samples;
+            _palette = palette;
+            MouseFilter = MouseFilterEnum.Ignore;
+        }
+
+        public override void _Draw()
+        {
+            DrawRect(new Rect2(GodotVec2.Zero, Size), _palette.SpaceBackground);
+            DrawRect(new Rect2(GodotVec2.Zero, Size), _palette.Border, false, 1.2f);
+            if (_samples.Count < 2 || Size.X < 60 || Size.Y < 60)
+            {
+                return;
+            }
+
+            float padL = 42f, padR = 42f, padT = 18f, padB = 22f;
+            float plotW = MathF.Max(10f, Size.X - padL - padR);
+            float plotH = MathF.Max(10f, Size.Y - padT - padB);
+
+            double maxTime = Math.Max(0.1, _samples[^1].Time - _samples[0].Time);
+            double minTime = _samples[0].Time;
+            double maxAlt = 10.0;
+            double maxAbsVy = 2.0;
+            for (int i = 0; i < _samples.Count; i++)
+            {
+                if (_samples[i].Altitude > maxAlt) maxAlt = _samples[i].Altitude;
+                double av = Math.Abs(_samples[i].VerticalSpeed);
+                if (av > maxAbsVy) maxAbsVy = av;
+            }
+
+            Color grid = _palette.Border with { A = 0.35f };
+            for (int g = 0; g <= 4; g++)
+            {
+                float gy = padT + plotH * (g / 4f);
+                DrawLine(new GodotVec2(padL, gy), new GodotVec2(padL + plotW, gy), grid, 1.0f);
+            }
+
+            var altPts = new GodotVec2[_samples.Count];
+            var vyPts = new GodotVec2[_samples.Count];
+            for (int i = 0; i < _samples.Count; i++)
+            {
+                float tx = padL + (float)((_samples[i].Time - minTime) / maxTime) * plotW;
+                float ay = padT + plotH * (1f - (float)Math.Clamp(_samples[i].Altitude / maxAlt, 0.0, 1.0));
+                float vyNorm = (float)Math.Clamp(Math.Abs(_samples[i].VerticalSpeed) / maxAbsVy, 0.0, 1.0);
+                float vy = padT + plotH * (1f - vyNorm);
+                altPts[i] = new GodotVec2(tx, ay);
+                vyPts[i] = new GodotVec2(tx, vy);
+            }
+
+            Color altCol = _palette.PrimaryPhosphor;
+            Color vyCol = _palette.Warning;
+            DrawPolyline(altPts, altCol, 2.0f, antialiased: true);
+            DrawPolyline(vyPts, vyCol, 1.8f, antialiased: true);
+
+            Font font = ThemeDB.FallbackFont;
+            DrawString(font, new GodotVec2(4, padT + 8), $"{maxAlt:0}m", HorizontalAlignment.Left, -1, 9, altCol);
+            DrawString(font, new GodotVec2(4, padT + plotH), "0m", HorizontalAlignment.Left, -1, 9, altCol);
+            DrawString(font, new GodotVec2(padL + plotW + 4, padT + 8), $"{maxAbsVy:0.0}m/s", HorizontalAlignment.Left, -1, 9, vyCol);
+            DrawString(font, new GodotVec2(padL + plotW + 4, padT + plotH), "0", HorizontalAlignment.Left, -1, 9, vyCol);
+            DrawString(font, new GodotVec2(padL, Size.Y - 5), "ALT (m)", HorizontalAlignment.Left, -1, 9, altCol);
+            DrawString(font, new GodotVec2(padL + 64, Size.Y - 5), "|VY| (m/s)", HorizontalAlignment.Left, -1, 9, vyCol);
+            DrawString(font, new GodotVec2(padL + plotW - 42, Size.Y - 5), $"T+{maxTime:0.0}s", HorizontalAlignment.Left, -1, 9, _palette.TextMuted);
+        }
     }
 }

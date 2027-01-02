@@ -49,3 +49,7 @@ Consulta [build/README.md](build/README.md) para los comandos de exportación e 
 - [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) — Arquitectura Godot 4.5 .NET + C# puro
 - [docs/CHECKLIST.md](docs/CHECKLIST.md) — Checklist de estandarización y verificación
 - [CREDITS.md](CREDITS.md) — Créditos y licencias
+
+## Licencia
+
+Este proyecto se distribuye bajo la licencia **GNU General Public License v3.0 (GPL-3.0)**. Consulta el archivo [`LICENSE`](LICENSE) y la licencia en la raíz del repositorio.

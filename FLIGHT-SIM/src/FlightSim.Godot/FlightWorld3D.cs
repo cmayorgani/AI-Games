@@ -25,6 +25,7 @@ public sealed partial class FlightWorld3D : Node3D
     private Node3D _cloudsRoot = null!;
     private Node3D _cityRoot = null!;
     private Node3D _targetsRoot = null!;
+    private Node3D _trafficRoot = null!;
     private MeshInstance3D _ocean = null!;
 
     private BuiltAircraftVisual? _aircraftVisual;
@@ -33,6 +34,7 @@ public sealed partial class FlightWorld3D : Node3D
     private readonly List<StandardMaterial3D[]> _papiMatsPerAirport = new();
     private readonly List<StandardMaterial3D> _nightLightMats = new();
     private readonly List<Node3D> _targetNodes = new();
+    private readonly List<Node3D> _trafficNodes = new();
 
     private GodotVec3 _chaseCamPos = new(0, 40, 60);
     private float _orbitYawOffset;
@@ -81,11 +83,13 @@ public sealed partial class FlightWorld3D : Node3D
         _cloudsRoot = new Node3D { Name = "CloudsRoot" };
         _cityRoot = new Node3D { Name = "CityRoot" };
         _targetsRoot = new Node3D { Name = "TargetsRoot" };
+        _trafficRoot = new Node3D { Name = "TrafficRoot" };
         AddChild(_terrainRoot);
         AddChild(_airportsRoot);
         AddChild(_cloudsRoot);
         AddChild(_cityRoot);
         AddChild(_targetsRoot);
+        AddChild(_trafficRoot);
 
         // Large lightweight ocean plane at y = 0
         var oceanMat = new StandardMaterial3D
@@ -161,6 +165,7 @@ public sealed partial class FlightWorld3D : Node3D
         UpdateAircraftTransform(sim, delta);
         UpdatePapiLights(sim);
         UpdateTacticalTargets(sim);
+        UpdateAmbientTrafficNodes(sim);
         UpdateCamera(sim, delta);
     }
 
@@ -527,6 +532,28 @@ public sealed partial class FlightWorld3D : Node3D
         var root = _aircraftVisual.Root;
         root.Visible = CamMode != CameraMode.Cockpit;
 
+        var replaySample = sim.IsReplaying ? sim.CurrentReplaySample : null;
+        if (replaySample != null)
+        {
+            var rp = replaySample.Pos;
+            var rFrame = AttitudeFrame.FromEuler(replaySample.HeadingDeg, replaySample.PitchDeg, replaySample.RollDeg);
+            root.Position = new GodotVec3((float)rp.X, (float)rp.Y, (float)rp.Z);
+            var rBasis = new Basis(
+                new GodotVec3((float)rFrame.Right.X, (float)rFrame.Right.Y, (float)rFrame.Right.Z),
+                new GodotVec3((float)rFrame.Up.X, (float)rFrame.Up.Y, (float)rFrame.Up.Z),
+                new GodotVec3((float)(-rFrame.Forward.X), (float)(-rFrame.Forward.Y), (float)(-rFrame.Forward.Z)));
+            root.Basis = rBasis.Orthonormalized();
+            if (sim.Spec.HasRetractableGear)
+            {
+                foreach (var g in _aircraftVisual.GearParts)
+                {
+                    g.Visible = replaySample.GearDown;
+                    g.Scale = new GodotVec3(1f, replaySample.GearDown ? 1f : 0.1f, 1f);
+                }
+            }
+            return;
+        }
+
         var p = sim.Position;
         root.Position = new GodotVec3((float)p.X, (float)p.Y, (float)p.Z);
 
@@ -621,12 +648,73 @@ public sealed partial class FlightWorld3D : Node3D
         }
     }
 
+    private void UpdateAmbientTrafficNodes(FlightSession sim)
+    {
+        while (_trafficNodes.Count < sim.AmbientTraffic.Count)
+        {
+            var node = BuildTrafficMarker();
+            _trafficRoot.AddChild(node);
+            _trafficNodes.Add(node);
+        }
+
+        for (int i = 0; i < _trafficNodes.Count; i++)
+        {
+            bool active = i < sim.AmbientTraffic.Count;
+            _trafficNodes[i].Visible = active;
+            if (!active) continue;
+            var t = sim.AmbientTraffic[i];
+            _trafficNodes[i].Position = new GodotVec3((float)t.Position.X, (float)t.Position.Y, (float)t.Position.Z);
+            _trafficNodes[i].RotationDegrees = new GodotVec3(0, -(float)t.HeadingDeg, 0);
+        }
+    }
+
+    private static Node3D BuildTrafficMarker()
+    {
+        var root = new Node3D();
+        var bodyMat = new StandardMaterial3D { AlbedoColor = new Color("#E2E8F0"), Roughness = 0.5f };
+        var redNav = new StandardMaterial3D
+        {
+            AlbedoColor = new Color("#EF4444"),
+            EmissionEnabled = true,
+            Emission = new Color("#EF4444"),
+            EmissionEnergyMultiplier = 4.2f
+        };
+        var greenNav = new StandardMaterial3D
+        {
+            AlbedoColor = new Color("#22C55E"),
+            EmissionEnabled = true,
+            Emission = new Color("#22C55E"),
+            EmissionEnergyMultiplier = 4.2f
+        };
+        var whiteStrobe = new StandardMaterial3D
+        {
+            AlbedoColor = new Color("#FFFFFF"),
+            EmissionEnabled = true,
+            Emission = new Color("#E0F2FE"),
+            EmissionEnergyMultiplier = 5.0f
+        };
+
+        // Compact recognizable aircraft silhouette + glowing nav lights visible at range
+        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new GodotVec3(2.8f, 2.2f, 16f) }, MaterialOverride = bodyMat });
+        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new GodotVec3(18f, 0.7f, 3.6f) }, MaterialOverride = bodyMat });
+        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new GodotVec3(6f, 0.6f, 2.2f) }, MaterialOverride = bodyMat, Position = new GodotVec3(0, 0.8f, 6.5f) });
+        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new GodotVec3(0.8f, 4.2f, 2.8f) }, MaterialOverride = bodyMat, Position = new GodotVec3(0, 2.2f, 6.5f) });
+        root.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 1.6f }, MaterialOverride = redNav, Position = new GodotVec3(-9.5f, 0.4f, 0) });
+        root.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 1.6f }, MaterialOverride = greenNav, Position = new GodotVec3(9.5f, 0.4f, 0) });
+        root.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 1.5f }, MaterialOverride = whiteStrobe, Position = new GodotVec3(0, 4.2f, 6.8f) });
+        return root;
+    }
+
     private void UpdateCamera(FlightSession sim, double delta)
     {
-        var p = sim.Position;
+        var replaySample = sim.IsReplaying ? sim.CurrentReplaySample : null;
+        var p = replaySample?.Pos ?? sim.Position;
         var pos = new GodotVec3((float)p.X, (float)p.Y, (float)p.Z);
-        var fwd = new GodotVec3((float)sim.Attitude.Forward.X, (float)sim.Attitude.Forward.Y, (float)sim.Attitude.Forward.Z);
-        var up = new GodotVec3((float)sim.Attitude.Up.X, (float)sim.Attitude.Up.Y, (float)sim.Attitude.Up.Z);
+        var att = replaySample != null
+            ? AttitudeFrame.FromEuler(replaySample.HeadingDeg, replaySample.PitchDeg, replaySample.RollDeg)
+            : sim.Attitude;
+        var fwd = new GodotVec3((float)att.Forward.X, (float)att.Forward.Y, (float)att.Forward.Z);
+        var up = new GodotVec3((float)att.Up.X, (float)att.Up.Y, (float)att.Up.Z);
 
         if (CamMode == CameraMode.Cockpit)
         {

@@ -107,9 +107,9 @@ public partial class ScreenStackOverlays : Control
         modeOpt.AddItem("Misiones Tácticas (8 misiones)", 1);
         modeOpt.AddItem("Patrulla Libre (escaramuza)", 2);
         var missionOpt = new OptionButton();
-        var subOpt = new OptionButton();
+        var subOpt = new OptionButton { ClipText = true };
         foreach (var c in SubCatalog.Classes) subOpt.AddItem(c.Name, (int)c.Id);
-        var theaterOpt = new OptionButton();
+        var theaterOpt = new OptionButton { ClipText = true };
         foreach (var t in SubCatalog.Theaters) theaterOpt.AddItem(t.Name, (int)t.Id);
 
         void PopulateMissions()

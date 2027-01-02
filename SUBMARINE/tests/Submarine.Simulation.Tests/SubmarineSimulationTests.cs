@@ -16,7 +16,7 @@ public sealed class SubmarineSimulationTests
     [Fact]
     public void Catalog_ContainsFourClassesFiveTheatersThreeAcademyAndEightMissions()
     {
-        Assert.Equal(4, SubCatalog.Classes.Count);
+        Assert.Equal(6, SubCatalog.Classes.Count);
         Assert.Equal(5, SubCatalog.Theaters.Count);
         Assert.Equal(3, SubCatalog.AcademyExercises.Count);
         Assert.Equal(8, SubCatalog.TacticalMissions.Count);

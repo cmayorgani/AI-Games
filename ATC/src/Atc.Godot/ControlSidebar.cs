@@ -20,6 +20,8 @@ public partial class ControlSidebar : PanelContainer
     private ScrollContainer _cardsScroll = null!;
     private GridContainer _stripList = null!;
     private Label _amanLabel = null!;
+    private Label _periodPill = null!;
+    private Button _maydayBtn = null!;
     private Button _maximizeBtn = null!;
     private bool _isMaximized;
 
@@ -54,6 +56,7 @@ public partial class ControlSidebar : PanelContainer
     public event Action<string>? TextCommandSubmitted;
     public event Action<bool>? MaximizeToggled;
     public event Action<Flight?, Rect2>? CardHovered;
+    public event Action<Flight>? MaydayRequested;
 
     public override void _Ready()
     {
@@ -74,9 +77,17 @@ public partial class ControlSidebar : PanelContainer
         _flightHeader.AddThemeFontSizeOverride("font_size", 15);
         headerRow.AddChild(_flightHeader);
 
-        _maximizeBtn = new Button { Text = "⤢ 50%", TooltipText = "Maximizar panel al 50% de la pantalla / Minimizar al tamaño por defecto" };
+        _maximizeBtn = new Button { Text = "⤢ 50%", FocusMode = FocusModeEnum.None, TooltipText = "Maximizar panel al 50% de la pantalla / Minimizar al tamaño por defecto" };
         _maximizeBtn.Pressed += () => SetMaximized(!_isMaximized, notify: true);
         headerRow.AddChild(_maximizeBtn);
+
+        _periodPill = new Label
+        {
+            Text = " TRÁFICO: NORMAL ",
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        _periodPill.AddThemeFontSizeOverride("font_size", 10);
+        vbox.AddChild(_periodPill);
 
         _flightDetails = new Label
         {
@@ -110,9 +121,19 @@ public partial class ControlSidebar : PanelContainer
         _commandInput.GuiInput += OnCommandInputGuiInput;
         cmdRow.AddChild(_commandInput);
 
-        _sendCommandBtn = new Button { Text = "Enviar", TooltipText = "Enviar comando ATC (Enter)" };
+        _sendCommandBtn = new Button { Text = "Enviar", FocusMode = FocusModeEnum.None, TooltipText = "Enviar comando ATC (Enter)" };
         _sendCommandBtn.Pressed += SubmitCommandText;
         cmdRow.AddChild(_sendCommandBtn);
+
+        _maydayBtn = new Button { Text = "MAYDAY", FocusMode = FocusModeEnum.None, TooltipText = "Declarar emergencia MAYDAY al vuelo seleccionado" };
+        _maydayBtn.Pressed += () =>
+        {
+            if (_selected != null && _selected.IsActive)
+            {
+                MaydayRequested?.Invoke(_selected);
+            }
+        };
+        cmdRow.AddChild(_maydayBtn);
         vbox.AddChild(cmdRow);
 
         _commandFeedback = new Label
@@ -284,6 +305,7 @@ public partial class ControlSidebar : PanelContainer
         }
 
         UpdateDetailsLabel();
+        UpdatePeriodPill();
         _stripRefreshTimer += delta;
         if (_stripRefreshTimer >= 0.45)
         {
@@ -291,6 +313,36 @@ public partial class ControlSidebar : PanelContainer
             UpdateAmanStrip();
             RebuildStrips();
         }
+    }
+
+    private void UpdatePeriodPill()
+    {
+        if (_session == null || _periodPill == null)
+        {
+            return;
+        }
+        var period = _session.CurrentTrafficPeriod;
+        string label = period switch
+        {
+            TrafficPeriod.Pico => $" ● PICO (×{_session.TrafficSpawnMultiplier:0.00}) ",
+            TrafficPeriod.Valle => $" ● VALLE (×{_session.TrafficSpawnMultiplier:0.00}) ",
+            _ => $" ● NORMAL (×{_session.TrafficSpawnMultiplier:0.00}) "
+        };
+        Color bg = period switch
+        {
+            TrafficPeriod.Pico => new Color("#991B1B"),
+            TrafficPeriod.Valle => new Color("#065F46"),
+            _ => _palette.SurfaceElevated
+        };
+        Color border = period switch
+        {
+            TrafficPeriod.Pico => _palette.Critical,
+            TrafficPeriod.Valle => _palette.PrimaryPhosphor,
+            _ => _palette.Border
+        };
+        _periodPill.Text = $"{label}  ·  RWY REC: {_session.GetPreferredRunwayHint()}";
+        _periodPill.AddThemeStyleboxOverride("normal", RadarTheme.MakeBox(bg, border, 1, 4, 3));
+        _periodPill.AddThemeColorOverride("font_color", period == TrafficPeriod.Normal ? _palette.TextPrimary : Colors.White);
     }
 
     private void UpdateAmanStrip()
@@ -464,20 +516,23 @@ public partial class ControlSidebar : PanelContainer
             return;
         }
 
-        string badge = _selected.Transponder.BadgeText is { } b ? $"  [{b}]" : "";
+        string badge = _selected.IsMayday ? "  [MAYDAY]" : _selected.Transponder.BadgeText is { } b ? $"  [{b}]" : "";
         string sectorTag = (_selected.NeedsContact ? "  [CON]" : "") + (_selected.NeedsHandoff ? "  [HO]" : "");
         _flightHeader.Text = $"{_selected.Callsign} · {_selected.Performance.DisplayModel} ({_selected.Performance.TypeCode}){badge}{sectorTag}";
         string altLine = _selected.Transponder.PsrOnly
             ? "ALT: DESCONOCIDA (SIN MODO C)"
             : $"ALT: {_selected.AltitudeFeet:0} ft → {_selected.TargetAltitudeFeet:0} ft ({_selected.VerticalSpeedFpm:+0;-0;0} fpm)";
         string fuelTxt = _selected.Role == FlightRole.Arrival ? $"  ·  Fuel {_selected.FuelMinutesRemaining:0} min" : "";
+        string emgTxt = _selected.EmergencyKind != EmergencyKind.None
+            ? $"\nMAYDAY: {_selected.EmergencyKind} ({_selected.EmergencyTimerSec:0}s)"
+            : "";
         string pend = _selected.PendingCommand != null ? $"\nPENDIENTE: {_selected.PendingCommand.GetType().Name} ({_selected.PendingCommandDelayRemaining:0.0}s)" : "";
 
         _flightDetails.Text =
             $"{_selected.State}  ·  {_selected.NavMode}  ·  SQWK {_selected.Transponder.Code}\n" +
             $"HDG: {_selected.HeadingDegrees:000}° → {_selected.TargetHeadingDegrees:000}°  ·  IAS {_selected.SpeedKnots:0} kt (TAS {_selected.CurrentTrueAirspeedKnots:0})\n" +
             $"{altLine}\n" +
-            $"RWY: {_selected.AssignedRunwayId ?? "---"}  ·  PROC: {_selected.AssignedProcedureId ?? "---"}{fuelTxt}{pend}";
+            $"RWY: {_selected.AssignedRunwayId ?? "---"}  ·  PROC: {_selected.AssignedProcedureId ?? "---"}{fuelTxt}{emgTxt}{pend}";
     }
 
     private void RebuildStrips()
@@ -589,17 +644,23 @@ public partial class ControlSidebar : PanelContainer
                         FlightRole.UasIntruder => "UAS",
                         _ => "PSR"
                     };
-        string badge = flight.Transponder.BadgeText ?? roleTag;
+        string badge = flight.IsMayday ? "MAYDAY" : flight.Transponder.BadgeText ?? roleTag;
         string alt = flight.Transponder.PsrOnly ? "???" : $"FL{flight.AltitudeFeet / 100:000}";
         string num = index < 9 ? $"{index + 1}. " : "";
         string rwy = string.IsNullOrEmpty(flight.AssignedRunwayId) ? "" : $" · RWY {flight.AssignedRunwayId}";
         string handoffTags = (flight.NeedsContact ? "  [CON]" : "") + (flight.NeedsHandoff ? "  [HO]" : "");
 
-        // Tarjetas apiladas: BLANCAS para salientes, AZULES para entrantes
+        // Tarjetas apiladas: BLANCAS para salientes, AZULES para entrantes, ROJO prioritario para MAYDAY
         Color cardBg;
         Color textColor;
         Color borderColor;
-        if (isDeparture)
+        if (flight.IsMayday)
+        {
+            cardBg = selected ? new Color("#DC2626") : new Color("#991B1B");
+            textColor = new Color("#FFFFFF");
+            borderColor = selected ? new Color("#FECACA") : _palette.Critical;
+        }
+        else if (isDeparture)
         {
             cardBg = selected ? new Color("#E0F2FE") : new Color("#F8FAFC");
             textColor = new Color("#0F172A");

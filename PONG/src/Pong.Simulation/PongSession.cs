@@ -67,8 +67,10 @@ public sealed class PongSession
     private readonly List<BumperState> _bumpers = new();
     private readonly List<PongEvent> _pendingEvents = new();
     private readonly Random _rng;
-    private readonly PongConfig _config;
-    private readonly int _targetScore;
+    private PongConfig _config;
+    private int _targetScore;
+    private int _tournamentStage = -1;
+    private TournamentOpponent? _activeOpponent;
 
     private int _nextBallId = 1;
     private int _leftScore;
@@ -98,6 +100,8 @@ public sealed class PongSession
     private double _aiErrorOffset;
 
     public PongConfig Config => _config;
+    public int TournamentStage => _tournamentStage;
+    public TournamentOpponent? ActiveOpponent => _activeOpponent;
     public double LeftPaddleX => PaddleMarginX + (PaddleWidth * 0.5);
     public double RightPaddleX => CourtWidth - PaddleMarginX - (PaddleWidth * 0.5);
     public bool IsFinished => _isFinished;
@@ -116,7 +120,59 @@ public sealed class PongSession
         _targetScore = _config.NormalizedTargetScore();
         _rng = new Random(_config.Seed);
 
-        if (_config.Modifier == PongModifier.BumpersCentrales)
+        RebuildBumpersForModifier(_config.Modifier);
+
+        // Initial serve direction determined by seed.
+        _nextServeDirection = _rng.Next(2) == 0 ? -1 : 1;
+        PrepareServe(_nextServeDirection);
+    }
+
+    public static IReadOnlyList<TournamentOpponent> TournamentOpponents { get; } = Array.AsReadOnly(new[]
+    {
+        new TournamentOpponent(0, "Cadete", "Aspirante de neón", AiDifficulty.Facil, PongModifier.ClasicoPuro, 5),
+        new TournamentOpponent(1, "Rápido", "Velocista del borde", AiDifficulty.Normal, PongModifier.BumpersCentrales, 7),
+        new TournamentOpponent(2, "Efecto", "Maestro del giro", AiDifficulty.Dificil, PongModifier.PalasEncogibles, 7),
+        new TournamentOpponent(3, "Maestro", "Campeón de la cancha", AiDifficulty.Maestro, PongModifier.MultibolaRally, 11)
+    });
+
+    public TournamentOpponent SetTournamentStage(int index)
+    {
+        int clamped = Math.Clamp(index, 0, TournamentOpponents.Count - 1);
+        var opponent = TournamentOpponents[clamped];
+        _tournamentStage = clamped;
+        _activeOpponent = opponent;
+        _config = _config with
+        {
+            Mode = PongMode.OnePlayerVsAi,
+            Difficulty = opponent.Difficulty,
+            Modifier = opponent.Modifier,
+            TargetScore = opponent.TargetScore
+        };
+        _targetScore = _config.NormalizedTargetScore();
+        _leftScore = 0;
+        _rightScore = 0;
+        _currentRally = 0;
+        _bestRally = 0;
+        _totalPaddleHits = 0;
+        _multiballActivations = 0;
+        _multiballSpawnedThisRally = false;
+        _leftPaddleHeight = BasePaddleHeight;
+        _rightPaddleHeight = BasePaddleHeight;
+        _leftPaddleY = CourtHeight * 0.5;
+        _rightPaddleY = CourtHeight * 0.5;
+        _isFinished = false;
+        _winner = PongWinner.None;
+        _aiReactionTimer = 0.0;
+        _aiTargetY = CourtHeight * 0.5;
+        RebuildBumpersForModifier(_config.Modifier);
+        PrepareServe(_nextServeDirection);
+        return opponent;
+    }
+
+    private void RebuildBumpersForModifier(PongModifier modifier)
+    {
+        _bumpers.Clear();
+        if (modifier == PongModifier.BumpersCentrales)
         {
             _bumpers.Add(new BumperState
             {
@@ -129,10 +185,6 @@ public sealed class PongSession
                 Radius = 36.0
             });
         }
-
-        // Initial serve direction determined by seed.
-        _nextServeDirection = _rng.Next(2) == 0 ? -1 : 1;
-        PrepareServe(_nextServeDirection);
     }
 
     public static AiDifficulty[] AllDifficulties { get; } =

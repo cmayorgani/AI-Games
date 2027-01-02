@@ -269,6 +269,11 @@ public sealed class RunHorseSession
         }
     }
 
+    public void SetTrackCondition(TrackCondition condition)
+    {
+        Track = Track with { Condition = condition };
+    }
+
     public void StartNextRace()
     {
         if (_activeHorseIds.Count == 0)
@@ -676,6 +681,8 @@ public sealed class RunHorseSession
             {
                 speedMult *= BonkSpeedMultiplier;
             }
+
+            speedMult *= Track.ConditionVarianceMultiplier(r.Lane, r.Progress);
 
             double speed = Math.Clamp(baseSpeed * speedMult, baseSpeed * 0.58, baseSpeed * 1.38);
             r.CurrentSpeedMps = speed;

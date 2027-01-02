@@ -38,3 +38,7 @@ Juego clásico de lógica y almacén estandarizado al stack de **ATC** (`Godot 4
 - **Autor:** Carlos Mayorga Hernández ([@cmayorgani](https://github.com/cmayorgani))
 - **Repositorio:** [github.com/cmayorgani/AI-Games](https://github.com/cmayorgani/AI-Games)
 - **Licencia:** MIT
+
+## Licencia
+
+Este proyecto se distribuye bajo la licencia **GNU General Public License v3.0 (GPL-3.0)**. Consulta el archivo [`LICENSE`](LICENSE) y la licencia en la raíz del repositorio.

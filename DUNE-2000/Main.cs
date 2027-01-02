@@ -254,8 +254,16 @@ public sealed partial class Main : Control
         }
         else
         {
-            _session = new DuneSession(cfg.PlayerHouse, cfg.EnemyHouse, cfg.MapId, cfg.Difficulty, GameMode.Skirmish);
-            _titleLabel.Text = $"DUNE 2000 · {HouseCatalog.HousesById[cfg.PlayerHouse].ShortName}";
+            _session = new DuneSession(
+                cfg.PlayerHouse,
+                cfg.EnemyHouse,
+                cfg.MapId,
+                cfg.Difficulty,
+                GameMode.Skirmish,
+                threeHouseSkirmish: cfg.ThreeHouseSkirmish);
+            _titleLabel.Text = cfg.ThreeHouseSkirmish
+                ? $"DUNE 2000 · 3 CASAS ({HouseCatalog.HousesById[cfg.PlayerHouse].ShortName})"
+                : $"DUNE 2000 · {HouseCatalog.HousesById[cfg.PlayerHouse].ShortName}";
             SetStatus($"{_session.CurrentMap.Name} ({_session.Width}×{_session.Height}) — ¡Conquista la especia!");
         }
 
@@ -390,6 +398,43 @@ public sealed partial class Main : Control
         }
 
         if (_overlays.IsAnyOpen || _session == null) return;
+
+        int groupSlot = ke.Keycode switch
+        {
+            Key.Key1 or Key.Kp1 => 1,
+            Key.Key2 or Key.Kp2 => 2,
+            Key.Key3 or Key.Kp3 => 3,
+            Key.Key4 or Key.Kp4 => 4,
+            Key.Key5 or Key.Kp5 => 5,
+            Key.Key6 or Key.Kp6 => 6,
+            Key.Key7 or Key.Kp7 => 7,
+            Key.Key8 or Key.Kp8 => 8,
+            Key.Key9 or Key.Kp9 => 9,
+            _ => 0
+        };
+        if (groupSlot > 0)
+        {
+            if (ke.CtrlPressed)
+            {
+                var selected = _session.GetSelectedPlayerUnits();
+                _session.AssignControlGroup(groupSlot, selected.Select(u => u.Id));
+                SetStatus(selected.Count > 0
+                    ? $"Grupo {groupSlot} asignado ({selected.Count} unidad(es))."
+                    : $"Grupo {groupSlot} limpiado.");
+            }
+            else
+            {
+                var group = _session.SelectControlGroup(groupSlot);
+                if (group.Count > 0)
+                {
+                    _canvas.SelectedBuildingId = 0;
+                    _sidebar.RefreshImmediate();
+                    SetStatus($"Grupo {groupSlot} seleccionado ({group.Count} unidad(es)).");
+                }
+            }
+            GetViewport().SetInputAsHandled();
+            return;
+        }
 
         switch (ke.Keycode)
         {

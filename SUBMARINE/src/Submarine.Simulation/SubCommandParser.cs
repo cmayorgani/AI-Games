@@ -195,11 +195,22 @@ public static class SubCommandParser
                     }
 
                 case "BOMBAS":
-                case "REPARAR":
                 case "ACHIQUE":
                     session.ToggleBilgePumps();
                     done.Add(session.Player.BilgePumpsActive ? "BOMBAS ON" : "BOMBAS OFF");
                     break;
+
+                case "REPARAR":
+                case "DC":
+                    {
+                        var rRes = session.StartDamageControl();
+                        if (!rRes.Accepted)
+                        {
+                            return rRes;
+                        }
+                        done.Add("CONTROL DE DAÑOS");
+                        break;
+                    }
 
                 case "SEÑUELO":
                 case "SENUELO":
@@ -297,7 +308,7 @@ public static class SubCommandParser
         "P" or "PROF" or "DEPTH" or "SUP" or "SURFACE" or "PERI" or "PERISCOPIO" or "BAJARPERI" or "VER" or
         "CRASH" or "EMERGENCIA" or "TERMO" or "TERMOCLINA" or
         "V" or "SPD" or "VEL" or "SILENCIO" or "RIG" or "PING" or "SONAR" or
-        "SNORKEL" or "BOMBAS" or "REPARAR" or "ACHIQUE" or
+        "SNORKEL" or "BOMBAS" or "REPARAR" or "DC" or "ACHIQUE" or
         "SEÑUELO" or "SENUELO" or "DECOY" or "CM" or "FUEGO" or "FIRE" or "GUIAR" or "WIRE";
 
     private static bool TryParseDouble(string text, out double value) =>

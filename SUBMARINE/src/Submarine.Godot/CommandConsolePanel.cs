@@ -66,11 +66,11 @@ public partial class CommandConsolePanel : PanelContainer
         {
             ("PERI", "PERI"), ("TERMO", "TERMO"), ("CRASH", "CRASH"),
             ("SILENCIO", "SILENCIO"), ("PING", "PING"), ("SNORKEL", "SNORKEL"),
-            ("SEÑUELO", "SEÑUELO"), ("BOMBAS", "BOMBAS")
+            ("SEÑUELO", "SEÑUELO"), ("BOMBAS", "BOMBAS"), ("REPARAR", "REPARAR")
         })
         {
             string c = cmd;
-            var btn = new Button { Text = label };
+            var btn = new Button { Text = label, FocusMode = FocusModeEnum.None };
             btn.Pressed += () => CommandSubmitted?.Invoke(c);
             quickRow.AddChild(btn);
         }
@@ -172,11 +172,13 @@ public partial class CommandConsolePanel : PanelContainer
         var p = snap.Player;
         string cav = p.IsCavitating ? " [CAVITANDO!]" : "";
         string bat = snap.SubSpec.IsNuclear ? "REACTOR ∞" : $"BAT {p.BatteryPercent:0}% · O₂ {p.OxygenPercent:0}%";
+        string dcTag = p.DamageControlActive ? " [DC]" : "";
         _statusLabel.Text =
             $"{snap.SubSpec.Name}\n" +
             $"HDG {p.HeadingDeg:000}°→{p.TargetHeadingDeg:000}°  ·  PROF {p.DepthMeters:0}m→{p.TargetDepthMeters:0}m\n" +
             $"VEL {p.SpeedKnots:0.0} kt{cav}  ·  RUIDO {p.OwnNoiseDb:0} dB\n" +
-            $"CASCO {p.HullIntegrity:0}%  ·  INUND {p.FloodingPercent:0}%  ·  {bat}";
+            $"CASCO {p.HullIntegrity:0}%  ·  INUND {p.FloodingPercent:0}%  ·  {bat}\n" +
+            $"COMP: P:{p.BowIntegrity:0}% C:{p.ControlIntegrity:0}% M:{p.EngineIntegrity:0}%{dcTag}";
 
         var tubeTexts = p.Tubes.Select(t =>
             t.Loaded ? $"T{t.TubeIndex}:LISTO" : $"T{t.TubeIndex}:{t.ReloadRemainingSeconds:0}s");

@@ -333,6 +333,21 @@ public sealed partial class BattlefieldCanvas : Control
                     return;
                 }
                 var world = ScreenToWorld(mb.Position);
+                if (Session.GetSelectedPlayerUnits().Count == 0 && SelectedBuildingId != 0)
+                {
+                    var selBldg = Session.GetBuilding(SelectedBuildingId);
+                    if (selBldg != null && selBldg.Team == TeamId.Player && DuneSession.IsProductionBuilding(selBldg.Type))
+                    {
+                        var rallyRes = Session.SetBuildingRallyPoint(selBldg.Id, new SimVec2(world.X, world.Y));
+                        OnStatusMessage?.Invoke(rallyRes.Message);
+                        if (rallyRes.Success)
+                        {
+                            OnAudioTrigger?.Invoke(GameEventKind.BuildingPlaced);
+                        }
+                        AcceptEvent();
+                        return;
+                    }
+                }
                 Session.IssueSmartRightClick(new SimVec2(world.X, world.Y));
                 OnAudioTrigger?.Invoke(GameEventKind.WeaponFire);
                 AcceptEvent();
@@ -605,6 +620,16 @@ public sealed partial class BattlefieldCanvas : Control
             if (b.Team != TeamId.Player && Session.GetTile(b.TileX, b.TileY).Fog == FogState.Unexplored)
                 continue;
             DrawBuilding(b, pxPerTile);
+        }
+
+        // 2b. Selected production building rally point (dashed line + pennant flag)
+        if (SelectedBuildingId != 0)
+        {
+            var selB = Session.GetBuilding(SelectedBuildingId);
+            if (selB != null && selB.Team == TeamId.Player && selB.RallyPoint.HasValue && DuneSession.IsProductionBuilding(selB.Type))
+            {
+                DrawRallyPoint(selB.Center, selB.RallyPoint.Value, pxPerTile);
+            }
         }
 
         // 3. Sandworms (seismic rings & emerging Shai-Hulud)
@@ -1759,5 +1784,47 @@ public sealed partial class BattlefieldCanvas : Control
         DrawRect(new Rect2(topLeft, new GodotVec2(width, 5.0f)), new Color(0, 0, 0, 0.80f));
         Color col = ratio > 0.55f ? Palette.Success : (ratio > 0.28f ? Palette.Warning : Palette.Danger);
         DrawRect(new Rect2(topLeft + new GodotVec2(1, 1), new GodotVec2(Math.Max(1f, (width - 2f) * ratio), 3.0f)), col);
+    }
+
+    private void DrawRallyPoint(SimVec2 fromWorld, SimVec2 toWorld, float pxPerTile)
+    {
+        var a = WorldToScreen(fromWorld.X, fromWorld.Y);
+        var b = WorldToScreen(toWorld.X, toWorld.Y);
+        var delta = b - a;
+        float dist = delta.Length();
+        if (dist > 4f)
+        {
+            var dir = delta / dist;
+            const float dashLen = 10f;
+            const float gapLen = 7f;
+            float offset = ReducedMotion ? 0f : (float)((_animTime * 28.0) % (dashLen + gapLen));
+            var outlineCol = new Color(0f, 0f, 0f, 0.7f);
+            for (float d = offset; d < dist; d += dashLen + gapLen)
+            {
+                float dEnd = Math.Min(dist, d + dashLen);
+                var p0 = a + dir * d;
+                var p1 = a + dir * dEnd;
+                DrawLine(p0, p1, outlineCol, 4.2f);
+                DrawLine(p0, p1, Palette.Accent, 2.4f);
+            }
+        }
+
+        // Pennant flag marker
+        float scale = Math.Clamp(pxPerTile / 40f, 0.75f, 1.35f);
+        float poleH = 26f * scale;
+        DrawCircle(b, 5.5f * scale, new Color(0f, 0f, 0f, 0.55f));
+        DrawArc(b, 6.5f * scale, 0, Mathf.Tau, 18, Palette.Accent, 2.0f);
+        var poleTop = b + new GodotVec2(0, -poleH);
+        DrawLine(b, poleTop, Colors.Black, 4.0f);
+        DrawLine(b, poleTop, Colors.White, 2.2f);
+        var wave = ReducedMotion ? 0f : MathF.Sin((float)_animTime * 6.0f) * 2.0f * scale;
+        var pennant = new[]
+        {
+            poleTop,
+            poleTop + new GodotVec2(17f * scale, 5.5f * scale + wave),
+            poleTop + new GodotVec2(0, 12f * scale)
+        };
+        DrawColoredPolygon(pennant, Palette.Accent);
+        DrawPolyline(new[] { pennant[0], pennant[1], pennant[2], pennant[0] }, Colors.Black, 1.3f);
     }
 }

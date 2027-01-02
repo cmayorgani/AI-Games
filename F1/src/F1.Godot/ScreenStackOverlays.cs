@@ -77,7 +77,8 @@ public partial class ScreenStackOverlays : Control
         Action<CircuitDefinition, RaceMode, RaceLengthPreset, WeatherState, TireCompound, string, bool, bool, bool> onStart,
         Action onShowChampionship,
         Action onShowInstructions,
-        Action onShowCredits)
+        Action onShowCredits,
+        Action<CircuitDefinition, RaceMode, RaceLengthPreset, WeatherState, TireCompound, string, bool, bool, IReadOnlyList<QualifyingResult>>? onStartWithGrid = null)
     {
         ClearAll();
         var (backdrop, card) = CreateModal(
@@ -220,6 +221,33 @@ public partial class ScreenStackOverlays : Control
             onStart(circuit, mode, len, weather, tire, driverCode, lineCheck.ButtonPressed, local2PCheck.ButtonPressed, qualyCheck.ButtonPressed);
         };
         card.AddChild(startBtn);
+
+        var q123Btn = new Button { Text = "Simular Q1 / Q2 / Q3 → Ver parrilla" };
+        q123Btn.Pressed += () =>
+        {
+            if (filtered.Count == 0) return;
+            var circuit = filtered[Math.Clamp(circuitSelect.Selected, 0, filtered.Count - 1)];
+            var mode = (RaceMode)Math.Clamp(modeSelect.Selected, 0, 3);
+            var len = (RaceLengthPreset)Math.Clamp(lengthSelect.Selected, 0, 5);
+            var weather = weatherOptions[Math.Clamp(weatherSelect.Selected, 0, weatherOptions.Length - 1)];
+            var tire = (TireCompound)Math.Clamp(tireSelect.Selected, 0, 4);
+            string driverCode = TeamCatalog.Drivers[Math.Clamp(driverSelect.Selected, 0, TeamCatalog.Drivers.Count - 1)].Code;
+            var weekend = QualifyingSimulator.Run(circuit, TeamCatalog.Drivers, weather, seed: 2026, playerDriverCode: driverCode);
+            ShowWeekendQualifyingResults(
+                weekend,
+                onStartRace: () =>
+                {
+                    if (onStartWithGrid != null)
+                    {
+                        onStartWithGrid(circuit, mode, len, weather, tire, driverCode, lineCheck.ButtonPressed, local2PCheck.ButtonPressed, weekend.StartingGrid);
+                    }
+                    else
+                    {
+                        onStart(circuit, mode, len, weather, tire, driverCode, lineCheck.ButtonPressed, local2PCheck.ButtonPressed, false);
+                    }
+                });
+        };
+        card.AddChild(q123Btn);
 
         var champBtn = new Button { Text = "Clasificación del Campeonato (24 GP)" };
         champBtn.Pressed += onShowChampionship;
@@ -475,6 +503,61 @@ public partial class ScreenStackOverlays : Control
         closeBtn.Pressed += Pop;
         card.AddChild(closeBtn);
         Push(backdrop, closeBtn);
+    }
+
+    public void ShowWeekendQualifyingResults(QualifyingWeekendResult weekend, Action onStartRace)
+    {
+        var playerEntry = weekend.StartingGrid.FirstOrDefault(r => r.IsPlayer);
+        string sub = playerEntry != null
+            ? $"{weekend.CircuitName} · Pole: {weekend.PoleDriverCode} ({F1Session.FormatLapTime(weekend.PoleLapTimeSec)}) · Tu salida: P{playerEntry.GridPosition}"
+            : $"{weekend.CircuitName} · Pole: {weekend.PoleDriverCode} ({F1Session.FormatLapTime(weekend.PoleLapTimeSec)})";
+        var (backdrop, card) = CreateModal("CLASIFICACIÓN Q1 / Q2 / Q3", sub);
+
+        var q3Title = new Label { Text = "Q3 — TOP 10 (PARRILLA P1–P10)" };
+        q3Title.AddThemeFontSizeOverride("font_size", 12);
+        q3Title.AddThemeColorOverride("font_color", _palette.PurpleFastest);
+        card.AddChild(q3Title);
+        var q3Lines = weekend.Q3Results.Select(e =>
+            $"P{e.Position:00}  {e.Code}  {e.DriverName,-18}  {F1Session.FormatLapTime(e.LapTimeSec)}{(e.IsPlayer ? "  ◀ TÚ" : "")}");
+        var q3Label = new Label { Text = string.Join("\n", q3Lines), AutowrapMode = TextServer.AutowrapMode.Off };
+        q3Label.AddThemeFontSizeOverride("font_size", 11);
+        card.AddChild(q3Label);
+
+        card.AddChild(new HSeparator());
+
+        var q2Title = new Label { Text = "Q2 ELIMINADOS (PARRILLA P11–P15)" };
+        q2Title.AddThemeFontSizeOverride("font_size", 12);
+        q2Title.AddThemeColorOverride("font_color", _palette.Warning);
+        card.AddChild(q2Title);
+        var q2Lines = weekend.Q2Eliminated.Select((e, i) =>
+            $"P{11 + i:00}  {e.Code}  {e.DriverName,-18}  {F1Session.FormatLapTime(e.LapTimeSec)}{(e.IsPlayer ? "  ◀ TÚ" : "")}");
+        var q2Label = new Label { Text = string.Join("\n", q2Lines), AutowrapMode = TextServer.AutowrapMode.Off };
+        q2Label.AddThemeFontSizeOverride("font_size", 11);
+        card.AddChild(q2Label);
+
+        card.AddChild(new HSeparator());
+
+        var q1Title = new Label { Text = "Q1 ELIMINADOS (PARRILLA P16–P20)" };
+        q1Title.AddThemeFontSizeOverride("font_size", 12);
+        q1Title.AddThemeColorOverride("font_color", _palette.Critical);
+        card.AddChild(q1Title);
+        var q1Lines = weekend.Q1Eliminated.Select((e, i) =>
+            $"P{16 + i:00}  {e.Code}  {e.DriverName,-18}  {F1Session.FormatLapTime(e.LapTimeSec)}{(e.IsPlayer ? "  ◀ TÚ" : "")}");
+        var q1Label = new Label { Text = string.Join("\n", q1Lines), AutowrapMode = TextServer.AutowrapMode.Off };
+        q1Label.AddThemeFontSizeOverride("font_size", 11);
+        card.AddChild(q1Label);
+
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 8);
+        var goBtn = new Button { Text = "Largar Gran Premio con esta parrilla", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        goBtn.Pressed += () => { ClearAll(); onStartRace(); };
+        var backBtn = new Button { Text = "Volver", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        backBtn.Pressed += Pop;
+        row.AddChild(goBtn);
+        row.AddChild(backBtn);
+        card.AddChild(row);
+
+        Push(backdrop, goBtn);
     }
 
     public void ShowQualifyingGrid(IReadOnlyList<QualifyingResult> results, string circuitName, Action onStartRace, Action onMainMenu)

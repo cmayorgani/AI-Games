@@ -38,6 +38,7 @@ public sealed partial class ScreenStackOverlays : Control
     public Action? OnRestart { get; set; }
     public Action? OnReturnToMenu { get; set; }
     public Action? OnNextCurriculum { get; set; }
+    public Action? OnReplay { get; set; }
     public Action<int>? OnPaletteChanged { get; set; }
     public Action<int>? OnUiScaleChanged { get; set; }
     public Action<bool>? OnMuteChanged { get; set; }
@@ -412,6 +413,7 @@ public sealed partial class ScreenStackOverlays : Control
         v.AddChild(_summaryBody);
         _summaryNextBtn = MakeBtn("Siguiente lección / desafío", () => { HideAll(); OnNextCurriculum?.Invoke(); });
         v.AddChild(_summaryNextBtn);
+        v.AddChild(MakeBtn("Replay 12s (Torre)", () => { HideAll(); OnReplay?.Invoke(); }));
         v.AddChild(MakeBtn("Reintentar", () => { HideAll(); OnRestart?.Invoke(); }));
         v.AddChild(MakeBtn("Volver al Menú", ShowMenu));
     }

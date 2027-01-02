@@ -60,6 +60,8 @@ public sealed class LandingPad
 
 public readonly record struct BallisticPoint(double X, double Y, double TimeSeconds);
 
+public readonly record struct TelemetrySample(double Time, double Altitude, double VerticalSpeed, double Fuel);
+
 public readonly record struct ControlInput(
     bool Main = false,
     bool Left = false,
@@ -90,4 +92,5 @@ public sealed record SessionSummary(
     int Score,
     int AlarmsTriggered,
     int AlarmsCleared,
-    IReadOnlyList<string> KeyEvents);
+    IReadOnlyList<string> KeyEvents,
+    IReadOnlyList<TelemetrySample>? TelemetryLog = null);

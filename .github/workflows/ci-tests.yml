@@ -1,0 +1,68 @@
+name: AI-Games Unit Tests
+
+on:
+  push:
+    branches: [main, develop, cmayorga]
+  pull_request:
+    branches: [main, develop, cmayorga]
+
+jobs:
+  test-dotnet-solutions:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - dir: AI-GAMES-HUB
+            sln: AiGamesHub.sln
+          - dir: AIRLINE-TYCOON
+            sln: AirlineTycoon.sln
+          - dir: ASTEROIDES
+            sln: Asteroides.sln
+          - dir: ATC
+            sln: Atc.sln
+          - dir: BRICKBREAKER
+            sln: BrickBreaker.sln
+          - dir: BUBBLE-SHOT
+            sln: BubbleShot.sln
+          - dir: CARRIER-OPS
+            sln: CarrierOps.sln
+          - dir: CENTIPEDE
+            sln: Centipede.sln
+          - dir: DUNE-2000
+            sln: Dune2000.sln
+          - dir: EAGLE-LANDER
+            sln: EagleLander.sln
+          - dir: F1
+            sln: F1.sln
+          - dir: FLIGHT-SIM
+            sln: FlightSim.sln
+          - dir: PACMAN
+            sln: PacMan.sln
+          - dir: PARATROOPER
+            sln: Paratrooper.sln
+          - dir: PINBALL
+            sln: Pinball.sln
+          - dir: PONG
+            sln: Pong.sln
+          - dir: RAIL-DISPATCH
+            sln: RailDispatch.sln
+          - dir: ROBOTS-WARS
+            sln: RobotsWars.sln
+          - dir: RUN-HORSES
+            sln: RunHorse.sln
+          - dir: SCORCHED-TANKS
+            sln: ScorchedTanks.sln
+          - dir: SOKOBAN
+            sln: Sokoban.sln
+          - dir: SUBMARINE
+            sln: Submarine.sln
+          - dir: TETRIS
+            sln: Tetris.sln
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Run xUnit tests (${{ matrix.dir }})
+        run: dotnet test "${{ matrix.dir }}/${{ matrix.sln }}" -c Release --verbosity minimal

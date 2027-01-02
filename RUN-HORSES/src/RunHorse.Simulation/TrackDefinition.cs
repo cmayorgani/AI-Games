@@ -88,6 +88,29 @@ public sealed record TrackConfig(
 
     public double NominalDurationSeconds => DistanceMeters / EffectiveBaseSpeedMps;
 
+    /// <summary>
+    /// Variación determinista sutil de velocidad según estado de pista y carril.
+    /// En Seco retorna exactamente 1.0 para preservar determinismo base.
+    /// </summary>
+    public double ConditionVarianceMultiplier(int lane, double progress)
+    {
+        double amplitude = Condition switch
+        {
+            TrackCondition.Humedo => 0.025,
+            TrackCondition.Barro => 0.048,
+            _ => 0.0
+        };
+
+        if (amplitude == 0.0)
+        {
+            return 1.0;
+        }
+
+        double wave = Math.Sin(progress * Math.PI * 3.0 + lane * 1.37) * 0.65
+                    + Math.Cos(progress * Math.PI * 5.0 + lane * 0.83) * 0.35;
+        return 1.0 + wave * amplitude;
+    }
+
     public string SurfaceLabel => Surface switch
     {
         TrackSurface.Cesped => "Césped",

@@ -47,7 +47,8 @@ public enum HouseId
 public enum TeamId
 {
     Player,
-    Enemy
+    Enemy,
+    Enemy2
 }
 
 public enum Difficulty
@@ -353,6 +354,7 @@ public sealed class Building
     public double FacingAngle { get; set; }
     public int RallyOffsetX { get; set; }
     public int RallyOffsetY { get; set; }
+    public SimVec2? RallyPoint { get; set; }
     public double ErosionWarningAccum { get; set; }
     public double FlashTimer { get; set; }
 

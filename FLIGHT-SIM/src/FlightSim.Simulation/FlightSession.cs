@@ -7,6 +7,9 @@ namespace FlightSim.Simulation;
 public sealed class FlightSession
 {
     public const double FixedDt = 1.0 / 60.0;
+    public const int MaxReplaySamples = 120;
+    public const double ReplaySampleIntervalSec = 0.1;
+    public const double IfrWaypointAdvanceNm = 1.2;
 
     public FlightLaunchConfig Config { get; }
     public AircraftSpec Spec { get; }
@@ -68,6 +71,20 @@ public sealed class FlightSession
     public AtcState Atc { get; } = new();
     public List<WaypointDef> FlightPlan { get; } = new();
     public int CurrentWaypointIndex { get; private set; }
+    public List<NavWaypoint> FlightPlanWaypoints { get; } = new();
+    public int ActiveWaypointIndex { get; private set; }
+    public List<AiTrafficAircraft> AmbientTraffic { get; } = new();
+    private readonly ReplaySample[] _replayRing = new ReplaySample[MaxReplaySamples];
+    private int _replayWriteIndex;
+    private int _replayCount;
+    private double _replaySampleAccum;
+    private double _replayPlayAccum;
+    public bool IsReplaying { get; private set; }
+    public int ReplaySampleCount => _replayCount;
+    public int ReplayIndex { get; private set; }
+    public IReadOnlyList<ReplaySample> ReplaySamples => GetReplaySamplesOrdered();
+    public ReplaySample? CurrentReplaySample =>
+        _replayCount == 0 ? null : GetReplaySampleAt(Math.Clamp(ReplayIndex, 0, _replayCount - 1));
     public List<TacticalTarget> TacticalTargets { get; } = new();
     public int TargetsIntercepted => TacticalTargets.Count(t => t.Intercepted);
     public bool IsTacticalMission => ActiveChallenge?.IsTactical == true;
@@ -127,6 +144,8 @@ public sealed class FlightSession
 
         BuildFlightPlan();
         SpawnInitialAircraft();
+        SpawnAmbientTraffic();
+        RecordReplaySample();
         UpdateWindVector(0.0);
         UpdateNavigation();
         UpdateAtc(forceAnnounce: true);
@@ -160,6 +179,7 @@ public sealed class FlightSession
     private void BuildFlightPlan()
     {
         FlightPlan.Clear();
+        FlightPlanWaypoints.Clear();
         if (Region.Airports.Count > 1)
         {
             for (int i = 1; i < Region.Airports.Count; i++)
@@ -171,6 +191,31 @@ public sealed class FlightSession
                     i == Region.Airports.Count - 1 ? 1200.0 : 950.0,
                     ap.ElevationM + 350.0));
             }
+
+            // Populate multi-waypoint IFR route across all 3 airports + intermediate fixes
+            for (int i = 0; i < Region.Airports.Count; i++)
+            {
+                var ap = Region.Airports[i];
+                FlightPlanWaypoints.Add(new NavWaypoint(
+                    ap.Icao,
+                    ap.Runway.Center,
+                    ap.ElevationM + 320.0,
+                    IsAirport: true));
+
+                if (i < Region.Airports.Count - 1)
+                {
+                    var next = Region.Airports[i + 1];
+                    var mid = (ap.Runway.Center + next.Runway.Center) * 0.5;
+                    var fixAlt = Math.Max(ap.ElevationM, next.ElevationM) + 520.0;
+                    string fixName = i == 0 ? "CORAL-W" : "ESMRD-N";
+                    FlightPlanWaypoints.Add(new NavWaypoint(
+                        fixName,
+                        new Vec3(mid.X, fixAlt, mid.Z),
+                        fixAlt,
+                        IsAirport: false));
+                }
+            }
+
             // Route destination is the last airport in the archipelago
             _activeAirportIndex = Region.Airports.Count - 1;
             _activeAirport = Region.Airports[_activeAirportIndex];
@@ -180,6 +225,7 @@ public sealed class FlightSession
             var rwy = _activeAirport.Runway;
             var wpPos = rwy.ThresholdStart - rwy.Forward * 1800.0 + new Vec3(0, 160.0, 0);
             FlightPlan.Add(new WaypointDef("FINAL-36", wpPos, 850.0, rwy.ElevationM + 160.0));
+            FlightPlanWaypoints.Add(new NavWaypoint("FINAL-36", wpPos, rwy.ElevationM + 160.0, IsAirport: false));
         }
         else
         {
@@ -189,8 +235,140 @@ public sealed class FlightSession
                 rwy.ThresholdStart,
                 1000.0,
                 rwy.ElevationM));
+            FlightPlanWaypoints.Add(new NavWaypoint(_activeAirport.Icao, rwy.ThresholdStart, rwy.ElevationM, IsAirport: true));
         }
         CurrentWaypointIndex = 0;
+        ActiveWaypointIndex = 0;
+    }
+
+    private void SpawnAmbientTraffic()
+    {
+        AmbientTraffic.Clear();
+        var center = Region.Airports[0].Runway.Center;
+        double baseElev = Region.Airports[0].ElevationM;
+        var specs = new[]
+        {
+            ("TRF-101", 2100.0, 1300.0, 520.0, 0.2, 62.0, 0.0),
+            ("TRF-204", 2900.0, 1850.0, 860.0, 2.3, 74.0, 0.65),
+            ("TRF-309", 3600.0, 2300.0, 1200.0, 4.4, 86.0, -0.5)
+        };
+        for (int i = 0; i < specs.Length; i++)
+        {
+            var (callsign, maj, min, altAgl, ang, spd, orient) = specs[i];
+            var aircraft = new AiTrafficAircraft
+            {
+                Id = i + 1,
+                Callsign = callsign,
+                Center = new Vec3(center.X, baseElev + altAgl, center.Z),
+                SemiMajorM = maj,
+                SemiMinorM = min,
+                AltitudeM = baseElev + altAgl,
+                OrbitAngleRad = ang,
+                SpeedMs = spd,
+                OrientationRad = orient
+            };
+            UpdateTrafficAircraftPosition(aircraft, 0.0);
+            AmbientTraffic.Add(aircraft);
+        }
+    }
+
+    private void UpdateAmbientTraffic(double dt)
+    {
+        for (int i = 0; i < AmbientTraffic.Count; i++)
+        {
+            UpdateTrafficAircraftPosition(AmbientTraffic[i], dt);
+        }
+    }
+
+    private static void UpdateTrafficAircraftPosition(AiTrafficAircraft t, double dt)
+    {
+        double avgRadius = (t.SemiMajorM + t.SemiMinorM) * 0.5;
+        double angularVel = t.SpeedMs / Math.Max(400.0, avgRadius);
+        double prevX = t.Position.X;
+        double prevZ = t.Position.Z;
+
+        t.OrbitAngleRad += angularVel * dt;
+        double lx = Math.Cos(t.OrbitAngleRad) * t.SemiMajorM;
+        double lz = Math.Sin(t.OrbitAngleRad) * t.SemiMinorM;
+        double cosO = Math.Cos(t.OrientationRad);
+        double sinO = Math.Sin(t.OrientationRad);
+        double wx = t.Center.X + (lx * cosO - lz * sinO);
+        double wz = t.Center.Z + (lx * sinO + lz * cosO);
+
+        double dx = dt > 0.0 ? wx - prevX : (-Math.Sin(t.OrbitAngleRad) * t.SemiMajorM * cosO - Math.Cos(t.OrbitAngleRad) * t.SemiMinorM * sinO);
+        double dz = dt > 0.0 ? wz - prevZ : (-Math.Sin(t.OrbitAngleRad) * t.SemiMajorM * sinO + Math.Cos(t.OrbitAngleRad) * t.SemiMinorM * cosO);
+
+        t.Position = new Vec3(wx, t.AltitudeM, wz);
+        if (dx * dx + dz * dz > 1e-6)
+        {
+            t.HeadingDeg = FlightUnits.NormalizeHeading(Math.Atan2(dx, -dz) * FlightUnits.RadToDeg);
+        }
+    }
+
+    public bool ToggleReplay()
+    {
+        if (!IsReplaying)
+        {
+            if (_replayCount == 0) return false;
+            IsReplaying = true;
+            ReplayIndex = 0;
+            _replayPlayAccum = 0.0;
+        }
+        else
+        {
+            IsReplaying = false;
+        }
+        return IsReplaying;
+    }
+
+    public void StopReplay() => IsReplaying = false;
+
+    public void ScrubReplay(int index)
+    {
+        if (_replayCount == 0) return;
+        ReplayIndex = Math.Clamp(index, 0, _replayCount - 1);
+    }
+
+    public void AdvanceReplay(double dt)
+    {
+        if (!IsReplaying || _replayCount <= 1 || dt <= 0.0) return;
+        _replayPlayAccum += dt;
+        while (_replayPlayAccum >= ReplaySampleIntervalSec)
+        {
+            _replayPlayAccum -= ReplaySampleIntervalSec;
+            ReplayIndex = (ReplayIndex + 1) % _replayCount;
+        }
+    }
+
+    public void RecordReplaySample()
+    {
+        var sample = new ReplaySample(
+            ElapsedTimeSec,
+            Position,
+            Attitude.PitchDeg,
+            Attitude.RollDeg,
+            Attitude.HeadingDeg,
+            GearDown);
+        _replayRing[_replayWriteIndex] = sample;
+        _replayWriteIndex = (_replayWriteIndex + 1) % MaxReplaySamples;
+        if (_replayCount < MaxReplaySamples) _replayCount++;
+    }
+
+    private ReplaySample GetReplaySampleAt(int orderedIndex)
+    {
+        int start = _replayCount < MaxReplaySamples ? 0 : _replayWriteIndex;
+        int ringIdx = (start + orderedIndex) % MaxReplaySamples;
+        return _replayRing[ringIdx];
+    }
+
+    private List<ReplaySample> GetReplaySamplesOrdered()
+    {
+        var list = new List<ReplaySample>(_replayCount);
+        for (int i = 0; i < _replayCount; i++)
+        {
+            list.Add(GetReplaySampleAt(i));
+        }
+        return list;
     }
 
     private void SpawnInitialAircraft()
@@ -452,6 +630,11 @@ public sealed class FlightSession
 
     public void Step(double dt, ControlInput input)
     {
+        if (IsReplaying)
+        {
+            AdvanceReplay(dt);
+            return;
+        }
         if (Crashed) return;
         double h = Math.Clamp(dt, 0.0, 0.05);
         if (h <= 0.0) return;
@@ -738,12 +921,23 @@ public sealed class FlightSession
             UpdateTacticalTargets(h);
         }
 
+        // Update ambient AI traffic
+        UpdateAmbientTraffic(h);
+
         // Overspeed, GPWS, Navigation, ATC, Objectives
         IsOverspeed = !OnGround && AirspeedKt > Spec.VneKt;
         UpdateGpws();
         UpdateNavigation();
         UpdateAtc(forceAnnounce: false);
         UpdateObjectives();
+
+        // Circular replay buffer (~10 Hz -> 120 samples = 12 seconds)
+        _replaySampleAccum += h;
+        while (_replaySampleAccum >= ReplaySampleIntervalSec)
+        {
+            _replaySampleAccum -= ReplaySampleIntervalSec;
+            RecordReplaySample();
+        }
     }
 
     private void UpdateWindVector(double t)
@@ -1059,6 +1253,28 @@ public sealed class FlightSession
                 CurrentWaypointIndex++;
                 var nextWp = FlightPlan[CurrentWaypointIndex];
                 EmitEvent(FlightEventKind.Atc, $"ATC: Punto {wp.Name} cruzado. Continúe directo a {nextWp.Name}.");
+            }
+        }
+
+        // Multi-waypoint IFR flight plan auto-advance (within 1.2 nm)
+        if (FlightPlanWaypoints.Count > 0 && ActiveWaypointIndex < FlightPlanWaypoints.Count)
+        {
+            var ifrWp = FlightPlanWaypoints[ActiveWaypointIndex];
+            double distNm = Vec3.HorizontalDistance(Position, ifrWp.Position) * FlightUnits.MetersToNm;
+            if (distNm <= IfrWaypointAdvanceNm && ActiveWaypointIndex < FlightPlanWaypoints.Count - 1)
+            {
+                ActiveWaypointIndex++;
+                var nextIfr = FlightPlanWaypoints[ActiveWaypointIndex];
+                EmitEvent(FlightEventKind.Atc, $"IFR: Fix {ifrWp.Name} superado. Directo a {nextIfr.Name}.");
+                ifrWp = nextIfr;
+                distNm = Vec3.HorizontalDistance(Position, ifrWp.Position) * FlightUnits.MetersToNm;
+            }
+            if (FlightPlanWaypoints.Count > 1)
+            {
+                Nav.ActiveWaypointName = ifrWp.Name;
+                Nav.WaypointDistNm = distNm;
+                Nav.WaypointBearingDeg = FlightUnits.NormalizeHeading(
+                    Math.Atan2(ifrWp.Position.X - Position.X, -(ifrWp.Position.Z - Position.Z)) * FlightUnits.RadToDeg);
             }
         }
     }

@@ -293,6 +293,15 @@ public sealed partial class BattlefieldCanvas : Control
             }
         }
 
+        // 4b. Fortified destructible bunkers & watchtowers
+        foreach (var bunker in Session.Bunkers)
+        {
+            if (!bunker.IsDestroyed)
+            {
+                DrawBunker(bunker);
+            }
+        }
+
         // 5. Tanks
         foreach (var tank in Session.Tanks)
         {
@@ -422,6 +431,84 @@ public sealed partial class BattlefieldCanvas : Control
             float fade = 1f - (i / (float)pts.Count) * 0.72f;
             var c = new Color(dotCol.R, dotCol.G, dotCol.B, dotCol.A * fade);
             DrawCircle(WorldToScreen(pts[i].X, pts[i].Y), (2.4f - i * 0.14f) * _scale, c);
+        }
+    }
+
+    private void DrawBunker(BunkerStructure b)
+    {
+        bool hc = Palette.HighContrastMode;
+        Color concrete = hc ? new Color("#D4D4D4") : new Color("#78716C");
+        Color concreteDark = hc ? new Color("#525252") : new Color("#44403C");
+        Color steelRoof = hc ? new Color("#FFFFFF") : new Color("#475569");
+        Color outline = hc ? new Color("#FFFFFF") : new Color("#0F172A");
+
+        float halfW = b.Width * 0.5f;
+        var baseTopLeft = WorldToScreen(b.X - halfW, b.Y - b.Height);
+        var bodySize = new GodotVec2(b.Width * _scale, b.Height * _scale);
+        var bodyRect = new Rect2(baseTopLeft, bodySize);
+
+        // Reinforced concrete body & shaded side
+        DrawRect(bodyRect, concrete);
+        DrawRect(new Rect2(bodyRect.Position.X + bodyRect.Size.X * 0.62f, bodyRect.Position.Y, bodyRect.Size.X * 0.38f, bodyRect.Size.Y), concreteDark);
+        DrawRect(bodyRect, outline, filled: false, width: Math.Max(1.2f, 1.8f * _scale));
+
+        // Beveled steel roof cap
+        var roofRect = new Rect2(bodyRect.Position.X - 2f * _scale, bodyRect.Position.Y - 4f * _scale, bodyRect.Size.X + 4f * _scale, 5f * _scale);
+        DrawRect(roofRect, steelRoof);
+        DrawRect(roofRect, outline, filled: false, width: Math.Max(1f, 1.3f * _scale));
+
+        // Firing slit windows
+        bool isTower = b.Height > b.Width;
+        if (isTower)
+        {
+            var slit = new Rect2(bodyRect.Position.X + bodyRect.Size.X * 0.22f, bodyRect.Position.Y + 6f * _scale, bodyRect.Size.X * 0.56f, 4f * _scale);
+            DrawRect(slit, new Color("#0F172A"));
+            var door = new Rect2(bodyRect.Position.X + bodyRect.Size.X * 0.35f, bodyRect.End.Y - 9f * _scale, bodyRect.Size.X * 0.30f, 9f * _scale);
+            DrawRect(door, new Color("#1C1917"));
+        }
+        else
+        {
+            var slitL = new Rect2(bodyRect.Position.X + 5f * _scale, bodyRect.Position.Y + 6f * _scale, 9f * _scale, 3.5f * _scale);
+            var slitR = new Rect2(bodyRect.End.X - 14f * _scale, bodyRect.Position.Y + 6f * _scale, 9f * _scale, 3.5f * _scale);
+            DrawRect(slitL, new Color("#0F172A"));
+            DrawRect(slitR, new Color("#0F172A"));
+        }
+
+        // Progressive damage cracks & smoke
+        float hpRatio = Math.Clamp(b.Hp / (float)Math.Max(1, b.MaxHp), 0f, 1f);
+        if (hpRatio < 0.75f)
+        {
+            var c1 = bodyRect.Position + new GodotVec2(bodyRect.Size.X * 0.28f, bodyRect.Size.Y * 0.25f);
+            var c2 = bodyRect.Position + new GodotVec2(bodyRect.Size.X * 0.42f, bodyRect.Size.Y * 0.58f);
+            var c3 = bodyRect.Position + new GodotVec2(bodyRect.Size.X * 0.34f, bodyRect.Size.Y * 0.85f);
+            DrawLine(c1, c2, new Color("#111827"), Math.Max(1.2f, 1.8f * _scale));
+            DrawLine(c2, c3, new Color("#111827"), Math.Max(1.2f, 1.6f * _scale));
+        }
+        if (hpRatio < 0.45f)
+        {
+            var c4 = bodyRect.Position + new GodotVec2(bodyRect.Size.X * 0.72f, bodyRect.Size.Y * 0.20f);
+            var c5 = bodyRect.Position + new GodotVec2(bodyRect.Size.X * 0.60f, bodyRect.Size.Y * 0.72f);
+            DrawLine(c4, c5, new Color("#111827"), Math.Max(1.4f, 2.0f * _scale));
+            if (!ReducedMotion)
+            {
+                for (int i = 0; i < 2; i++)
+                {
+                    float phase = (_cloudTime * 0.9f + i * 0.5f + b.Id * 0.3f) % 1f;
+                    var sp = WorldToScreen(b.X + (i == 0 ? -4f : 4f) + phase * 6f, b.Y - b.Height - phase * 18f);
+                    DrawCircle(sp, (3f + phase * 5f) * _scale, new Color(0.15f, 0.14f, 0.14f, (1f - phase) * 0.5f));
+                }
+            }
+        }
+
+        // Compact HP bar when damaged
+        if (b.Hp < b.MaxHp)
+        {
+            float barW = Math.Max(22f, b.Width * 0.9f) * _scale;
+            float barH = Math.Max(3f, 3.8f * _scale);
+            var barBg = new Rect2(baseTopLeft.X + (bodyRect.Size.X - barW) * 0.5f, roofRect.Position.Y - 7f * _scale, barW, barH);
+            DrawRect(barBg, new Color("#090D16"));
+            Color hpCol = hpRatio > 0.55f ? new Color("#22C55E") : hpRatio > 0.25f ? new Color("#F59E0B") : new Color("#EF4444");
+            DrawRect(new Rect2(barBg.Position, new GodotVec2(barW * hpRatio, barH)), hpCol);
         }
     }
 

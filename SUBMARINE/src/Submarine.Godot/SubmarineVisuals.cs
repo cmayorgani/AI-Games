@@ -678,6 +678,10 @@ public sealed class SubmarineVisuals
                 DrawIcebergSilhouette(canvas, P, o, sAbs, palette, foamCol);
                 break;
 
+            case ContactKind.HelicopterAsw:
+                DrawHelicopterAswSilhouette(canvas, o, sAbs, baseHull, lightSuper, rimCol, animTime, reducedMotion);
+                break;
+
             default:
                 DrawMerchantSilhouette(canvas, P, o, sx, sy, sAbs, baseHull, darkHull, lightSuper, rimCol, foamCol, animTime, reducedMotion, isNeutralContainer: false);
                 break;
@@ -1146,15 +1150,19 @@ public sealed class SubmarineVisuals
 
         float length = subClass switch
         {
+            SubClassId.Virginia => 23f,
             SubClassId.LosAngeles688i => 22f,
             SubClassId.Gato => 20f,
+            SubClassId.Kilo => 18.5f,
             SubClassId.TypeViiC => 18f,
             SubClassId.Type212A => 16.5f,
             _ => 18f
         };
         float beam = subClass switch
         {
+            SubClassId.Virginia => 4.8f,
             SubClassId.LosAngeles688i => 4.6f,
+            SubClassId.Kilo => 4.5f,
             SubClassId.Type212A => 4.2f,
             _ => 3.6f
         };
@@ -1196,6 +1204,36 @@ public sealed class SubmarineVisuals
         };
         canvas.DrawColoredPolygon(sail, palette.Primary);
         canvas.DrawCircle(P(length * 0.08f, 0f), 1.6f, palette.Bg);
+    }
+
+    private static void DrawHelicopterAswSilhouette(
+        CanvasItem canvas,
+        GodotVec2 o,
+        float sAbs,
+        Color hull, Color light, Color rim,
+        double animTime, bool reducedMotion)
+    {
+        float yHover = -38f * sAbs + (reducedMotion ? 0f : MathF.Sin((float)animTime * 2.4f) * 3f * sAbs);
+        GodotVec2 h = new(o.X, o.Y + yHover);
+        // Cable dipping sonar hacia el agua
+        canvas.DrawLine(h + new GodotVec2(0, 4f * sAbs), new GodotVec2(o.X, o.Y), new Color(rim.R, rim.G, rim.B, 0.55f), 1.2f);
+        // Fuselaje y cola
+        canvas.DrawColoredPolygon(new[]
+        {
+            h + new GodotVec2(-18f * sAbs, 0f),
+            h + new GodotVec2(-8f * sAbs, -6f * sAbs),
+            h + new GodotVec2(12f * sAbs, -5f * sAbs),
+            h + new GodotVec2(24f * sAbs, -2f * sAbs),
+            h + new GodotVec2(24f * sAbs, 2f * sAbs),
+            h + new GodotVec2(12f * sAbs, 4f * sAbs),
+            h + new GodotVec2(-10f * sAbs, 5f * sAbs)
+        }, hull);
+        // Cabina clara
+        canvas.DrawRect(new Rect2(h + new GodotVec2(-12f * sAbs, -4f * sAbs), new GodotVec2(8f * sAbs, 4f * sAbs)), light);
+        // Rotor principal giratorio
+        float bladeSpan = reducedMotion ? 26f * sAbs : (14f + 14f * MathF.Abs(MathF.Cos((float)animTime * 18f))) * sAbs;
+        canvas.DrawLine(h + new GodotVec2(-bladeSpan, -9f * sAbs), h + new GodotVec2(bladeSpan, -9f * sAbs), rim, 2.0f);
+        canvas.DrawLine(h + new GodotVec2(0f, -9f * sAbs), h + new GodotVec2(0f, -5f * sAbs), rim, 1.5f);
     }
 
     private static void AddWrappedGaussian(float[,] buffer, int row, float centerX, float sigma, float peak)

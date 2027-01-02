@@ -44,37 +44,31 @@ public static class BallisticAi
         float bestPower = 60f;
         float bestDist = float.MaxValue;
 
-        float angleMin = targetRight ? 18f : 98f;
-        float angleMax = targetRight ? 82f : 162f;
-        float angleStep = difficulty == AiDifficulty.Balistico ? 4f : 7f;
-        float powerStep = difficulty == AiDifficulty.Balistico ? 4f : 6f;
-
-        for (float angle = angleMin; angle <= angleMax; angle += angleStep)
+        // Iterative artillery bracketing using per-tank shot memory against the same target
+        bool hasMemory = shooter.AiMemory != null &&
+                         shooter.AiMemory.TargetTankId == target.Id &&
+                         MathF.Abs(shooter.AiMemory.LastMissX) > 4f;
+        if (hasMemory)
         {
-            for (float power = 20f; power <= 98f; power += powerStep)
-            {
-                float dist = SimulateMinDistance(session, shooter, target, def, angle, power);
-                if (dist < bestDist)
-                {
-                    bestDist = dist;
-                    bestAngle = angle;
-                    bestPower = power;
-                }
-            }
-        }
+            var mem = shooter.AiMemory!;
+            float dir = targetRight ? 1f : -1f;
+            float shortfallPx = -mem.LastMissX * dir; // >0 means last shot fell short, <0 overshot
+            float powerNudge = Math.Clamp(shortfallPx * 0.085f, -22f, 22f);
+            float angleNudge = Math.Clamp(shortfallPx * 0.015f, -6f, 6f) * (targetRight ? -1f : 1f);
+            bestAngle = Math.Clamp(mem.LastAngle + angleNudge, targetRight ? 18f : 98f, targetRight ? 82f : 162f);
+            bestPower = Math.Clamp(mem.LastPower + powerNudge, SimulationConstants.MinPower, SimulationConstants.MaxPower);
+            bestDist = SimulateMinDistance(session, shooter, target, def, bestAngle, bestPower);
 
-        // Local refinement pass for Artillero & Balístico
-        if (difficulty != AiDifficulty.Iniciado)
-        {
-            float baseAngle = bestAngle;
-            float basePower = bestPower;
-            float refineStep = difficulty == AiDifficulty.Balistico ? 1f : 2f;
-            for (float da = -5f; da <= 5f; da += refineStep)
+            // Narrow refinement centered on bracketed solution
+            float baseA = bestAngle;
+            float baseP = bestPower;
+            float step = difficulty == AiDifficulty.Balistico ? 1f : 2f;
+            for (float da = -6f; da <= 6f; da += step)
             {
-                for (float dp = -5f; dp <= 5f; dp += refineStep)
+                for (float dp = -8f; dp <= 8f; dp += step)
                 {
-                    float a = Math.Clamp(baseAngle + da, 0f, 180f);
-                    float p = Math.Clamp(basePower + dp, SimulationConstants.MinPower, SimulationConstants.MaxPower);
+                    float a = Math.Clamp(baseA + da, 0f, 180f);
+                    float p = Math.Clamp(baseP + dp, SimulationConstants.MinPower, SimulationConstants.MaxPower);
                     float dist = SimulateMinDistance(session, shooter, target, def, a, p);
                     if (dist < bestDist)
                     {
@@ -85,22 +79,67 @@ public static class BallisticAi
                 }
             }
         }
+        else
+        {
+            float angleMin = targetRight ? 18f : 98f;
+            float angleMax = targetRight ? 82f : 162f;
+            float angleStep = difficulty == AiDifficulty.Balistico ? 4f : 7f;
+            float powerStep = difficulty == AiDifficulty.Balistico ? 4f : 6f;
 
-        // Controlled scatter by difficulty
+            for (float angle = angleMin; angle <= angleMax; angle += angleStep)
+            {
+                for (float power = 20f; power <= 98f; power += powerStep)
+                {
+                    float dist = SimulateMinDistance(session, shooter, target, def, angle, power);
+                    if (dist < bestDist)
+                    {
+                        bestDist = dist;
+                        bestAngle = angle;
+                        bestPower = power;
+                    }
+                }
+            }
+
+            // Local refinement pass for Artillero & Balístico
+            if (difficulty != AiDifficulty.Iniciado)
+            {
+                float baseAngle = bestAngle;
+                float basePower = bestPower;
+                float refineStep = difficulty == AiDifficulty.Balistico ? 1f : 2f;
+                for (float da = -5f; da <= 5f; da += refineStep)
+                {
+                    for (float dp = -5f; dp <= 5f; dp += refineStep)
+                    {
+                        float a = Math.Clamp(baseAngle + da, 0f, 180f);
+                        float p = Math.Clamp(basePower + dp, SimulationConstants.MinPower, SimulationConstants.MaxPower);
+                        float dist = SimulateMinDistance(session, shooter, target, def, a, p);
+                        if (dist < bestDist)
+                        {
+                            bestDist = dist;
+                            bestAngle = a;
+                            bestPower = p;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Controlled scatter by difficulty (tighter on bracketed follow-up shots)
+        float memScale = hasMemory ? 0.55f : 1.0f;
         float angleScatter = difficulty switch
         {
             AiDifficulty.Iniciado => 10.5f,
             AiDifficulty.Artillero => 4.2f,
             AiDifficulty.Balistico => 0.8f,
             _ => 4.0f
-        };
+        } * memScale;
         float powerScatter = difficulty switch
         {
             AiDifficulty.Iniciado => 11.5f,
             AiDifficulty.Artillero => 4.5f,
             AiDifficulty.Balistico => 0.9f,
             _ => 4.0f
-        };
+        } * memScale;
 
         float finalAngle = Math.Clamp(bestAngle + (float)((rng.NextDouble() * 2.0 - 1.0) * angleScatter), 0f, 180f);
         float finalPower = Math.Clamp(bestPower + (float)((rng.NextDouble() * 2.0 - 1.0) * powerScatter),
